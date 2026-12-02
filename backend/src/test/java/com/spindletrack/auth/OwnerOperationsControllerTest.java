@@ -2,11 +2,14 @@ package com.spindletrack.auth;
 
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 import com.spindletrack.SecurityConfig;
@@ -35,14 +38,12 @@ class OwnerOperationsControllerTest {
     @Test
     void ownerCanReadReportsAndUnclaimedList() throws Exception {
         when(operations.unclaimed(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
-        when(operations.report(org.mockito.ArgumentMatchers.any())).thenReturn(new OwnerOperationsService.OwnerReport(
-                new OwnerOperationsService.DailyMetric("2026-11-21", 1, BigDecimal.TEN),
+        when(operations.report(any(), nullable(LocalDate.class), nullable(LocalDate.class), nullable(Integer.class), nullable(String.class))).thenReturn(new OwnerOperationsService.OwnerReport(                new OwnerOperationsService.DailyMetric("2026-11-21", 1, BigDecimal.TEN),
                 new OwnerOperationsService.MonthlyMetric("2026-11", 2, BigDecimal.valueOf(20)), List.of()));
         mvc.perform(get("/api/shops/mine/unclaimed").with(authentication(auth("OWNER")))).andExpect(status().isOk());
         mvc.perform(get("/api/shops/mine/reports").with(authentication(auth("OWNER")))).andExpect(status().isOk());
         verify(operations).unclaimed(org.mockito.ArgumentMatchers.any());
-        verify(operations).report(org.mockito.ArgumentMatchers.any());
-    }
+        verify(operations).report(any(), nullable(LocalDate.class), nullable(LocalDate.class), nullable(Integer.class), nullable(String.class));    }
 
     @Test
     void staffCanReadOnlyTheShopUnclaimedList() throws Exception {
