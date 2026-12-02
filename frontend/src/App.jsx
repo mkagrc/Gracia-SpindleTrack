@@ -12,7 +12,7 @@ import {
   RESEND_COOLDOWN_SECONDS,
   VERIFICATION_SENT_MESSAGE,
   VERIFY_BEFORE_SIGNIN_MESSAGE,
-  cooldownRemainingSeconds,
+  cooldownRemainingSeconds as passwordResetCooldownSeconds,
 } from './emailVerificationAuth.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Toast from './Toast.jsx';
@@ -41,6 +41,16 @@ import { roleMayAccess } from './roleAccess.js';
 import { normalizePagedRows } from './orderPageData.js';
 import { publicLayoutMode } from './routeLayout.js';
 import { formatDate, formatDateTime } from './formatters.js';
+import {
+  GOOGLE_ONLY_PASSWORD_MESSAGE,
+  PASSWORD_RESET_COOLDOWN_SECONDS,
+  PASSWORD_RESET_MESSAGE,
+  cooldownRemainingSeconds,
+  friendlyPasswordError,
+  isEmailPasswordUser,
+  validateNewPassword,
+  validatePasswordResetEmail,
+} from './passwordAuth.js';
 
 const ROLE_HOME = { PLATFORM_ADMIN: '/admin/shops', OWNER: '/owner', STAFF: '/staff', CUSTOMER: '/customer/orders' };
 const ROLE_LABEL = { PLATFORM_ADMIN: 'Platform Admin', OWNER: 'Owner', STAFF: 'Staff', CUSTOMER: 'Customer' };
@@ -112,6 +122,7 @@ const MENU = {
     { label: 'Invitations', to: '/customer/invitations', icon: Mail, invitationBadge: true },
     { label: 'Find a shop', to: '/shops', icon: Store },
     { label: 'Register your shop', to: '/register-shop', icon: Store },
+    { label: 'Account security', to: '/account/security', icon: ShieldCheck },
   ],
   OWNER: [
     { label: 'Dashboard', to: '/owner', icon: LayoutDashboard },
@@ -123,16 +134,19 @@ const MENU = {
     { label: 'Unclaimed', to: '/owner/unclaimed', icon: CircleHelp },
     { label: 'Reports', to: '/owner/reports', icon: FileCheck2 },
     { label: 'Shop profile', to: '/owner/profile', icon: Store },
+    { label: 'Account security', to: '/account/security', icon: ShieldCheck },
   ],
   STAFF: [
     { label: 'Dashboard', to: '/staff', icon: LayoutDashboard },
     { label: 'New order', to: '/staff/new-order', icon: Plus },
     { label: 'Orders', to: '/staff/orders', icon: ClipboardList },
     { label: 'Unclaimed', to: '/staff/unclaimed', icon: CircleHelp },
+    { label: 'Account security', to: '/account/security', icon: ShieldCheck },
   ],
   PLATFORM_ADMIN: [
     { label: 'Shops', to: '/admin/shops', icon: Building2 },
     { label: 'Users', to: '/admin/users', icon: Users },
+    { label: 'Account security', to: '/account/security', icon: ShieldCheck },
   ],
 };
 
@@ -315,7 +329,71 @@ function SignInPage() {
       }
     } finally { setBusy(false); }
   };
-  return <PublicFrame><main className="mx-auto flex w-full max-w-xl flex-1 items-center px-5 py-10"><section className="w-full rounded-3xl border border-slate-100 bg-white p-7 shadow-soft sm:p-10"><div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-teal-50 text-brand"><Droplets size={28} /></div><h1 className="mt-5 text-center text-2xl font-semibold text-ink">{mode === 'create' ? 'Create your account' : 'Welcome back'}</h1><p className="mt-2 text-center text-sm leading-6 text-slate-500">Sign in to your secure shop workspace. Email/password accounts must verify their email.</p><ErrorBanner error={error || sessionError} />{needsVerification && mode === 'signin' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5"><span className="text-xs text-amber-900">Need another verification link?</span><button type="button" disabled={verifyBusy || busy || cooldownLeft > 0} onClick={resendVerification} className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50">{verifyBusy ? 'Sending\u2026' : cooldownLeft > 0 ? `Resend verification email (${cooldownLeft}s)` : 'Resend verification email'}</button></div>}{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<button type="button" onClick={doGoogle} disabled={busy} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">{busy ? <LoaderCircle size={18} className="animate-spin" /> : <span className="font-bold text-blue-600">G</span>}Continue with Google</button><div className="my-6 flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-400"><span className="h-px flex-1 bg-slate-200" />or email and password<span className="h-px flex-1 bg-slate-200" /></div><form className="space-y-4" onSubmit={doSubmit}><TextField label="Email address" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /><TextField label="Password" type="password" required minLength={6} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} />{mode === 'create' && <TextField label="Confirm password" type="password" required minLength={6} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}<button disabled={busy} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-teal-700 disabled:opacity-60">{busy ? 'Please wait\u2026' : mode === 'create' ? 'Create account and verify email' : 'Sign in'}</button></form><p className="mt-5 text-center text-sm text-slate-600">{mode === 'create' ? 'Already have an account?' : 'New to SpindleTrack?'} <button type="button" onClick={() => { setMode(mode === 'create' ? 'signin' : 'create'); setError(''); setNotice(''); setNeedsVerification(false); }} className="font-semibold text-brand">{mode === 'create' ? 'Sign in' : 'Create an account'}</button></p><p className="mt-3 text-center text-xs leading-5 text-slate-400">New accounts start as customers. A verified email is required to continue.</p></section></main></PublicFrame>;
+  return <PublicFrame><main className="mx-auto flex w-full max-w-xl flex-1 items-center px-5 py-10"><section className="w-full rounded-3xl border border-slate-100 bg-white p-7 shadow-soft sm:p-10"><div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-teal-50 text-brand"><Droplets size={28} /></div><h1 className="mt-5 text-center text-2xl font-semibold text-ink">{mode === 'create' ? 'Create your account' : 'Welcome back'}</h1><p className="mt-2 text-center text-sm leading-6 text-slate-500">Sign in to your secure shop workspace. Email/password accounts must verify their email.</p><ErrorBanner error={error || sessionError} />{needsVerification && mode === 'signin' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5"><span className="text-xs text-amber-900">Need another verification link?</span><button type="button" disabled={verifyBusy || busy || cooldownLeft > 0} onClick={resendVerification} className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50">{verifyBusy ? 'Sending\u2026' : cooldownLeft > 0 ? `Resend verification email (${cooldownLeft}s)` : 'Resend verification email'}</button></div>}{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<button type="button" onClick={doGoogle} disabled={busy} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">{busy ? <LoaderCircle size={18} className="animate-spin" /> : <span className="font-bold text-blue-600">G</span>}Continue with Google</button><div className="my-6 flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-400"><span className="h-px flex-1 bg-slate-200" />or email and password<span className="h-px flex-1 bg-slate-200" /></div><form className="space-y-4" onSubmit={doSubmit}><TextField label="Email address" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /><TextField label="Password" type="password" required minLength={6} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} />{mode === 'create' && <TextField label="Confirm password" type="password" required minLength={6} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}<button disabled={busy} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-teal-700 disabled:opacity-60">{busy ? 'Please wait\u2026' : mode === 'create' ? 'Create account and verify email' : 'Sign in'}</button></form>{mode === 'signin' && <Link to="/forgot-password" className="mt-4 block text-center text-sm font-semibold text-brand">Forgot password?</Link>}<p className="mt-5 text-center text-sm text-slate-600">{mode === 'create' ? 'Already have an account?' : 'New to SpindleTrack?'} <button type="button" onClick={() => { setMode(mode === 'create' ? 'signin' : 'create'); setError(''); setNotice(''); setNeedsVerification(false); }} className="font-semibold text-brand">{mode === 'create' ? 'Sign in' : 'Create an account'}</button></p><p className="mt-3 text-center text-xs leading-5 text-slate-400">New accounts start as customers. A verified email is required to continue.</p></section></main></PublicFrame>;
+}
+
+function ForgotPasswordPage() {
+  const navigate = useNavigate();
+  const { sendPasswordResetLink } = useAuth();
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [cooldownUntilMs, setCooldownUntilMs] = useState(0);
+  const [cooldownLeft, setCooldownLeft] = useState(0);
+
+  useEffect(() => {
+    const update = () => setCooldownLeft(cooldownRemainingSeconds(cooldownUntilMs));
+    update();
+    if (!cooldownUntilMs || cooldownUntilMs <= Date.now()) return undefined;
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownUntilMs]);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const validation = validatePasswordResetEmail(email);
+    if (validation) { setError(validation); setNotice(''); return; }
+    if (cooldownLeft > 0 || busy) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const message = await sendPasswordResetLink(email.trim());
+      setNotice(message || PASSWORD_RESET_MESSAGE);
+      setCooldownUntilMs(Date.now() + PASSWORD_RESET_COOLDOWN_SECONDS * 1000);
+    } catch (reason) {
+      setError(friendlyPasswordError(reason, 'We could not send the reset link. Please try again.'));
+    } finally { setBusy(false); }
+  };
+
+  return <PublicFrame><main className="mx-auto flex w-full max-w-xl flex-1 items-center px-5 py-10"><section className="w-full rounded-3xl border border-slate-100 bg-white p-7 shadow-soft sm:p-10"><h1 className="text-2xl font-semibold text-ink">Forgot password?</h1><p className="mt-2 text-sm leading-6 text-slate-500">Enter your email and we’ll send a password reset link.</p><div className="mt-5"><ErrorBanner error={error} /></div>{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm leading-6 text-emerald-800">{notice}</p>}<form className="mt-5 space-y-4" onSubmit={submit}><TextField label="Email address" type="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); setError(''); }} aria-invalid={Boolean(error)} /><button type="submit" disabled={busy || cooldownLeft > 0} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-teal-700 disabled:opacity-60">{busy ? 'Sending…' : cooldownLeft > 0 ? `Send reset link (${cooldownLeft}s)` : 'Send reset link'}</button></form><button type="button" onClick={() => navigate('/sign-in')} className="mt-5 w-full text-center text-sm font-semibold text-brand">Back to sign in</button></section></main></PublicFrame>;
+}
+
+function AccountSecurityPage() {
+  const { firebaseUser, changeEmailPassword } = useAuth();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const passwordUser = isEmailPasswordUser(firebaseUser);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!currentPassword) { setError('Enter your current password.'); return; }
+    const validation = validateNewPassword(currentPassword, newPassword, confirmPassword);
+    if (validation) { setError(validation); return; }
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await changeEmailPassword(currentPassword, newPassword);
+      setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
+      setNotice('Your password was updated.');
+    } catch (reason) {
+      setError(friendlyPasswordError(reason));
+    } finally { setBusy(false); }
+  };
+
+  return <><PageHeading eyebrow="Account" title="Account security" description="Update the password used to sign in to SpindleTrack." />{!passwordUser ? <section className="max-w-2xl rounded-3xl border border-sky-100 bg-sky-50 p-6 text-sm leading-6 text-sky-900"><p className="font-semibold">Password sign-in is not enabled</p><p className="mt-2">{GOOGLE_ONLY_PASSWORD_MESSAGE}</p></section> : <section className="max-w-2xl rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8"><ErrorBanner error={error} />{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<form className="mt-5 space-y-4" onSubmit={submit}><TextField label="Current password" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /><TextField label="New password" type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /><p className="-mt-2 text-xs text-slate-500">At least 8 characters with one letter and one number.</p><TextField label="Confirm new password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /><button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60">{busy ? 'Updating…' : 'Change password'}</button></form></section>}</>;
 }
 
 function RoleGuard({ roles, children }) {
@@ -724,7 +802,7 @@ function AppRoutes() {
   const location = useLocation();
   useEffect(() => { if (!session) rememberInvitationReturn(location); }, [location.pathname, location.search, session]);
   if (loading) return <LoadingState label="Checking your account…" />;
-  if (publicLayoutMode(session) === 'public') return <Routes><Route path="/accept-invitation" element={<PublicFrame><AcceptInvitationPage /></PublicFrame>} /><Route path="/track-order" element={<PublicFrame><PublicOrderLookupPage /></PublicFrame>} /><Route path="/paypal/return" element={<PublicFrame><PayPalReturnPage mode="return" /></PublicFrame>} /><Route path="/paypal/cancel" element={<PublicFrame><PayPalReturnPage mode="cancel" /></PublicFrame>} /><Route path="/shops/*" element={<PublicFrame><PublicShopsPage /></PublicFrame>} /><Route path="/sign-in" element={<SignInPage />} /><Route path="/create-account" element={<SignInPage />} /><Route path="*" element={<HomePage />} /></Routes>;
+  if (publicLayoutMode(session) === 'public') return <Routes><Route path="/accept-invitation" element={<PublicFrame><AcceptInvitationPage /></PublicFrame>} /><Route path="/track-order" element={<PublicFrame><PublicOrderLookupPage /></PublicFrame>} /><Route path="/paypal/return" element={<PublicFrame><PayPalReturnPage mode="return" /></PublicFrame>} /><Route path="/paypal/cancel" element={<PublicFrame><PayPalReturnPage mode="cancel" /></PublicFrame>} /><Route path="/shops/*" element={<PublicFrame><PublicShopsPage /></PublicFrame>} /><Route path="/sign-in" element={<SignInPage />} /><Route path="/create-account" element={<SignInPage />} /><Route path="/forgot-password" element={<ForgotPasswordPage />} /><Route path="*" element={<HomePage />} /></Routes>;
   return <AppShell><Routes>
     <Route path="/" element={<Navigate to={postAuthDestination(session, '')} replace />} />
     <Route path="/track-order" element={<PublicOrderLookupPage />} />
@@ -732,6 +810,7 @@ function AppRoutes() {
     <Route path="/customer/orders" element={<RoleGuard roles={['CUSTOMER']}><CustomerOrdersPage customerName={session?.fullName || ''} /></RoleGuard>} />
     <Route path="/customer/orders/:orderId" element={<RoleGuard roles={['CUSTOMER']}><CustomerOrderDetailPage /></RoleGuard>} />
     <Route path="/customer/invitations" element={<RoleGuard roles={['CUSTOMER']}><CustomerInvitationsPage /></RoleGuard>} />
+    <Route path="/account/security" element={<RoleGuard roles={['CUSTOMER', 'OWNER', 'STAFF', 'PLATFORM_ADMIN']}><AccountSecurityPage /></RoleGuard>} />
     <Route path="/register-shop" element={<RoleGuard roles={['CUSTOMER']}><ShopRegistrationPage /></RoleGuard>} />
     <Route path="/owner" element={<RoleGuard roles={['OWNER']}><><OwnerDashboard /><OwnerDashboardMetrics /><OwnerStaffPresenceCard /></></RoleGuard>} />
     <Route path="/shop-status" element={<Navigate to="/owner" replace />} />
@@ -757,6 +836,7 @@ function AppRoutes() {
     <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
     <Route path="/sign-in" element={<Navigate to={postAuthDestination(session, '')} replace />} />
     <Route path="/create-account" element={<Navigate to={postAuthDestination(session, '')} replace />} />
+    <Route path="/forgot-password" element={<Navigate to={postAuthDestination(session, '')} replace />} />
     <Route path="*" element={<Navigate to={homeFor(session)} replace />} />
   </Routes></AppShell>;
 }
