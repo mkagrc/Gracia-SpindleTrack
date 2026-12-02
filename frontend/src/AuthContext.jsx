@@ -1,12 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   onAuthStateChanged,
   reload as reloadFirebaseUser,
+  reauthenticateWithCredential,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
+  updatePassword,
 } from 'firebase/auth';
 import { onDisconnect, ref, serverTimestamp, set } from 'firebase/database';
 import api, { apiErrorMessage } from './api.js';
@@ -19,6 +23,7 @@ import {
   resendVerificationForPasswordUser,
   signInEmailWithVerification,
 } from './emailVerificationAuth.js';
+import { changePassword, sendPasswordReset } from './passwordAuth.js';
 
 const AuthContext = createContext(null);
 
@@ -158,6 +163,28 @@ export function AuthProvider({ children }) {
     }));
   };
 
+  const sendPasswordResetLink = async (email) => {
+    if (!firebaseConfigReady) throw new Error('Firebase frontend configuration is incomplete.');
+    return sendPasswordReset({
+      email,
+      sendReset: (address) => sendPasswordResetEmail(auth, address),
+    });
+  };
+
+  const changeEmailPassword = async (currentPassword, newPassword) => {
+    if (!firebaseConfigReady || !firebaseUser) throw new Error('Sign in before continuing.');
+    return withAuthAction(() => changePassword({
+      user: firebaseUser,
+      currentPassword,
+      newPassword,
+      reauthenticate: (user, password) => reauthenticateWithCredential(
+        user,
+        EmailAuthProvider.credential(user.email, password),
+      ),
+      update: (user, password) => updatePassword(user, password),
+    }));
+  };
+
   const signOut = async () => {
     if (presenceHeartbeat.current) await presenceHeartbeat.current.stop();
     await firebaseSignOut(auth);
@@ -174,6 +201,8 @@ export function AuthProvider({ children }) {
       signInEmail,
       createEmailAccount,
       resendEmailVerification,
+      sendPasswordResetLink,
+      changeEmailPassword,
       signOut,
       syncSession,
       clearSessionError,
