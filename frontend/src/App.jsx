@@ -19,8 +19,9 @@ import Toast from './Toast.jsx';
 import { AcceptInvitationPage, CustomerInvitationsPage, OwnerStaffPage, StaffServicesPanel } from './Step5BPages.jsx';
 import { CustomerOrdersPage, NewOrderPage, OrderDetailPage, OrdersListPage } from './OrdersPages.jsx';
 import CustomerOrderDetailPage from './CustomerOrderDetailPage.jsx';
-import { OwnerAddOnsPage, OwnerServicesPage } from './OwnerCatalogPages.jsx';
+import { OwnerServicesAndAddOnsPage } from './OwnerCatalogPages.jsx';
 import { OwnerDashboardMetrics, OwnerReportsPage, OwnerUnclaimedPage } from './OwnerOperationsPages.jsx';
+import ProfilePage from './ProfilePage.jsx';
 import PublicOrderLookupPage from './PublicOrderLookupPage.jsx';
 import PublicShopsPage from './PublicShopsPage.jsx';
 import PayPalReturnPage from './PayPalReturnPage.jsx';
@@ -122,31 +123,30 @@ const MENU = {
     { label: 'Invitations', to: '/customer/invitations', icon: Mail, invitationBadge: true },
     { label: 'Find a shop', to: '/shops', icon: Store },
     { label: 'Register your shop', to: '/register-shop', icon: Store },
-    { label: 'Account security', to: '/account/security', icon: ShieldCheck },
+    { label: 'Profile', to: '/profile', icon: UserRound },
   ],
   OWNER: [
     { label: 'Dashboard', to: '/owner', icon: LayoutDashboard },
     { label: 'Registration status', to: '/shop-registration', icon: FileCheck2 },
     { label: 'Orders', to: '/owner/orders', icon: ClipboardList },
     { label: 'Services', to: '/owner/services', icon: Activity },
-    { label: 'Add-ons', to: '/owner/add-ons', icon: Plus },
     { label: 'Staff', to: '/owner/staff', icon: Users },
-    { label: 'Unclaimed', to: '/owner/unclaimed', icon: CircleHelp },
+    { label: 'Pickup Queue', to: '/owner/unclaimed', icon: CircleHelp },
     { label: 'Reports', to: '/owner/reports', icon: FileCheck2 },
     { label: 'Shop profile', to: '/owner/profile', icon: Store },
-    { label: 'Account security', to: '/account/security', icon: ShieldCheck },
+    { label: 'Profile', to: '/profile', icon: UserRound },
   ],
   STAFF: [
     { label: 'Dashboard', to: '/staff', icon: LayoutDashboard },
     { label: 'New order', to: '/staff/new-order', icon: Plus },
     { label: 'Orders', to: '/staff/orders', icon: ClipboardList },
-    { label: 'Unclaimed', to: '/staff/unclaimed', icon: CircleHelp },
-    { label: 'Account security', to: '/account/security', icon: ShieldCheck },
+    { label: 'Pickup Queue', to: '/staff/unclaimed', icon: CircleHelp },
+    { label: 'Profile', to: '/profile', icon: UserRound },
   ],
   PLATFORM_ADMIN: [
     { label: 'Shops', to: '/admin/shops', icon: Building2 },
     { label: 'Users', to: '/admin/users', icon: Users },
-    { label: 'Account security', to: '/account/security', icon: ShieldCheck },
+    { label: 'Profile', to: '/profile', icon: UserRound },
   ],
 };
 
@@ -225,7 +225,7 @@ function AppShell({ children }) {
     {mobileOpen && <button type="button" aria-label="Close navigation" className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden" onClick={() => setMobileOpen(false)} />}
     <aside className={`fixed inset-y-0 left-0 z-40 flex w-[268px] flex-col border-r border-slate-200 bg-white px-4 py-5 transition-transform lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}>
       <div className="px-2"><Brand /></div>
-      <div className="mt-8 rounded-2xl bg-slate-50 p-3"><div className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-brand shadow-sm"><UserRound size={19} /></span><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{session?.fullName || 'Signed-in user'}</p><p className="truncate text-xs text-slate-500">{humanRole(role)}</p></div></div><p className="mt-3 truncate border-t border-slate-200 pt-3 text-xs text-slate-500">{shopLabel}</p></div>
+      <Link to="/profile" className="mt-8 block rounded-2xl bg-slate-50 p-3 transition hover:bg-teal-50"><div className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-brand shadow-sm"><UserRound size={19} /></span><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{session?.fullName || 'Signed-in user'}</p><p className="truncate text-xs text-slate-500">{humanRole(role)}</p></div></div><p className="mt-3 truncate border-t border-slate-200 pt-3 text-xs text-slate-500">{shopLabel}</p><span className="mt-2 block text-xs font-semibold text-brand">View profile</span></Link>
       <p className="mb-2 mt-8 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Workspace</p>
       <nav aria-label="Main navigation" className="space-y-1">{menu.map((item) => { const Icon = item.icon; return <NavLink key={item.to} to={item.to} end={item.to === '/owner' || item.to === '/staff'} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition ${isActive ? 'bg-teal-50 text-teal-800' : 'text-slate-600 hover:bg-slate-50 hover:text-ink'}`}><Icon size={18} aria-hidden="true" /><span className="flex-1">{item.label}</span>{item.invitationBadge && pendingInvitations.length > 0 && <span aria-label={`${pendingInvitations.length} pending invitations`} className="grid min-h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white">{pendingInvitations.length > 9 ? '9+' : pendingInvitations.length}</span>}{item.soon && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-500">Soon</span>}</NavLink>; })}</nav>
       <div className="mt-auto rounded-2xl border border-teal-100 bg-teal-50/70 p-3 text-xs leading-5 text-teal-900"><div className="flex items-center gap-2 font-semibold"><ShieldCheck size={16} />Private by design</div><p className="mt-1 text-teal-800/80">Your access is limited to the role and shop assigned to your account.</p></div>
@@ -810,7 +810,8 @@ function AppRoutes() {
     <Route path="/customer/orders" element={<RoleGuard roles={['CUSTOMER']}><CustomerOrdersPage customerName={session?.fullName || ''} /></RoleGuard>} />
     <Route path="/customer/orders/:orderId" element={<RoleGuard roles={['CUSTOMER']}><CustomerOrderDetailPage /></RoleGuard>} />
     <Route path="/customer/invitations" element={<RoleGuard roles={['CUSTOMER']}><CustomerInvitationsPage /></RoleGuard>} />
-    <Route path="/account/security" element={<RoleGuard roles={['CUSTOMER', 'OWNER', 'STAFF', 'PLATFORM_ADMIN']}><AccountSecurityPage /></RoleGuard>} />
+    <Route path="/profile" element={<RoleGuard roles={['CUSTOMER', 'OWNER', 'STAFF', 'PLATFORM_ADMIN']}><ProfilePage /></RoleGuard>} />
+    <Route path="/account/security" element={<Navigate to="/profile" replace />} />
     <Route path="/register-shop" element={<RoleGuard roles={['CUSTOMER']}><ShopRegistrationPage /></RoleGuard>} />
     <Route path="/owner" element={<RoleGuard roles={['OWNER']}><><OwnerDashboard /><OwnerDashboardMetrics /><OwnerStaffPresenceCard /></></RoleGuard>} />
     <Route path="/shop-status" element={<Navigate to="/owner" replace />} />
@@ -818,8 +819,8 @@ function AppRoutes() {
     <Route path="/shop-registration" element={<RoleGuard roles={['OWNER']}><RegistrationStatusPage /></RoleGuard>} />
     <Route path="/owner/orders" element={<RoleGuard roles={['OWNER']}><OrdersListPage readOnly /></RoleGuard>} />
     <Route path="/owner/orders/:orderId" element={<RoleGuard roles={['OWNER']}><OrderDetailPage readOnly /></RoleGuard>} />
-    <Route path="/owner/services" element={<RoleGuard roles={['OWNER']}><OwnerServicesPage /></RoleGuard>} />
-    <Route path="/owner/add-ons" element={<RoleGuard roles={['OWNER']}><OwnerAddOnsPage /></RoleGuard>} />
+    <Route path="/owner/services" element={<RoleGuard roles={['OWNER']}><OwnerServicesAndAddOnsPage /></RoleGuard>} />
+    <Route path="/owner/add-ons" element={<Navigate to="/owner/services" replace />} />
     <Route path="/owner/staff" element={<RoleGuard roles={['OWNER']}><OwnerStaffPage /></RoleGuard>} />
     <Route path="/owner/unclaimed" element={<RoleGuard roles={['OWNER']}><OwnerUnclaimedPage /></RoleGuard>} />
     <Route path="/owner/reports" element={<RoleGuard roles={['OWNER']}><OwnerReportsPage /></RoleGuard>} />
