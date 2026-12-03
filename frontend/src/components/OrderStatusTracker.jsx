@@ -10,6 +10,7 @@
  * The component is purely presentational: it never calls the backend.
  */
 
+import { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Clock3, Droplets, Inbox, PackageCheck, Shirt, Wind } from 'lucide-react';
 
 export const TRACKER_STAGES = ['RECEIVED', 'WASHING', 'DRYING', 'FOLDING', 'READY', 'CLAIMED'];
@@ -76,6 +77,17 @@ const dateTime = (value) => {
 
 export default function OrderStatusTracker({ stageHistory, currentStage, showStaffName }) {
   const steps = mapStageSteps(stageHistory, currentStage, showStaffName);
+  const [animatedStage, setAnimatedStage] = useState(null);
+  const previousStage = useRef(currentStage);
+
+  useEffect(() => {
+    if (!currentStage) return undefined;
+    if (previousStage.current === currentStage) return undefined;
+    previousStage.current = currentStage;
+    setAnimatedStage(currentStage);
+    const timer = window.setTimeout(() => setAnimatedStage(null), 700);
+    return () => window.clearTimeout(timer);
+  }, [currentStage]);
 
   return (
     <div className="w-full overflow-x-auto">
@@ -114,7 +126,7 @@ export default function OrderStatusTracker({ stageHistory, currentStage, showSta
                 {/* Circle */}
                 <div className="flex flex-col items-center">
                   <span
-                    className={`grid h-9 w-9 place-items-center rounded-full ${circleClass} transition-colors`}
+                    className={`grid h-9 w-9 place-items-center rounded-full ${circleClass} transition-colors ${current && animatedStage === stage ? 'tracker-stage-pop' : ''}`}
                     aria-hidden="true"
                   >
                     <Icon size={18} />
@@ -124,7 +136,7 @@ export default function OrderStatusTracker({ stageHistory, currentStage, showSta
                 {/* Connector line to next step */}
                 {!isLast && (
                   <span
-                    className={`h-0.5 flex-1 transition-colors ${completed ? 'bg-brand' : 'bg-slate-200'}`}
+                    className={`h-0.5 flex-1 transition-colors duration-500 ${completed ? 'bg-brand' : 'bg-slate-200'}`}
                     aria-hidden="true"
                   />
                 )}

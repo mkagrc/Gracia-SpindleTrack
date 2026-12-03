@@ -95,7 +95,7 @@ function CustomerOrderCard({ order, onPayWithPayPal, payingOrderId }) {
   </article>;
 }
 
-export function OrdersListPage({ readOnly = false }) {
+export function OrdersListPage({ readOnly = false, embedded = false }) {
   const [stage, setStage] = useState(''); const [search, setSearch] = useState(''); const [page, setPage] = useState(0); const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [reload, setReload] = useState(0);
   const base = readOnly ? '/owner/orders' : '/staff/orders';
@@ -106,10 +106,10 @@ export function OrdersListPage({ readOnly = false }) {
   }, [stage, search, page, reload]);
   const rows = Array.isArray(result?.content) ? result.content : []; const total = result?.totalElements || 0; const pages = Math.max(1, result?.totalPages || 1);
   return <>
-    <Heading eyebrow={readOnly ? 'Owner workspace' : 'Staff workspace'} title="Orders" description={readOnly ? 'Orders for your shop. Owner access is read-only.' : 'Create and track orders for your shop.'} action={!readOnly && <Link to="/staff/new-order" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white"><Plus size={17} />New order</Link>} />
+    {embedded ? <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-500">Create and track orders for your shop.</p><button type="button" onClick={() => setReload((n) => n + 1)} disabled={loading} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} />Refresh</button></div> : <Heading eyebrow={readOnly ? 'Owner workspace' : 'Staff workspace'} title="Orders" description={readOnly ? 'Orders for your shop. Owner access is read-only.' : 'Create and track orders for your shop.'} action={!readOnly && <Link to="/staff/new-order" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white"><Plus size={17} />New order</Link>} />}
     <section className="mb-5 grid gap-3 rounded-3xl border border-slate-100 bg-white p-4 shadow-soft sm:grid-cols-[minmax(0,1fr)_220px] sm:p-5"><label className="block text-sm font-medium text-slate-700">Search by order code or customer<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="e.g. O-000123 or customer name" className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm" /></label><label className="block text-sm font-medium text-slate-700">Laundry stage<select value={stage} onChange={(event) => { setStage(event.target.value); setPage(0); }} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"><option value="">All stages</option>{LAUNDRY_STAGES.map((value) => <option key={value} value={value}>{stageName(value)}</option>)}</select></label></section>
     <ErrorMessage error={error} retry={() => setReload((n) => n + 1)} />
-    {loading ? <Loading /> : error ? null : !rows.length ? <div className="mt-5 rounded-3xl border border-dashed border-slate-200 bg-white px-6 py-14 text-center"><ClipboardList size={26} className="mx-auto text-brand" /><h2 className="mt-4 font-semibold text-ink">No orders found</h2><p className="mt-2 text-sm text-slate-500">{search || stage ? 'Try another search or stage filter.' : 'Orders created for this shop will appear here.'}</p>{!readOnly && <Link to="/staff/new-order" className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white">Create an order <ArrowRight size={16} /></Link>}</div> : <section className="mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-soft"><div className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><div><h2 className="font-semibold">Shop orders</h2><p className="mt-0.5 text-xs text-slate-500">{`${total} total \u00b7 newest first \u00b7 20 per page`}</p></div><span className="text-xs text-slate-500">Page {page + 1} of {pages}</span></div><div className="divide-y divide-slate-100">{rows.map((order) => <Link key={order.id} to={`${base}/${encodeURIComponent(order.id)}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50"><div className="min-w-0"><p className="font-semibold text-ink">{`${order.orderCode} \u00b7 ${order.customerName}`}</p><div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500"><span>{dateTime(order.createdAt)}</span><span>{'\u00b7'}</span><OrderQuantityBadge order={order} /><span>{'\u00b7'}</span><span>{order.serviceName}</span></div></div><div className="flex items-center gap-3"><div className="text-right"><div className="flex flex-wrap justify-end gap-2"><StagePill stage={order.stage} /><PaymentPill status={order.paymentStatus} /></div><p className="mt-1 text-sm font-semibold text-ink">{money(order.totalPrice)}</p></div><ArrowRight size={17} className="text-slate-400" /></div></Link>)}</div><div className="flex items-center justify-between border-t border-slate-100 px-4 py-3"><p className="text-xs text-slate-500">Showing {rows.length} of {total}</p><div className="flex gap-2"><button type="button" disabled={page === 0} onClick={() => setPage((n) => Math.max(0, n - 1))} className="min-h-9 rounded-lg border px-3 text-xs disabled:opacity-40">Previous</button><button type="button" disabled={page + 1 >= pages} onClick={() => setPage((n) => Math.min(pages - 1, n + 1))} className="min-h-9 rounded-lg border px-3 text-xs disabled:opacity-40">Next</button></div></div></section>}
+    {loading ? <Loading /> : error ? null : !rows.length ? <div className="mt-5 rounded-3xl border border-dashed border-slate-200 bg-white px-6 py-14 text-center"><ClipboardList size={26} className="mx-auto text-brand" /><h2 className="mt-4 font-semibold text-ink">No orders found</h2><p className="mt-2 text-sm text-slate-500">{search || stage ? 'Try another search or stage filter.' : 'Orders created for this shop will appear here.'}</p>{!readOnly && !embedded && <Link to="/staff/new-order" className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white">Create an order <ArrowRight size={16} /></Link>}</div> : <section className="mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-soft"><div className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><div><h2 className="font-semibold">Shop orders</h2><p className="mt-0.5 text-xs text-slate-500">{`${total} total \u00b7 newest first \u00b7 20 per page`}</p></div><span className="text-xs text-slate-500">Page {page + 1} of {pages}</span></div><div className="divide-y divide-slate-100">{rows.map((order) => <Link key={order.id} to={`${base}/${encodeURIComponent(order.id)}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50"><div className="min-w-0"><p className="whitespace-nowrap font-semibold text-ink">{`${order.orderCode} · ${order.customerName}`}</p><div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500"><span>{dateTime(order.createdAt)}</span><span>·</span><OrderQuantityBadge order={order} /><span>·</span><span>{order.serviceName}</span></div></div><div className="flex items-center gap-3"><div className="text-right"><div className="flex flex-wrap justify-end gap-2"><StagePill stage={order.stage} /><PaymentPill status={order.paymentStatus} /></div><p className="mt-1 text-sm font-semibold text-ink">{money(order.totalPrice)}</p></div><ArrowRight size={17} className="text-slate-400" /></div></Link>)}</div><div className="flex items-center justify-between border-t border-slate-100 px-4 py-3"><p className="text-xs text-slate-500">Showing {rows.length} of {total}</p><div className="flex gap-2"><button type="button" disabled={page === 0} onClick={() => setPage((n) => Math.max(0, n - 1))} className="min-h-9 rounded-lg border px-3 text-xs disabled:opacity-40">Previous</button><button type="button" disabled={page + 1 >= pages} onClick={() => setPage((n) => Math.min(pages - 1, n + 1))} className="min-h-9 rounded-lg border px-3 text-xs disabled:opacity-40">Next</button></div></div></section>}
   </>;
 }
 
@@ -118,10 +118,11 @@ export function NewOrderPage() { return <><NewOrderHeading /><NewOrderForm /></>
 export function OrderDetailPage({ readOnly = false }) {
   const { orderId } = useParams(); const location = useLocation();
   const [detail, setDetail] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [reload, setReload] = useState(0);
-  const [dialog, setDialog] = useState(false); const [cashDialog, setCashDialog] = useState(false); const [cancelLinkDialog, setCancelLinkDialog] = useState(false); const [busy, setBusy] = useState(false);
+  const [cashDialog, setCashDialog] = useState(false); const [cancelLinkDialog, setCancelLinkDialog] = useState(false); const [busy, setBusy] = useState(false); const [stageCooldown, setStageCooldown] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState(location?.state?.toast ? { type: 'success', message: location.state.toast } : null);
-  const stageRequestIds = useRef(new Map()); const linkRequestIds = useRef(new Map()); const base = readOnly ? '/owner/orders' : '/staff/orders';
+  const stageRequestIds = useRef(new Map()); const linkRequestIds = useRef(new Map()); const stageCooldownTimer = useRef(null); const base = readOnly ? '/owner/orders' : '/staff/orders';
+  useEffect(() => () => { if (stageCooldownTimer.current) window.clearTimeout(stageCooldownTimer.current); }, []);
   useEffect(() => { let active = true; setLoading(true); setError('');
     api.get(`/api/shops/orders/${encodeURIComponent(orderId)}`).then(({ data }) => { if (active) setDetail(normalizeOrderDetailResponse(data)); })
       .catch((reason) => { if (active) setError(apiErrorMessage(reason)); }).finally(() => { if (active) setLoading(false); });
@@ -132,14 +133,20 @@ export function OrderDetailPage({ readOnly = false }) {
   const paymentDueNow = paymentTiming === 'PAY_NOW' || order?.stage === 'READY';
   const mayRecordPayment = !paid && order?.stage !== 'CLAIMED' && paymentDueNow;
   const advance = async () => {
-    if (!order?.stage || !nextStage) return;
+    if (!order?.stage || !nextStage || stageCooldown) return;
     setBusy(true);
     try {
       const key = `${orderId}:${order.stage}`; let clientRequestId = stageRequestIds.current.get(key);
       if (!clientRequestId) { clientRequestId = createClientRequestId(); stageRequestIds.current.set(key, clientRequestId); }
       const { data } = await api.post(`/api/shops/orders/${encodeURIComponent(orderId)}/advance`, { expectedStage: order.stage, clientRequestId });
-      stageRequestIds.current.delete(key); setDialog(false); setToast({ type: 'success', message: `Order ${data.orderCode} moved to ${stageName(data.stage)}.` }); setReload((n) => n + 1);
-    } catch (reason) { throw new Error(apiErrorMessage(reason)); } finally { setBusy(false); }
+      stageRequestIds.current.delete(key);
+      const updatedOrder = data?.order || data;
+      setDetail((current) => current ? { ...current, order: { ...current.order, ...updatedOrder }, history: data?.history || current.history } : current);
+      setToast({ type: 'success', message: `Order ${updatedOrder.orderCode || order.orderCode} moved to ${stageName(updatedOrder.stage)}.` });
+      setStageCooldown(true);
+      if (stageCooldownTimer.current) window.clearTimeout(stageCooldownTimer.current);
+      stageCooldownTimer.current = window.setTimeout(() => { setStageCooldown(false); stageCooldownTimer.current = null; }, 700);
+    } catch (reason) { setToast({ type: 'error', message: apiErrorMessage(reason) }); } finally { setBusy(false); }
   };
   const recordCashPayment = async () => { setBusy(true); try { const { data } = await api.post(`/api/shops/orders/${encodeURIComponent(orderId)}/payments/cash`); setCashDialog(false); setToast({ type: 'success', message: `Cash payment recorded for ${data.orderCode}.` }); setReload((n) => n + 1); } catch (reason) { throw new Error(apiErrorMessage(reason)); } finally { setBusy(false); } };
   const sharePayPalLink = async () => {
@@ -198,12 +205,11 @@ export function OrderDetailPage({ readOnly = false }) {
             {!paid && !pendingPayment && mayRecordPayment && (paymentMethodPreference === 'ONLINE' || paymentMethodPreference === null) && <button type="button" disabled={busy} onClick={sharePayPalLink} className="min-h-11 rounded-xl border border-sky-200 bg-sky-50 px-4 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50">{busy ? 'Generating link\u2026' : 'Share PayPal payment link'}</button>}
             {!paid && !pendingPayment && mayRecordPayment && (paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment</button>}
             {pendingPayment && <>{order?.paymentMethod !== 'PAYMONGO' && <button type="button" disabled={busy} onClick={() => { void capturePayPalPayment().catch((reason) => setToast({ type: 'error', message: reason.message })); }} className="min-h-11 rounded-xl border border-sky-200 bg-sky-50 px-4 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50">{busy ? 'Confirming\u2026' : 'Confirm PayPal payment'}</button>}<button type="button" disabled={busy} onClick={() => setCancelLinkDialog(true)} className="min-h-11 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-800 disabled:opacity-50">Cancel pending payment</button>{(paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && mayRecordPayment && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment instead</button>}</>}
-            {nextStage ? <button type="button" disabled={busy || (nextStage === 'CLAIMED' && !paid)} onClick={() => setDialog(true)} className="min-h-11 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{nextStage === 'CLAIMED' && !paid ? 'Payment required before claim' : `Move to ${stageName(nextStage)}`}</button> : <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">This order has reached the final stage: Claimed.</p>}
+            {nextStage ? <button type="button" disabled={busy || stageCooldown || (nextStage === 'CLAIMED' && !paid)} onClick={() => void advance()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{busy && !stageCooldown ? <LoaderCircle size={16} className="animate-spin" /> : null}{nextStage === 'CLAIMED' && !paid ? 'Payment required before claim' : busy && !stageCooldown ? 'Saving…' : `Move to ${stageName(nextStage)}`}</button> : <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">This order has reached the final stage: Claimed.</p>}
           </div>}
         </section>
         {detail?.invoice && <InvoiceSection invoice={detail.invoice} order={order} />}
     </div>}
-    {dialog && order && <ConfirmDialog title={`Move ${order.orderCode} to ${stageName(nextStage)}?`} message="This advances the order by exactly one stage. Stage changes cannot be undone." confirmLabel="Move to next stage" cancelLabel="Cancel" tone="default" loading={busy} onConfirm={advance} onCancel={() => setDialog(false)} formatError={apiErrorMessage} />}
     {cancelLinkDialog && order && <ConfirmDialog title={`Cancel the pending online payment for ${order.orderCode}?`} message="The pending online payment will be cancelled and the order will return to Unpaid." confirmLabel="Cancel pending payment" cancelLabel="Keep pending" tone="danger" loading={busy} onConfirm={cancelPaymentLink} onCancel={() => setCancelLinkDialog(false)} formatError={apiErrorMessage} />}
     {cashDialog && order && <ConfirmDialog title="Record cash payment?" message={`Mark order ${order.orderCode} as paid in cash?${pendingPayment ? ' This will archive and supersede the pending online link.' : ''} This cannot be undone.`} confirmLabel="Record payment" cancelLabel="Cancel" tone="default" loading={busy} onConfirm={recordCashPayment} onCancel={() => setCashDialog(false)} formatError={apiErrorMessage} />}
   </>;
@@ -211,7 +217,25 @@ export function OrderDetailPage({ readOnly = false }) {
 export function CustomerOrdersPage({ customerName = '' }) {
   const [result, setResult] = useState(null); const [page, setPage] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [payError, setPayError] = useState(''); const [payingOrderId, setPayingOrderId] = useState(''); const [reload, setReload] = useState(0);
   const payRequestIds = useRef(new Map());
-  useEffect(() => { let active = true; setLoading(true); setError(''); api.get('/api/me/orders', { params: { page } }).then(({ data }) => { if (active) setResult(normalizePagedRows(data)); }).catch((reason) => { if (active) setError(apiErrorMessage(reason)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [page, reload]);
+  const pollingStoppedRef = useRef(false);
+  useEffect(() => {
+    let active = true;
+    pollingStoppedRef.current = false;
+    const fetchOrders = (showLoading = false) => {
+      if (pollingStoppedRef.current) return Promise.resolve();
+      if (showLoading) setLoading(true);
+      setError('');
+      return api.get('/api/me/orders', { params: { page } })
+        .then(({ data }) => { if (active) { const nextResult = normalizePagedRows(data); setResult(nextResult); const nextRows = Array.isArray(nextResult?.content) ? nextResult.content : []; pollingStoppedRef.current = nextRows.length > 0 && nextRows.every((row) => row?.stage === 'CLAIMED'); } })
+        .catch((reason) => { if (active) setError(apiErrorMessage(reason)); })
+        .finally(() => { if (active && showLoading) setLoading(false); });
+    };
+    void fetchOrders(true);
+    const refreshVisible = () => { if (typeof document === 'undefined' || document.visibilityState !== 'visible') return; void fetchOrders(false); };
+    const timer = window.setInterval(refreshVisible, 10_000);
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshVisible); };
+  }, [page, reload]);
   const rows = Array.isArray(result?.content) ? result.content : []; const total = result?.totalElements ?? 0; const pages = Math.max(1, result?.totalPages || 1); const snapshot = customerOrderSnapshot(rows, total); const firstName = customerName.trim().split(/\s+/)[0] || 'there';
   const payWithPayPal = async (order) => {
     if (!order?.id) return;

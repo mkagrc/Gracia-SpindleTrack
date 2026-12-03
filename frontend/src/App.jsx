@@ -22,7 +22,7 @@ import CustomerOrderDetailPage from './CustomerOrderDetailPage.jsx';
 import { OwnerServicesAndAddOnsPage } from './OwnerCatalogPages.jsx';
 import { OwnerDashboardMetrics, OwnerReportsPage, OwnerUnclaimedPage } from './OwnerOperationsPages.jsx';
 import ProfilePage from './ProfilePage.jsx';
-import StaffDashboard from './StaffDashboard.jsx';
+import StaffDashboard, { FloatingPanel } from './StaffDashboard.jsx';
 import PublicOrderLookupPage from './PublicOrderLookupPage.jsx';
 import PublicShopsPage from './PublicShopsPage.jsx';
 import PayPalReturnPage from './PayPalReturnPage.jsx';
@@ -129,19 +129,11 @@ const MENU = {
   OWNER: [
     { label: 'Dashboard', to: '/owner', icon: LayoutDashboard },
     { label: 'Registration status', to: '/shop-registration', icon: FileCheck2 },
-    { label: 'Orders', to: '/owner/orders', icon: ClipboardList },
-    { label: 'Services', to: '/owner/services', icon: Activity },
-    { label: 'Staff', to: '/owner/staff', icon: Users },
-    { label: 'Pickup Queue', to: '/owner/unclaimed', icon: CircleHelp },
     { label: 'Reports', to: '/owner/reports', icon: FileCheck2 },
-    { label: 'Shop profile', to: '/owner/profile', icon: Store },
     { label: 'Profile', to: '/profile', icon: UserRound },
   ],
   STAFF: [
     { label: 'Dashboard', to: '/staff', icon: LayoutDashboard },
-    { label: 'New order', to: '/staff/new-order', icon: Plus },
-    { label: 'Orders', to: '/staff/orders', icon: ClipboardList },
-    { label: 'Pickup Queue', to: '/staff/unclaimed', icon: CircleHelp },
     { label: 'Profile', to: '/profile', icon: UserRound },
   ],
   PLATFORM_ADMIN: [
@@ -441,6 +433,68 @@ function OwnerDashboard() {
   }[status] || ['Shop status', 'Your current shop status is shown below.'];
   return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" description={registration.shopName} /><section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8"><div className="flex flex-wrap items-start justify-between gap-4"><div className="flex items-start gap-4"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 text-brand"><Store size={23} /></span><div><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Shop status</p><h2 className="mt-1 text-xl font-semibold">{registration.shopName}</h2></div></div><StatusPill status={status} /></div><div className={`mt-6 rounded-2xl p-5 ${status === 'PENDING' ? 'bg-amber-50' : status === 'REJECTED' || status === 'DEACTIVATED' ? 'bg-rose-50' : 'bg-emerald-50'}`}><h3 className="font-semibold text-ink">{copy[0]}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{copy[1]}</p></div>{status === 'REJECTED' && <div className="mt-5"><Link to="/shop-registration" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-teal-700">Edit and resubmit <ArrowRight size={16} /></Link></div>}{status === 'ACTIVE' && <p className="mt-5 text-sm text-slate-500">Shop profile is available in the sidebar. Services, staff, and orders are available for an active shop.</p>}</section></>;
 }
+
+const OWNER_DASHBOARD_TILES = [
+  { id: 'orders', label: 'Orders', icon: ClipboardList, summary: 'Review and manage shop orders.' },
+  { id: 'services', label: 'Services', icon: Activity, summary: 'Manage services and pricing.' },
+  { id: 'staff', label: 'Staff', icon: Users, summary: 'Invite and manage shop staff.' },
+  { id: 'pickup', label: 'Pickup Queue', icon: CircleHelp, summary: 'Track finished orders awaiting pickup.' },
+  { id: 'profile', label: 'Shop Profile', icon: Store, summary: 'Edit shop details and location.' },
+];
+
+function OwnerWorkspaceDashboard() {
+  const { session } = useAuth();
+  const location = useLocation();
+  const [registration, setRegistration] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [openPanel, setOpenPanel] = useState(location.state?.openPanel || null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError('');
+    api.get('/api/shops/mine/registration')
+      .then(({ data }) => { if (active) setRegistration(data); })
+      .catch((reason) => { if (active) setError(apiErrorMessage(reason)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reload]);
+
+  if (loading) return <LoadingState label="Loading your shop status…" />;
+  if (error) return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" /><ErrorBanner error={error} onRetry={() => setReload((value) => value + 1)} /></>;
+  if (!registration) return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" /><EmptyState title="No shop registration found">Ask the platform administrator to check the shop linked to your account.</EmptyState></>;
+
+  const status = registration.status;
+  const active = status === 'ACTIVE' || session?.shopStatus === 'ACTIVE' || session?.shop?.status === 'ACTIVE';
+  const statusCopy = {
+    PENDING: ['Waiting for approval', 'Your registration has been received. Shop operations become available after platform review.'],
+    REJECTED: ['Changes requested', registration.rejectionReason || 'Review the administrator’s note, update your details or documents, and resubmit.'],
+    DEACTIVATED: ['Shop deactivated', 'Your shop is deactivated. Shop operations are blocked; contact the platform administrator for assistance.'],
+    ACTIVE: ['Shop is active', 'Your shop profile is ready. Manage services, staff, and shop orders from the dashboard.'],
+  }[status] || ['Shop status', 'Your current shop status is shown below.'];
+  const panelTitles = { orders: 'Orders', services: 'Services', staff: 'Staff', pickup: 'Pickup Queue', profile: 'Shop Profile' };
+  const panelDescriptions = { orders: 'Review and manage orders for your shop.', services: 'Manage services and pricing for your shop.', staff: 'Invite and manage staff assigned to your shop.', pickup: 'Finished orders awaiting customer pickup.', profile: 'Manage your shop profile and location.' };
+  const renderPanel = () => {
+    if (openPanel === 'orders') return <OrdersListPage readOnly embedded />;
+    if (openPanel === 'services') return <OwnerServicesAndAddOnsPage embedded />;
+    if (openPanel === 'staff') return <OwnerStaffPage embedded />;
+    if (openPanel === 'pickup') return <OwnerUnclaimedPage embedded />;
+    if (openPanel === 'profile') return <ShopProfilePage embedded />;
+    return null;
+  };
+  return <>
+    <PageHeading eyebrow="Owner workspace" title="Shop dashboard" description="Manage your active laundry operation from one focused workspace." />
+    <section className="rounded-3xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5" aria-label="Shop status">
+      <div className="flex flex-wrap items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-2xl bg-teal-50 text-brand"><Store size={21} /></span><div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Shop status</p><h2 className="truncate text-lg font-semibold text-ink">{registration.shopName}</h2></div><StatusPill status={status} /></div>
+      <div className={`mt-4 rounded-2xl px-4 py-3 ${status === 'PENDING' ? 'bg-amber-50' : status === 'REJECTED' || status === 'DEACTIVATED' ? 'bg-rose-50' : 'bg-emerald-50'}`}><p className="font-semibold text-ink">{statusCopy[0]}</p><p className="mt-1 text-sm leading-5 text-slate-600">{statusCopy[1]}</p>{status === 'REJECTED' && <Link to="/shop-registration" className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-teal-700">Edit and resubmit <ArrowRight size={14} /></Link>}</div>
+    </section>
+    {active && <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="list" aria-label="Owner workspace actions">{OWNER_DASHBOARD_TILES.map(({ id, label, icon: Icon, summary }) => <button key={id} type="button" role="listitem" onClick={() => setOpenPanel(id)} className="tile-card flex min-h-[170px] flex-col items-start gap-3 text-left" aria-haspopup="dialog"><span className="grid h-11 w-11 place-items-center rounded-xl bg-teal-50 text-brand"><Icon size={21} aria-hidden="true" /></span><div><p className="text-base font-semibold text-ink">{label}</p><p className="mt-1 max-w-xs text-xs leading-5 text-slate-500">{summary}</p></div><span className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-brand">Open <ArrowRight size={12} /></span></button>)}</div>}
+    <OwnerDashboardMetrics />
+    <OwnerStaffPresenceCard />
+    {active && openPanel && <FloatingPanel id={openPanel} title={panelTitles[openPanel]} description={panelDescriptions[openPanel]} onClose={() => setOpenPanel(null)}>{renderPanel()}</FloatingPanel>}
+  </>;
+}
 function validateFiles(files, currentCount = 0) {
   if (files.length < 1) return 'Choose at least one JPG, PNG, or PDF file.';
   if (currentCount + files.length > 5) return 'A registration can have no more than five documents total.';
@@ -507,7 +561,7 @@ function RegistrationStatusPage() {
     formatError={apiErrorMessage}
   />}</>;
 }
-function ShopProfilePage() {
+function ShopProfilePage({ embedded = false }) {
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({ name: '', address: '', municipality: '', province: DEFAULT_PROVINCE, contactNumber: '', latitude: '', longitude: '' });
   const [showMap, setShowMap] = useState(false);
@@ -601,7 +655,8 @@ function ShopProfilePage() {
 
   if (loading) return <LoadingState label="Loading shop profile…" />;
   return <>
-    <PageHeading eyebrow="Owner workspace" title="Shop profile" description="Edit the name, address, contact number, and optional map location for your shop." />
+    {!embedded && <PageHeading eyebrow="Owner workspace" title="Shop profile" description="Edit the name, address, contact number, and optional map location for your shop." />}
+    {embedded && <p className="mb-5 text-sm text-slate-500">Edit the name, address, contact number, and optional map location for your shop.</p>}
     {error && <ErrorBanner error={error} onRetry={() => setReload((v) => v + 1)} />}
     {!profile ? !error && <EmptyState icon={Store} title="Shop profile unavailable">No profile is available for this account.</EmptyState> : (
       <section className="max-w-3xl rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8">
@@ -810,19 +865,19 @@ function AppRoutes() {
     <Route path="/profile" element={<RoleGuard roles={['CUSTOMER', 'OWNER', 'STAFF', 'PLATFORM_ADMIN']}><ProfilePage /></RoleGuard>} />
     <Route path="/account/security" element={<Navigate to="/profile" replace />} />
     <Route path="/register-shop" element={<RoleGuard roles={['CUSTOMER']}><ShopRegistrationPage /></RoleGuard>} />
-    <Route path="/owner" element={<RoleGuard roles={['OWNER']}><><OwnerDashboard /><OwnerDashboardMetrics /><OwnerStaffPresenceCard /></></RoleGuard>} />
+    <Route path="/owner" element={<RoleGuard roles={['OWNER']}><OwnerWorkspaceDashboard /></RoleGuard>} />
     <Route path="/shop-status" element={<Navigate to="/owner" replace />} />
-    <Route path="/owner/profile" element={<RoleGuard roles={['OWNER']}><ShopProfilePage /></RoleGuard>} />
+    <Route path="/owner/profile" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'profile' }} replace /></RoleGuard>} />
     <Route path="/shop-registration" element={<RoleGuard roles={['OWNER']}><RegistrationStatusPage /></RoleGuard>} />
-    <Route path="/owner/orders" element={<RoleGuard roles={['OWNER']}><OrdersListPage readOnly /></RoleGuard>} />
+    <Route path="/owner/orders" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'orders' }} replace /></RoleGuard>} />
     <Route path="/owner/orders/:orderId" element={<RoleGuard roles={['OWNER']}><OrderDetailPage readOnly /></RoleGuard>} />
-    <Route path="/owner/services" element={<RoleGuard roles={['OWNER']}><OwnerServicesAndAddOnsPage /></RoleGuard>} />
-    <Route path="/owner/add-ons" element={<Navigate to="/owner/services" replace />} />
-    <Route path="/owner/staff" element={<RoleGuard roles={['OWNER']}><OwnerStaffPage /></RoleGuard>} />
-    <Route path="/owner/unclaimed" element={<RoleGuard roles={['OWNER']}><OwnerUnclaimedPage /></RoleGuard>} />
+    <Route path="/owner/services" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'services' }} replace /></RoleGuard>} />
+    <Route path="/owner/add-ons" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'services' }} replace /></RoleGuard>} />
+    <Route path="/owner/staff" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'staff' }} replace /></RoleGuard>} />
+    <Route path="/owner/unclaimed" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'pickup' }} replace /></RoleGuard>} />
     <Route path="/owner/reports" element={<RoleGuard roles={['OWNER']}><OwnerReportsPage /></RoleGuard>} />
     <Route path="/staff" element={<RoleGuard roles={['STAFF']}><StaffDashboard /></RoleGuard>} />
-    <Route path="/staff/new-order" element={<RoleGuard roles={['STAFF']}><NewOrderPage /></RoleGuard>} />
+    <Route path="/staff/new-order" element={<RoleGuard roles={['STAFF']}><Navigate to="/staff" state={{ openPanel: 'new-order' }} replace /></RoleGuard>} />
     <Route path="/staff/orders" element={<RoleGuard roles={['STAFF']}><Navigate to="/staff" state={{ openPanel: 'orders' }} replace /></RoleGuard>} />
     <Route path="/staff/orders/:orderId" element={<RoleGuard roles={['STAFF']}><OrderDetailPage /></RoleGuard>} />
     <Route path="/staff/unclaimed" element={<RoleGuard roles={['STAFF']}><Navigate to="/staff" state={{ openPanel: 'pickup' }} replace /></RoleGuard>} />

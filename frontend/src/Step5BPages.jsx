@@ -105,7 +105,7 @@ export function OwnerServicesPage() {
   </>;
 }
 
-export function OwnerStaffPage() {
+export function OwnerStaffPage({ embedded = false }) {
   const [staff, setStaff] = useState(null);
   const [invitations, setInvitations] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -193,7 +193,8 @@ export function OwnerStaffPage() {
 
   return <>
     <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
-    <Heading eyebrow="Owner workspace" title="Staff" description="Invite verified accounts and manage staff assigned to your shop." />
+    {!embedded && <Heading eyebrow="Owner workspace" title="Staff" description="Invite verified accounts and manage staff assigned to your shop." />}
+    {embedded && <p className="mb-5 text-sm text-slate-500">Invite verified accounts and manage staff assigned to your shop.</p>}
     <ErrorBox message={error} onRetry={() => setReload((value) => value + 1)} />
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(280px,.75fr)_minmax(0,1.25fr)]">
       <Panel title="Invite staff">

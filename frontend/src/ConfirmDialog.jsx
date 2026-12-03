@@ -68,6 +68,7 @@ export function ConfirmDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   tone = 'default',
+  initialFocus,
   loading = false,
   onConfirm,
   onCancel,
@@ -90,8 +91,8 @@ export function ConfirmDialog({
 
   useEffect(() => {
     const previouslyFocused = document.activeElement;
-    const initialFocus = tone === 'danger' ? cancelRef.current : confirmRef.current;
-    initialFocus?.focus();
+    const focusTarget = initialFocus === 'cancel' || (!initialFocus && tone === 'danger') ? cancelRef.current : confirmRef.current;
+    focusTarget?.focus();
     const handleKeyDown = (event) => handleDialogKeyDown(event, {
       ...callbacksRef.current,
       dialogElement: dialogRef.current,

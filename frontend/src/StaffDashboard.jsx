@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import {
   ArrowRight,
   CircleHelp,
@@ -18,8 +18,10 @@ import {
 import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import Toast from './Toast.jsx';
+import ConfirmDialog from './ConfirmDialog.jsx';
 import { OrdersListPage } from './OrdersPages.jsx';
 import { OwnerUnclaimedPage } from './OwnerOperationsPages.jsx';
+import NewOrderForm from './NewOrderForm.jsx';
 import { formatPeso } from './formatters.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -89,7 +91,7 @@ function useFocusTrap(ref, active) {
 
 // ── Floating panel modal ─────────────────────────────────────────────────────
 
-function FloatingPanel({ id, title, onClose, children }) {
+export function FloatingPanel({ id, title, description, onClose, children }) {
   const panelRef = useRef(null);
   useFocusTrap(panelRef, true);
 
@@ -109,17 +111,17 @@ function FloatingPanel({ id, title, onClose, children }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        className="modal-panel flex max-h-[88vh] w-full max-w-2xl flex-col rounded-3xl bg-white shadow-2xl"
+        className={`modal-panel flex max-h-[90vh] w-full flex-col rounded-3xl bg-white shadow-2xl ${id === 'orders' || id === 'pickup' ? 'max-w-[1200px]' : id === 'new-order' ? 'max-w-[860px]' : 'max-w-2xl'}`}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
-          <h2 id={`${id}-title`} className="text-lg font-semibold text-ink">{title}</h2>
+          <div><h2 id={`${id}-title`} className="text-lg font-semibold text-ink">{title}</h2>{description && <p className="mt-1 text-xs text-slate-500">{description}</p>}</div>
           {/* Close uses btn-ghost for consistent icon-button feedback */}
           <button type="button" onClick={onClose} aria-label="Close panel"
             className="btn-ghost h-9 w-9 rounded-xl text-slate-500">
             <X size={18} />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
           {children}
         </div>
       </div>
@@ -253,9 +255,6 @@ function ShopHeader({ session }) {
         {status && <div className="mt-1.5"><StatusPill status={status} /></div>}
       </div>
       {/* btn-primary provides lift + darken + press + focus ring */}
-      <Link to="/staff/new-order" className="btn-primary min-h-11 text-sm px-4">
-        <Plus size={16} /> New order
-      </Link>
     </div>
   );
 }
@@ -267,12 +266,23 @@ export default function StaffDashboard() {
   const location     = useLocation();
   const initialPanel = location.state?.openPanel ?? null;
   const [openPanel, setOpenPanel] = useState(initialPanel);
+  const [newOrderDirty, setNewOrderDirty] = useState(false);
+  const [discardDialog, setDiscardDialog] = useState(false);
   const [toast, setToast] = useState(
     location.state?.toast ? { type: 'success', message: location.state.toast } : null
   );
 
   // Tile badge counts
   const [counts, setCounts] = useState({ services: null, addons: null });
+  const [countsReload, setCountsReload] = useState(0);
+  const refreshDashboard = () => setCountsReload((value) => value + 1);
+  const requestClose = () => {
+    if (discardDialog) return;
+    if (openPanel === 'new-order' && newOrderDirty) { setDiscardDialog(true); return; }
+    setOpenPanel(null);
+    setNewOrderDirty(false);
+  };
+  const discardNewOrder = () => { setDiscardDialog(false); setOpenPanel(null); setNewOrderDirty(false); };
   useEffect(() => {
     let active = true;
     Promise.allSettled([api.get('/api/shops/services'), api.get('/api/shops/add-ons')])
@@ -286,7 +296,7 @@ export default function StaffDashboard() {
         });
       });
     return () => { active = false; };
-  }, []);
+  }, [countsReload]);
 
   const firstName  = session?.fullName?.trim().split(/\s+/)[0] || 'there';
   const activeTile = TILES.find((t) => t.id === openPanel);
@@ -296,8 +306,9 @@ export default function StaffDashboard() {
   const renderBody = () => {
     if (openPanel === 'services') return <ServicesPanel />;
     if (openPanel === 'addons')   return <AddOnsPanel />;
-    if (openPanel === 'orders')   return <OrdersListPage />;
-    if (openPanel === 'pickup')   return <OwnerUnclaimedPage staff />;
+    if (openPanel === 'orders')   return <OrdersListPage embedded />;
+    if (openPanel === 'pickup')   return <OwnerUnclaimedPage staff embedded />;
+    if (openPanel === 'new-order') return <NewOrderForm onDirtyChange={setNewOrderDirty} onCreated={refreshDashboard} />;
     return null;
   };
 
@@ -313,8 +324,14 @@ export default function StaffDashboard() {
           Welcome{firstName !== 'there' ? `, ${firstName}` : ''}
         </h2>
         <p className="mt-1 text-sm text-slate-500">
-          Create orders, track progress, and manage the shop\u2019s pickup queue.
+          Create orders, track progress, and manage the shop's pickup queue.
         </p>
+      </div>
+
+      <div className="mb-7">
+        <button type="button" onClick={() => setOpenPanel('new-order')} className="btn-primary min-h-11 text-sm px-4">
+          <Plus size={16} /> New order
+        </button>
       </div>
 
       {/* Tile grid — .tile-card handles all hover/active/focus feedback */}
@@ -342,21 +359,12 @@ export default function StaffDashboard() {
         })}
       </div>
 
-      {/* Quick links — btn-secondary for outline style with teal hover */}
-      <div className="mt-8 flex flex-wrap gap-3">
-        <Link to="/staff/new-order" className="btn-secondary min-h-10 text-sm px-4 gap-2">
-          <Plus size={15} /> New order
-        </Link>
-        <Link to="/profile" className="btn-secondary min-h-10 text-sm px-4">
-          Profile
-        </Link>
-      </div>
-
-      {openPanel && activeTile && (
-        <FloatingPanel id={openPanel} title={panelTitle} onClose={() => setOpenPanel(null)}>
+      {openPanel && (activeTile || openPanel === 'new-order') && (
+        <FloatingPanel id={openPanel} title={panelTitle} description={openPanel === 'orders' ? 'Create and track orders for your shop.' : openPanel === 'pickup' ? 'Finished orders awaiting customer pickup.' : undefined} onClose={requestClose}>
           {renderBody()}
         </FloatingPanel>
       )}
+      {discardDialog && <ConfirmDialog title="Discard this order?" message="The information entered for this order will be lost." confirmLabel="Discard" cancelLabel="Keep editing" tone="danger" initialFocus="cancel" onConfirm={discardNewOrder} onCancel={() => setDiscardDialog(false)} />}
     </>
   );
 }
