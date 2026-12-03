@@ -4,8 +4,8 @@
  *   /shops          → ShopListPage
  *   /shops/:shopId  → ShopDetailPage
  */
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, ExternalLink, LoaderCircle,
   MapPin, Navigation, Phone, Search, Store,
@@ -90,6 +90,8 @@ function ShopCard({ shop }) {
 
 // ── Shop list page ───────────────────────────────────────────────────────────
 export function ShopListPage() {
+  const [searchParams] = useSearchParams();
+  const appliedUrlSearch = useRef(false);
   const [query, setQuery] = useState('');
   const [submitted, setSubmitted] = useState('');
   const [callerCoords, setCallerCoords] = useState(null); // { lat, lng }
@@ -199,6 +201,27 @@ export function ShopListPage() {
     if (!selected) return;
     loadNearby({ lat: callerCoords?.lat, lng: callerCoords?.lng, municipality: selected });
   };
+
+  // Entry point from the welcome page: /shops?municipality=…&near=1&search=…
+  useEffect(() => {
+    if (appliedUrlSearch.current) return;
+    appliedUrlSearch.current = true;
+    const municipality = (searchParams.get('municipality') || '').trim();
+    if (municipality) {
+      setManualMunicipality(municipality);
+      loadNearby({ municipality });
+      return;
+    }
+    if (searchParams.get('near') === '1') {
+      handleNearMe();
+      return;
+    }
+    const search = (searchParams.get('search') || '').trim();
+    if (search) {
+      setQuery(search);
+      setSubmitted(search);
+    }
+  }, [searchParams]);
 
   const clearNearMe = () => {
     setCallerCoords(null);

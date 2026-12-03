@@ -3,9 +3,9 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, usePa
 import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, BadgeCheck, Check, ChevronDown, ChevronLeft,
   ChevronRight, CircleHelp, ClipboardList, Download, Droplets, FileCheck2, FileText,
-  LayoutDashboard, LoaderCircle, LogOut, Menu, Search, ShieldCheck, Store, Upload,
-  UserRound, Users, AlertTriangle, Clock3, MapPin, Phone, Mail, Building2, Plus,
-  ImagePlus, Trash2,
+  LayoutDashboard, LoaderCircle, LogOut, Menu, Navigation, Package, Search, ShieldCheck,
+  ShoppingBag, Store, Upload, UserRound, Users, AlertTriangle, Clock3, MapPin, Phone, Mail,
+  Building2, Plus, ImagePlus, Trash2,
 } from 'lucide-react';
 import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
@@ -28,6 +28,7 @@ import PublicOrderLookupPage from './PublicOrderLookupPage.jsx';
 import PublicShopsPage from './PublicShopsPage.jsx';
 import PayPalReturnPage from './PayPalReturnPage.jsx';
 import { postAuthDestination, rememberInvitationReturn, takeInvitationReturn } from './invitationReturn.js';
+import { nearMeShopTarget, shopSearchTarget } from './welcomeSearch.js';
 import { CEBU_MUNICIPALITIES, DEFAULT_PROVINCE } from './cebuMunicipalities.js';
 
 const ShopLocationPickerLazy = lazy(() => import('./ShopLocationPicker.jsx'));
@@ -240,8 +241,51 @@ function PublicFrame({ children }) {
 }
 function HomePage() {
   const { session } = useAuth();
+  const navigate = useNavigate();
+  const [municipality, setMunicipality] = useState('');
   if (session) return <Navigate to={homeFor(session)} replace />;
-  return <PublicFrame><main className="mx-auto grid w-full max-w-7xl flex-1 items-center gap-12 px-5 py-12 sm:px-8 lg:grid-cols-[1.08fr_.92fr] lg:py-20"><section><span className="inline-flex items-center gap-2 rounded-full border border-teal-100 bg-white px-3 py-1.5 text-xs font-semibold text-teal-800"><Droplets size={15} />Laundry operations, made simpler</span><h1 className="mt-6 max-w-3xl text-4xl font-semibold leading-tight tracking-tight text-ink sm:text-5xl lg:text-6xl">A calmer way to run your <span className="text-brand">laundry shop.</span></h1><p className="mt-5 max-w-xl text-base leading-7 text-slate-600">SpindleTrack gives each shop a secure workspace, with platform review before operations begin.</p><div className="mt-8 flex flex-wrap gap-3"><Link to="/sign-in" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white shadow-sm hover:bg-teal-700">Get started <ArrowRight size={17} /></Link><Link to="/track-order" className="inline-flex min-h-12 items-center rounded-xl border border-slate-200 bg-white px-5 font-semibold text-slate-700 hover:bg-slate-50">Track an order</Link><Link to="/shops" className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-teal-100 bg-teal-50 px-5 font-semibold text-teal-800 hover:bg-teal-100"><Store size={17} aria-hidden="true" />Find a shop</Link></div></section><section className="rounded-3xl border border-slate-100 bg-white p-7 shadow-soft sm:p-9"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 text-brand"><Store size={23} /></div><p className="mt-6 text-xs font-bold uppercase tracking-[.16em] text-slate-400">Getting started</p><h2 className="mt-2 text-2xl font-semibold">Verified accounts. Reviewed shops.</h2><ul className="mt-6 space-y-4 text-sm text-slate-600">{['Sign in securely with Google or email.', 'Submit your shop profile and documents.', 'Start using shop tools after approval.'].map((line) => <li key={line} className="flex items-start gap-3"><Check size={17} className="mt-0.5 shrink-0 text-emerald-600" />{line}</li>)}</ul><div className="mt-7 rounded-2xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">One owner account is linked to one shop. Each workspace is scoped to its shop.</div></section></main></PublicFrame>;
+  const findShop = () => navigate(shopSearchTarget(municipality));
+  const search = (event) => { event.preventDefault(); findShop(); };
+  const steps = [
+    { icon: Package, title: '1. Drop off', copy: 'Hand your laundry to a nearby shop.' },
+    { icon: Activity, title: '2. Track every stage', copy: 'Follow progress with your order code.' },
+    { icon: ShoppingBag, title: '3. Pick up', copy: 'Collect when your order is ready.' },
+  ];
+  return <PublicFrame><main className="relative flex-1 overflow-hidden">
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-teal-50 via-teal-50/50 to-canvas" />
+    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 flex justify-center overflow-hidden">
+      <svg className="h-[420px] w-[820px] max-w-none text-teal-200/60" viewBox="0 0 820 420" fill="none"><circle cx="410" cy="60" r="300" stroke="currentColor" strokeWidth="1.5" /><circle cx="410" cy="60" r="220" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 10" /><circle cx="410" cy="60" r="140" stroke="currentColor" strokeWidth="1.5" /></svg>
+    </div>
+    <div className="relative mx-auto w-full max-w-4xl px-5 py-14 text-center sm:px-8 sm:py-20 lg:py-24">
+      <span className="welcome-rise inline-flex items-center gap-2 rounded-full border border-teal-100 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-teal-800 shadow-sm backdrop-blur"><Droplets size={15} aria-hidden="true" />Laundry tracking, made simple</span>
+      <h1 className="welcome-rise welcome-delay-1 mx-auto mt-6 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl lg:text-6xl">Spin it. Track it. <span className="text-brand">Wear it.</span></h1>
+      <p className="welcome-rise welcome-delay-2 mx-auto mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">Find a laundry shop near you and follow your order from drop-off to pickup.</p>
+      <form onSubmit={search} className="welcome-rise welcome-delay-3 mx-auto mt-9 flex w-full max-w-2xl flex-col gap-3 sm:flex-row">
+        <label htmlFor="welcome-municipality" className="sr-only">Municipality or city</label>
+        <select id="welcome-municipality" value={municipality} onChange={(event) => setMunicipality(event.target.value)} className="min-h-12 flex-1 rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50">
+          <option value="">Select your municipality / city</option>
+          {CEBU_MUNICIPALITIES.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+        <button type="button" onClick={() => navigate(nearMeShopTarget())} className="btn-secondary min-h-12 shrink-0 px-4"><Navigation size={17} aria-hidden="true" />Use my location</button>
+      </form>
+      <div className="welcome-rise welcome-delay-4 mx-auto mt-4 flex w-full max-w-2xl flex-col justify-center gap-3 sm:flex-row">
+        <button type="button" onClick={findShop} className="btn-primary min-h-12 px-6"><Search size={17} aria-hidden="true" />Find a shop</button>
+        <Link to="/track-order" className="btn-secondary min-h-12 px-6"><Package size={17} aria-hidden="true" />Track my order</Link>
+      </div>
+      <p className="welcome-rise welcome-delay-4 mt-3 text-xs leading-5 text-slate-500">Track with your order code, no account needed.</p>
+    </div>
+    <section aria-label="How SpindleTrack works" className="relative mx-auto w-full max-w-5xl px-5 pb-14 sm:px-8 sm:pb-20">
+      <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
+        {steps.map((step, index) => {
+          const Icon = step.icon;
+          return <div key={step.title} className={`tile-card welcome-rise welcome-delay-${index + 5} flex cursor-default items-start gap-3 p-4 text-left sm:flex-col sm:p-5`}>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-brand"><Icon size={19} aria-hidden="true" /></span>
+            <div><h2 className="text-sm font-semibold text-ink">{step.title}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{step.copy}</p></div>
+          </div>;
+        })}
+      </div>
+    </section>
+  </main></PublicFrame>;
 }
 function SignInPage() {
   const navigate = useNavigate(); const location = useLocation();

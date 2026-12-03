@@ -203,6 +203,32 @@ button:disabled:active, [aria-disabled="true"]:active {
   }
 }
 
+/* ── Welcome page entrance ────────────────────────────────────────────────
+   Fade-and-rise with staggered delays. `backwards` fill keeps elements hidden
+   during their delay but releases styles after, so hover lifts still work.
+──────────────────────────────────────────────────────────────────────────── */
+@keyframes welcome-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.welcome-rise {
+  animation: welcome-rise 320ms ease-out backwards;
+}
+.welcome-delay-1 { animation-delay: 60ms; }
+.welcome-delay-2 { animation-delay: 120ms; }
+.welcome-delay-3 { animation-delay: 180ms; }
+.welcome-delay-4 { animation-delay: 240ms; }
+.welcome-delay-5 { animation-delay: 300ms; }
+.welcome-delay-6 { animation-delay: 360ms; }
+.welcome-delay-7 { animation-delay: 420ms; }
+
 /* Reduce motion: keep color changes only */
 @media (prefers-reduced-motion: reduce) {
   .interactive-base,
@@ -215,6 +241,9 @@ button:disabled:active, [aria-disabled="true"]:active {
   .tile-card:hover,
   .tile-card:active {
     transform: none !important;
+  }
+  .welcome-rise {
+    animation: none !important;
   }
   .modal-backdrop,
   .modal-panel {
