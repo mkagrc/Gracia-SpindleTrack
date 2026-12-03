@@ -204,7 +204,7 @@ export default function PayPalReturnPage({ mode = 'return' }) {
 
         {status === 'error' && (
           <div>
-            <div className="mt-3 flex items-center gap-3 text-rose-700">
+            <div className="mt-3 flex items-center gap-3 text-red-700">
               <AlertTriangle size={26} />
               <h1 className="text-2xl font-semibold text-ink">Could not confirm PayPal payment</h1>
             </div>

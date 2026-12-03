@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 
 const tones = {
   success: { Icon: CheckCircle2, role: 'status', live: 'polite', border: 'border-emerald-200', text: 'text-emerald-900', icon: 'text-emerald-600' },
-  error: { Icon: AlertCircle, role: 'alert', live: 'assertive', border: 'border-rose-200', text: 'text-rose-900', icon: 'text-rose-600' },
+  error: { Icon: AlertCircle, role: 'alert', live: 'assertive', border: 'border-red-200', text: 'text-red-900', icon: 'text-red-600' },
   info: { Icon: Info, role: 'status', live: 'polite', border: 'border-sky-200', text: 'text-sky-900', icon: 'text-sky-600' },
 };
 

@@ -53,14 +53,14 @@ export default function InvoiceSection({ invoice, order, customerView = false })
 
       <div className="border-b-2 border-slate-900 pb-5">
         <p className="text-xs font-bold uppercase tracking-[.16em] text-slate-500">{invoice.shopName || 'Laundry shop'}</p>
-        <h3 className="mt-1 text-2xl font-semibold text-slate-950">{invoice.orderCode || order?.orderCode || 'Invoice'}</h3>
+        <h3 className="mt-1 text-2xl font-semibold text-ink">{invoice.orderCode || order?.orderCode || 'Invoice'}</h3>
         {invoice.shopContactNumber && <p className="mt-1 text-sm text-slate-600">{invoice.shopContactNumber}</p>}
         <p className="mt-1 text-sm text-slate-600">Created {formatDateTime(invoice.createdAt)}</p>
       </div>
 
       <div className="border-b border-slate-200 py-4">
         <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Billed to</p>
-        <p className="mt-1 font-semibold text-slate-900">{invoice.customerName || order?.customerName || 'Customer'}</p>
+        <p className="mt-1 font-semibold text-ink">{invoice.customerName || order?.customerName || 'Customer'}</p>
       </div>
 
       <div className="overflow-x-auto">
@@ -76,7 +76,7 @@ export default function InvoiceSection({ invoice, order, customerView = false })
           <tbody>
             <tr className="border-b border-slate-100">
               <td className="py-3 pr-3">
-                <p className="font-semibold text-slate-900">{service.name || order?.serviceName || 'Laundry service'}</p>
+                <p className="font-semibold text-ink">{service.name || order?.serviceName || 'Laundry service'}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   <span>{service.category || 'Other'}</span>
                   {badge && (
@@ -94,7 +94,7 @@ export default function InvoiceSection({ invoice, order, customerView = false })
             {(invoice.addOns || []).map((item, index) => (
               <tr key={`${item.id || item.name}-${index}`} className="border-b border-slate-100">
                 <td className="py-3 pr-3">
-                  <p className="font-semibold text-slate-900">{item.name || 'Add-on'}</p>
+                  <p className="font-semibold text-ink">{item.name || 'Add-on'}</p>
                   <p className="mt-0.5 text-xs text-slate-500">Add-on {'\u00b7'} per {item.unit || 'unit'}</p>
                 </td>
                 <td className="px-2 py-3 text-right">{item.quantity} {item.unit || ''}</td>

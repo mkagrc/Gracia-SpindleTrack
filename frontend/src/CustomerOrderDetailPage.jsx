@@ -5,7 +5,7 @@ import api, { apiErrorMessage } from './api.js';
 import { formatDateTime, formatOrderPaymentMethod, formatPaymentMethod, formatPaymentStatus, formatPeso } from './formatters.js';
 import { isPayPalCheckoutEligible, normalizeOrderDetailResponse } from './orderPageData.js';
 import { savePendingPayPalOrder } from './paypalSession.js';
-import OrderStatusTracker, { stageDisplayLabel } from './components/OrderStatusTracker.jsx';
+import OrderStatusTracker, { stageBadgeClass, stageDisplayLabel } from './components/OrderStatusTracker.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
 import InvoiceSection from './InvoiceSection.jsx';
 
@@ -122,7 +122,7 @@ export default function CustomerOrderDetailPage() {
                     <span>{'\u00b7'} Created {formatDateTime(order.createdAt)}</span>
                   </div>
                 </div>
-                <span className="badge badge-brand">
+                <span className={`badge ${stageBadgeClass(order.stage || 'RECEIVED')}`}>
                   {stageDisplayLabel(order.stage || 'RECEIVED')}
                 </span>
               </div>
@@ -139,7 +139,7 @@ export default function CustomerOrderDetailPage() {
                 <div className="mt-4 xl:hidden">
                   {payError && <p role="alert" className="alert alert-error mb-3">{payError}</p>}
                   {payEligible && (
-                    <button type="button" disabled={payBusy} onClick={() => void payWithPayPal()} className="btn-primary btn-md w-full">
+                    <button type="button" disabled={payBusy} onClick={() => void payWithPayPal()} className="btn-accent btn-md w-full">
                       {payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}
                       {payBusy ? 'Opening PayPal\u2026' : 'Pay with PayPal'}
                     </button>
@@ -219,7 +219,7 @@ export default function CustomerOrderDetailPage() {
                 type="button"
                 disabled={payBusy}
                 onClick={() => void payWithPayPal()}
-                className="btn-primary btn-md mt-4 hidden w-full xl:inline-flex"
+                className="btn-accent btn-md mt-4 hidden w-full xl:inline-flex"
               >
                 {payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}
                 {payBusy ? 'Opening PayPal…' : 'Pay with PayPal'}

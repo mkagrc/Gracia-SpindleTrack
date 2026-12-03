@@ -24,6 +24,54 @@ const STAGE_META = {
   CLAIMED:  { label: 'Claimed',   Icon: BadgeCheck   },
 };
 
+const STAGE_TONE = {
+  RECEIVED: 'pending',
+  WASHING: 'progress',
+  DRYING: 'progress',
+  FOLDING: 'progress',
+  READY: 'ready',
+  CLAIMED: 'claimed',
+};
+
+const TONE_VISUAL = {
+  pending: {
+    circle: 'bg-amber-100 text-amber-800 ring-2 ring-amber-500 ring-offset-2',
+    connector: 'bg-amber-400',
+    bar: 'bg-amber-500',
+    text: 'text-amber-800',
+    badge: 'badge-warning',
+  },
+  progress: {
+    circle: 'bg-sky-100 text-sky-800 ring-2 ring-sky-500 ring-offset-2',
+    connector: 'bg-sky-500',
+    bar: 'bg-sky-500',
+    text: 'text-sky-800',
+    badge: 'badge-info',
+  },
+  ready: {
+    circle: 'bg-emerald-100 text-emerald-800 ring-2 ring-emerald-500 ring-offset-2',
+    connector: 'bg-emerald-500',
+    bar: 'bg-emerald-500',
+    text: 'text-emerald-800',
+    badge: 'badge-success',
+  },
+  claimed: {
+    circle: 'bg-slate-200 text-slate-700 ring-2 ring-slate-500 ring-offset-2',
+    connector: 'bg-slate-400',
+    bar: 'bg-slate-500',
+    text: 'text-slate-700',
+    badge: 'badge-neutral',
+  },
+};
+
+export function stageVisual(stage) {
+  return TONE_VISUAL[STAGE_TONE[stage]] || TONE_VISUAL.claimed;
+}
+
+export function stageBadgeClass(stage) {
+  return stageVisual(stage).badge;
+}
+
 export function stageDisplayLabel(stage) {
   const meta = STAGE_META[stage];
   if (meta) return meta.label;
@@ -102,12 +150,13 @@ export default function OrderStatusTracker({ stageHistory, currentStage, showSta
           const current    = state === 'current';
           const reached    = completed || current;
 
+          const visual = stageVisual(stage);
           const circleClass = reached
-            ? 'bg-brand text-white ring-2 ring-brand ring-offset-2'
+            ? visual.circle
             : 'border-2 border-slate-200 bg-white text-slate-400';
 
           const labelClass = current
-            ? 'font-semibold text-teal-800'
+            ? `font-semibold ${visual.text}`
             : reached
               ? 'text-slate-700'
               : 'text-slate-400';
@@ -136,7 +185,7 @@ export default function OrderStatusTracker({ stageHistory, currentStage, showSta
                 {/* Connector line to next step */}
                 {!isLast && (
                   <span
-                    className={`h-0.5 flex-1 transition-colors duration-500 ${completed ? 'bg-brand' : 'bg-slate-200'}`}
+                    className={`h-0.5 flex-1 transition-colors duration-500 ${completed ? visual.connector : 'bg-slate-200'}`}
                     aria-hidden="true"
                   />
                 )}

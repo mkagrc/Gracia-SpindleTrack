@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, BadgeCheck, Check, ClipboardList, Clock3, Copy, 
 import api, { apiErrorMessage } from './api.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Toast from './Toast.jsx';
-import OrderStatusTracker, { stageDisplayLabel } from './components/OrderStatusTracker.jsx';
+import OrderStatusTracker, { stageBadgeClass, stageDisplayLabel, stageVisual } from './components/OrderStatusTracker.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
 import { isPayPalCheckoutEligible, normalizeOrderDetailResponse, normalizePagedRows } from './orderPageData.js';
 import { formatDateTime, formatOrderPaymentMethod, formatPaymentMethod, formatPeso } from './formatters.js';
@@ -92,16 +92,17 @@ function CustomerOrdersSkeleton() {
   </div>;
 }
 function ErrorMessage({ error, retry }) { return error ? <div role="alert" className="alert alert-error">{error}{retry && <button type="button" onClick={retry} className="font-semibold underline">Try again</button>}</div> : null; }
-function StagePill({ stage }) { return <span className="badge badge-brand">{stageName(stage)}</span>; }
-function PaymentPill({ status }) { const paid = status === 'PAID'; const pending = status === 'PENDING'; return <span className={`badge ${paid ? 'badge-success' : pending ? 'badge-info' : 'badge-warning'}`}>{paymentStatusLabel(status)}</span>; }
+function StagePill({ stage }) { return <span className={`badge ${stageBadgeClass(stage)}`}>{stageName(stage)}</span>; }
+function PaymentPill({ status }) { const paid = status === 'PAID'; const pending = status === 'PENDING'; return <span className={`badge ${paid ? 'badge-success' : pending ? 'badge-warning' : 'badge-danger'}`}>{paymentStatusLabel(status)}</span>; }
 
 function CustomerStageProgress({ stage }) {
   const activeIndex = LAUNDRY_STAGES.indexOf(stage);
+  const visual = stageVisual(stage);
   const shortLabels = ['Pending', 'Wash', 'Dry', 'Fold', 'Ready', 'Claimed'];
   return <ol aria-label={`Laundry progress: ${stageName(stage)}`} className="grid grid-cols-6 gap-1">
     {LAUNDRY_STAGES.map((value, index) => <li key={value} className="min-w-0 text-center" aria-current={index === activeIndex ? 'step' : undefined}>
-      <span className={`block h-1.5 rounded-full ${activeIndex >= 0 && index <= activeIndex ? 'bg-brand' : 'bg-slate-200'}`} />
-      <span title={stageName(value)} className={`mt-1.5 block truncate text-[9px] font-medium sm:text-[10px] ${index === activeIndex ? 'text-teal-800' : index < activeIndex ? 'text-slate-600' : 'text-slate-400'}`}>{shortLabels[index]}</span>
+      <span className={`block h-1.5 rounded-full ${activeIndex >= 0 && index <= activeIndex ? visual.bar : 'bg-slate-200'}`} />
+      <span title={stageName(value)} className={`mt-1.5 block truncate text-[9px] font-medium sm:text-[10px] ${index === activeIndex ? `font-semibold ${visual.text}` : index < activeIndex ? 'text-slate-600' : 'text-slate-400'}`}>{shortLabels[index]}</span>
     </li>)}
   </ol>;
 }
@@ -109,7 +110,7 @@ function CustomerStageProgress({ stage }) {
 function CustomerOrderCard({ order, onPayWithPayPal, payingOrderId }) {
   const payEligible = isPayPalCheckoutEligible(order);
   const paying = payingOrderId === order.id;
-  return <article className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-teal-200 hover:shadow-soft sm:p-5">
+  return <article className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-brand-200 hover:shadow-soft sm:p-5">
     <Link to={`/customer/orders/${encodeURIComponent(order.id)}`} className="group block focus:outline-none">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wide text-slate-400">{order.orderCode}</p><h3 className="mt-1 truncate text-base font-semibold text-ink">{order.shopName || 'Laundry shop'}</h3><p className="mt-1 text-xs text-slate-500">{dateTime(order.createdAt)}</p></div>
@@ -120,7 +121,7 @@ function CustomerOrderCard({ order, onPayWithPayPal, payingOrderId }) {
         <div><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Quantity</p><div className="mt-1 text-sm font-medium text-ink"><OrderQuantityBadge order={order} /></div></div>
         <div><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Total</p><p className="mt-1 text-sm font-semibold text-ink">{money(order.totalPrice)}</p></div>
       </div>
-      <div className="mt-4"><div className="mb-2 flex items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-600">Laundry progress</p><p className="text-xs font-semibold text-teal-800">{stageName(order.stage)}</p></div><CustomerStageProgress stage={order.stage} /></div>
+      <div className="mt-4"><div className="mb-2 flex items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-600">Laundry progress</p><p className={`text-xs font-semibold ${stageVisual(order.stage).text}`}>{stageName(order.stage)}</p></div><CustomerStageProgress stage={order.stage} /></div>
     </Link>
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
       <div>
@@ -131,7 +132,7 @@ function CustomerOrderCard({ order, onPayWithPayPal, payingOrderId }) {
           </button>
         )}
       </div>
-      <Link to={`/customer/orders/${encodeURIComponent(order.id)}`} className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-teal-800">View order details <ArrowRight size={14} /></Link>
+      <Link to={`/customer/orders/${encodeURIComponent(order.id)}`} className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-brand-800">View order details <ArrowRight size={14} /></Link>
     </div>
   </article>;
 }
@@ -245,7 +246,7 @@ export function OrderDetailPage({ readOnly = false }) {
           {readOnly ? <p className="mt-5 text-sm leading-6 text-slate-500">Owner order access is read-only.</p> : <div className="mt-6 flex flex-wrap gap-3">
             {!paid && !pendingPayment && mayRecordPayment && (paymentMethodPreference === 'ONLINE' || paymentMethodPreference === null) && <button type="button" disabled={busy} onClick={sharePayPalLink} className="min-h-11 rounded-xl border border-sky-200 bg-sky-50 px-4 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50">{busy ? 'Generating link\u2026' : 'Share PayPal payment link'}</button>}
             {!paid && !pendingPayment && mayRecordPayment && (paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment</button>}
-            {pendingPayment && <>{order?.paymentMethod !== 'PAYMONGO' && <button type="button" disabled={busy} onClick={() => { void capturePayPalPayment().catch((reason) => setToast({ type: 'error', message: reason.message })); }} className="min-h-11 rounded-xl border border-sky-200 bg-sky-50 px-4 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50">{busy ? 'Confirming\u2026' : 'Confirm PayPal payment'}</button>}<button type="button" disabled={busy} onClick={() => setCancelLinkDialog(true)} className="min-h-11 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-800 disabled:opacity-50">Cancel pending payment</button>{(paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && mayRecordPayment && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment instead</button>}</>}
+            {pendingPayment && <>{order?.paymentMethod !== 'PAYMONGO' && <button type="button" disabled={busy} onClick={() => { void capturePayPalPayment().catch((reason) => setToast({ type: 'error', message: reason.message })); }} className="min-h-11 rounded-xl border border-sky-200 bg-sky-50 px-4 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50">{busy ? 'Confirming\u2026' : 'Confirm PayPal payment'}</button>}<button type="button" disabled={busy} onClick={() => setCancelLinkDialog(true)} className="min-h-11 rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-semibold text-red-800 disabled:opacity-50">Cancel pending payment</button>{(paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && mayRecordPayment && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment instead</button>}</>}
             {nextStage ? <button type="button" disabled={busy || stageCooldown || (nextStage === 'CLAIMED' && !paid)} onClick={() => void advance()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{busy && !stageCooldown ? <LoaderCircle size={16} className="animate-spin" /> : null}{nextStage === 'CLAIMED' && !paid ? 'Payment required before claim' : busy && !stageCooldown ? 'Saving…' : `Move to ${stageName(nextStage)}`}</button> : <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">This order has reached the final stage: Claimed.</p>}
           </div>}
         </section>
@@ -307,12 +308,12 @@ export function CustomerOrdersPage({ customerName = '' }) {
     }
   };
   return <div className="space-y-6">
-    <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#0F172A] via-[#123A44] to-[#0D9488] px-6 py-7 text-white shadow-soft sm:px-9 sm:py-9">
-      <div className="relative z-10 max-w-2xl"><p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-teal-50"><Droplets size={15} /> Customer workspace</p><h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome back, {firstName}.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-teal-50/90 sm:text-base">{'Keep up with the laundry orders linked to your verified account\u2014stage, shop, and payment status in one place.'}</p><Link to="/track-order" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-slate-900 transition hover:bg-teal-50">Track a walk-in order <ExternalLink size={15} /></Link></div>
+    <section className="hero-gradient relative overflow-hidden rounded-[28px] px-6 py-7 text-white shadow-soft sm:px-9 sm:py-9">
+      <div className="relative z-10 max-w-2xl"><p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-brand-50"><Droplets size={15} /> Customer workspace</p><h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome back, {firstName}.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-brand-50/90 sm:text-base">{'Keep up with the laundry orders linked to your verified account\u2014stage, shop, and payment status in one place.'}</p><Link to="/track-order" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-ink transition hover:bg-brand-50">Track a walk-in order <ExternalLink size={15} /></Link></div>
       <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-64 w-64 rounded-full border border-white/10 bg-white/5" /><div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-24 h-64 w-64 rounded-full border border-white/10" />
     </section>
     <section aria-label="Order overview" className="grid gap-3 sm:grid-cols-3">
-      <article className="rounded-2xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-teal-50 text-brand"><Package size={19} /></span><div><p className="text-xs font-medium text-slate-500">All linked orders</p><p className="mt-0.5 text-2xl font-semibold text-ink">{statsLoading ? <span className="skeleton inline-block h-7 w-12 align-bottom" aria-hidden="true" /> : snapshot.totalOrders}</p></div></div><p className="mt-3 text-xs text-slate-500">Across your verified customer account</p></article>
+      <article className="rounded-2xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand"><Package size={19} /></span><div><p className="text-xs font-medium text-slate-500">All linked orders</p><p className="mt-0.5 text-2xl font-semibold text-ink">{statsLoading ? <span className="skeleton inline-block h-7 w-12 align-bottom" aria-hidden="true" /> : snapshot.totalOrders}</p></div></div><p className="mt-3 text-xs text-slate-500">Across your verified customer account</p></article>
       <article className="rounded-2xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-50 text-sky-700"><Clock3 size={19} /></span><div><p className="text-xs font-medium text-slate-500">In progress</p><p className="mt-0.5 text-2xl font-semibold text-ink">{statsLoading ? <span className="skeleton inline-block h-7 w-12 align-bottom" aria-hidden="true" /> : snapshot.inProgressOnPage}</p></div></div><p className="mt-3 text-xs text-slate-500">On the currently loaded page</p></article>
       <article className="rounded-2xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><BadgeCheck size={19} /></span><div><p className="text-xs font-medium text-slate-500">Ready for pickup</p><p className="mt-0.5 text-2xl font-semibold text-ink">{statsLoading ? <span className="skeleton inline-block h-7 w-12 align-bottom" aria-hidden="true" /> : snapshot.readyOnPage}</p></div></div><p className="mt-3 text-xs text-slate-500">On the currently loaded page</p></article>
     </section>
@@ -326,8 +327,8 @@ export function CustomerOrdersPage({ customerName = '' }) {
         </>}
       </section>
       <aside className="space-y-4">
-        <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft"><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Quick links</p><Link to="/track-order" className="mt-4 flex items-start gap-3 rounded-2xl border border-slate-100 p-3 transition hover:border-teal-200 hover:bg-teal-50/50"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-teal-50 text-brand"><Search size={17} /></span><span><span className="block text-sm font-semibold text-ink">Track a walk-in order</span><span className="mt-1 block text-xs leading-5 text-slate-500">Use the order code and mobile number given to the shop.</span></span></Link><Link to="/register-shop" className="mt-3 flex items-start gap-3 rounded-2xl border border-slate-100 p-3 transition hover:border-teal-200 hover:bg-teal-50/50"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700"><Store size={17} /></span><span><span className="block text-sm font-semibold text-ink">Register your shop</span><span className="mt-1 block text-xs leading-5 text-slate-500">Own a laundry business? Submit it for review.</span></span></Link></section>
-        <section className="rounded-3xl border border-teal-100 bg-teal-50/70 p-5"><div className="flex items-center gap-2 text-sm font-semibold text-teal-950"><BadgeCheck size={17} /> Why an order may be missing</div><p className="mt-2 text-sm leading-6 text-teal-900/80">Account orders appear after shop staff link them to your exact verified email. Walk-in lookup is separate and asks for your order code and mobile number.</p></section>
+        <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft"><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Quick links</p><Link to="/track-order" className="mt-4 flex items-start gap-3 rounded-2xl border border-slate-100 p-3 transition hover:border-brand-200 hover:bg-brand-50/50"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand"><Search size={17} /></span><span><span className="block text-sm font-semibold text-ink">Track a walk-in order</span><span className="mt-1 block text-xs leading-5 text-slate-500">Use the order code and mobile number given to the shop.</span></span></Link><Link to="/register-shop" className="mt-3 flex items-start gap-3 rounded-2xl border border-slate-100 p-3 transition hover:border-brand-200 hover:bg-brand-50/50"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700"><Store size={17} /></span><span><span className="block text-sm font-semibold text-ink">Register your shop</span><span className="mt-1 block text-xs leading-5 text-slate-500">Own a laundry business? Submit it for review.</span></span></Link></section>
+        <section className="rounded-3xl border border-brand-100 bg-brand-50/70 p-5"><div className="flex items-center gap-2 text-sm font-semibold text-brand-950"><BadgeCheck size={17} /> Why an order may be missing</div><p className="mt-2 text-sm leading-6 text-brand-900/80">Account orders appear after shop staff link them to your exact verified email. Walk-in lookup is separate and asks for your order code and mobile number.</p></section>
       </aside>
     </div>
   </div>;

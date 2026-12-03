@@ -5,7 +5,7 @@ import api, { apiErrorMessage } from './api.js';
 import { normalizeLookupCode, normalizeLookupMobile } from './publicOrderLookup.js';
 import { clearPublicLookupCredentials, readPublicLookupCredentials, writePublicLookupCredentials } from './publicLookupSession.js';
 import { savePendingPayPalOrder } from './paypalSession.js';
-import OrderStatusTracker, { stageDisplayLabel } from './components/OrderStatusTracker.jsx';
+import OrderStatusTracker, { stageBadgeClass, stageDisplayLabel } from './components/OrderStatusTracker.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
 import { isPayPalCheckoutEligible, normalizePublicOrderLookup } from './orderPageData.js';
 
@@ -117,7 +117,7 @@ export default function PublicOrderLookupPage() {
     }
   };
 
-  return <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col bg-slate-50 px-5 py-10 text-slate-900 sm:px-8 sm:py-14">
+  return <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col bg-slate-50 px-5 py-10 text-ink sm:px-8 sm:py-14">
     <div className="w-full flex-1">
       <div className="mb-7">
         <p className="page-eyebrow">Walk-in tracking</p>
@@ -145,7 +145,7 @@ export default function PublicOrderLookupPage() {
             <h2 className="mt-1 text-2xl font-semibold">{result.orderCode}</h2>
             <p className="mt-1 text-sm text-slate-500">Mobile ending {String(result.maskedMobile || '').slice(-4)}</p>
           </div>
-          <span className="badge badge-brand">{stageDisplayLabel(result.currentStage)}</span>
+          <span className={`badge ${stageBadgeClass(result.currentStage)}`}>{stageDisplayLabel(result.currentStage)}</span>
         </div>
         <div className="mt-5 rounded-xl bg-slate-50 p-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Quantity</p>
@@ -158,10 +158,10 @@ export default function PublicOrderLookupPage() {
         <div className="mt-6 border-t border-slate-100 pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="card-title">Payment status</h3>
-            <span className={`badge ${result.paymentStatus === 'PAID' ? 'badge-success' : result.paymentStatus === 'PENDING' ? 'badge-warning' : 'badge-neutral'}`}>{result.paymentStatus === 'PAID' ? 'Paid' : result.paymentStatus === 'PENDING' ? 'Pending online' : 'Unpaid'}</span>
+            <span className={`badge ${result.paymentStatus === 'PAID' ? 'badge-success' : result.paymentStatus === 'PENDING' ? 'badge-warning' : 'badge-danger'}`}>{result.paymentStatus === 'PAID' ? 'Paid' : result.paymentStatus === 'PENDING' ? 'Pending online' : 'Unpaid'}</span>
           </div>
           {payError && <p role="alert" className="alert alert-error mt-3">{payError}</p>}
-          {payEligible && <div className="mt-4"><button type="button" disabled={payBusy} onClick={() => void payWithPayPal()} className="btn-primary btn-md">{payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}{payBusy ? 'Opening PayPal…' : 'Pay with PayPal'}</button></div>}
+          {payEligible && <div className="mt-4"><button type="button" disabled={payBusy} onClick={() => void payWithPayPal()} className="btn-accent btn-md">{payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}{payBusy ? 'Opening PayPal…' : 'Pay with PayPal'}</button></div>}
           {payAtClaimWaiting && <p className="mt-3 text-xs text-slate-500">Online payment (PayPal) will be available here when your order is Ready for pickup.</p>}
         </div>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
@@ -175,7 +175,7 @@ export default function PublicOrderLookupPage() {
         </div>
       </section>}
       <p className="mt-6 text-xs leading-5 text-slate-400">For privacy, the lookup does not display your name, full mobile number, shop details, notes, or order price. Lookup details stay in this tab session only. Need help? Contact the laundry shop.</p>
-      <Link to="/" className="mt-6 inline-flex items-center gap-1 text-sm font-semibold text-teal-700 hover:text-teal-900">Back to SpindleTrack <ArrowRight size={15} /></Link>
+      <Link to="/" className="mt-6 inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:text-brand-900">Back to SpindleTrack <ArrowRight size={15} /></Link>
     </div>
   </div>;
 }

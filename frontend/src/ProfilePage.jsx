@@ -275,7 +275,7 @@ export default function ProfilePage() {
         {/* Card header row */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-xl bg-teal-50 text-brand">
+            <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand">
               <UserRound size={21} />
             </span>
             <div>

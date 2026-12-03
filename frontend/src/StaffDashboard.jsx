@@ -31,7 +31,7 @@ function StatusPill({ status }) {
   const kind =
     status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' :
     status === 'PENDING' ? 'bg-amber-50 text-amber-800 ring-amber-200' :
-    'bg-rose-50 text-rose-800 ring-rose-200';
+    'bg-red-50 text-red-800 ring-red-200';
   const label = (status || 'UNKNOWN').replaceAll('_', ' ')
     .toLowerCase().replace(/\b\w/g, (l) => l.toUpperCase());
   return (
@@ -53,11 +53,11 @@ function Loading({ label = 'Loading\u2026' }) {
 function ErrorBox({ message, onRetry }) {
   if (!message) return null;
   return (
-    <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+    <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
       {message}
       {onRetry && (
         <button type="button" onClick={onRetry}
-          className="interactive-base ml-3 font-semibold underline underline-offset-2 hover:text-rose-900">
+          className="interactive-base ml-3 font-semibold underline underline-offset-2 hover:text-red-900">
           Try again
         </button>
       )}
@@ -171,7 +171,7 @@ function ServicesPanel() {
             </p>
             {s.notes && <p className="mt-1 text-xs text-slate-500">{s.notes}</p>}
           </div>
-          <span className="text-sm font-semibold text-teal-700">
+          <span className="text-sm font-semibold text-brand-700">
             {formatPeso(s.pricePerUnit)} per {s.unit || 'unit'}
           </span>
         </li>
@@ -214,7 +214,7 @@ function AddOnsPanel() {
             <p className="mt-0.5 text-xs text-slate-500">{a.category}</p>
             {a.trackStock && <p className="mt-0.5 text-xs text-slate-400">Stock: {a.stockOnHand ?? 'N/A'}</p>}
           </div>
-          <span className="text-sm font-semibold text-teal-700">
+          <span className="text-sm font-semibold text-brand-700">
             {formatPeso(a.addOnPrice)} per {a.unit || 'unit'}
           </span>
         </li>
@@ -247,7 +247,7 @@ function ShopHeader({ session }) {
         {imageUrl
           ? <img src={imageUrl} alt={name} className="h-16 w-16 rounded-2xl object-cover ring-2 ring-slate-100" />
           : <div aria-hidden="true"
-               className="grid h-16 w-16 place-items-center rounded-2xl bg-teal-50 text-2xl font-bold text-brand ring-2 ring-teal-100">
+               className="grid h-16 w-16 place-items-center rounded-2xl bg-brand-50 text-2xl font-bold text-brand ring-2 ring-brand-100">
               {initials || <Store size={28} />}
             </div>
         }
@@ -332,7 +332,7 @@ export default function StaffDashboard() {
       </div>
 
       <div className="mb-7">
-        <button type="button" onClick={() => setOpenPanel('new-order')} className="btn-primary min-h-11 text-sm px-4">
+        <button type="button" onClick={() => setOpenPanel('new-order')} className="btn-accent min-h-11 text-sm px-4">
           <Plus size={16} /> New order
         </button>
       </div>
@@ -347,7 +347,7 @@ export default function StaffDashboard() {
               onClick={() => setOpenPanel(id)}
               className="tile-card flex flex-col items-start gap-3 text-left"
               aria-haspopup="dialog">
-              <span className="grid h-11 w-11 place-items-center rounded-xl bg-teal-50 text-brand">
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand">
                 <Icon size={21} aria-hidden="true" />
               </span>
               <div>

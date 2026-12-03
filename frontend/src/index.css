@@ -6,14 +6,42 @@
 
 :root {
   /* ── Design tokens ─────────────────────────────────────────────────────── */
-  /* Brand teal scale */
-  --brand-50: #F0FDFA;
-  --brand-100: #CCFBF1;
-  --brand-200: #99F6E4;
-  --brand-500: #14B8A6;
-  --brand-600: #0D9488;
-  --brand-700: #0F766E;
-  --brand-800: #115E59;
+  /* Brand — indigo scale (RGB channels support Tailwind opacity modifiers) */
+  --brand-50-rgb: 238 242 255;
+  --brand-100-rgb: 224 231 255;
+  --brand-200-rgb: 199 210 254;
+  --brand-300-rgb: 165 180 252;
+  --brand-400-rgb: 129 140 248;
+  --brand-500-rgb: 99 102 241;
+  --brand-600-rgb: 79 70 229;
+  --brand-700-rgb: 67 56 202;
+  --brand-800-rgb: 55 48 163;
+  --brand-900-rgb: 49 46 129;
+  --brand-950-rgb: 30 27 75;
+  --brand-rgb: var(--brand-600-rgb);
+  --brand-dark-rgb: var(--brand-800-rgb);
+  --brand-light-rgb: var(--brand-400-rgb);
+  --brand-tint-rgb: var(--brand-50-rgb);
+  --accent-rgb: 245 158 11;
+  --accent-dark-rgb: 217 119 6;
+
+  --brand-50: rgb(var(--brand-50-rgb));
+  --brand-100: rgb(var(--brand-100-rgb));
+  --brand-200: rgb(var(--brand-200-rgb));
+  --brand-300: rgb(var(--brand-300-rgb));
+  --brand-400: rgb(var(--brand-400-rgb));
+  --brand-500: rgb(var(--brand-500-rgb));
+  --brand-600: rgb(var(--brand-600-rgb));
+  --brand-700: rgb(var(--brand-700-rgb));
+  --brand-800: rgb(var(--brand-800-rgb));
+  --brand-900: rgb(var(--brand-900-rgb));
+  --brand-950: rgb(var(--brand-950-rgb));
+  --brand: rgb(var(--brand-rgb));
+  --brand-dark: rgb(var(--brand-dark-rgb));
+  --brand-light: rgb(var(--brand-light-rgb));
+  --brand-tint: rgb(var(--brand-tint-rgb));
+  --accent: rgb(var(--accent-rgb));
+  --accent-dark: rgb(var(--accent-dark-rgb));
 
   /* Neutral scale (slate) */
   --slate-50: #F8FAFC;
@@ -34,20 +62,34 @@
   --color-warning: #92400E;
   --color-warning-bg: #FFFBEB;
   --color-warning-border: #FDE68A;
-  --color-danger: #BE123C;
-  --color-danger-bg: #FFF1F2;
-  --color-danger-border: #FECDD3;
+  --color-danger: #B91C1C;
+  --color-danger-bg: #FEF2F2;
+  --color-danger-border: #FECACA;
   --color-info: #0369A1;
   --color-info-bg: #F0F9FF;
   --color-info-border: #BAE6FD;
 
+  /* Status accents — independent of the brand */
+  --status-pending: #F59E0B;
+  --status-progress: #0284C7;
+  --status-ready: #10B981;
+  --status-claimed: #64748B;
+  --status-error: #DC2626;
+
   /* Surfaces and text */
-  --color-bg: #F8FAFC;
-  --color-surface: #FFFFFF;
-  --color-border: #E2E8F0;
-  --color-text: #0F172A;
+  --text: #1E1B4B;
+  --text-muted: #64748B;
+  --bg: #F8FAFC;
+  --surface: #FFFFFF;
+  --border: #E2E8F0;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-text: var(--text);
   --color-text-secondary: #475569;
-  --color-text-muted: #64748B;
+  --color-text-muted: var(--text-muted);
+
+  --hero-gradient: linear-gradient(135deg, #3730A3 0%, #4F46E5 50%, #818CF8 100%);
 
   /* Typography */
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -80,12 +122,12 @@
   --radius-xl: 24px;
   --radius-full: 9999px;
 
-  /* Shadow scale (teal tint reserved for hover lift) */
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.10);
-  --shadow-soft: 0 12px 36px rgba(15, 23, 42, 0.07);
-  --shadow-teal: 0 10px 28px rgba(13, 148, 136, 0.16);
+  /* Shadow scale */
+  --shadow-sm: 0 1px 2px rgba(30, 27, 75, 0.06);
+  --shadow-md: 0 8px 24px rgba(30, 27, 75, 0.08);
+  --shadow-lg: 0 16px 40px rgba(30, 27, 75, 0.10);
+  --shadow-soft: 0 12px 36px rgba(30, 27, 75, 0.07);
+  --shadow-brand: 0 10px 28px rgba(79, 70, 229, 0.16);
 
   /* Z-index scale */
   --z-header: 20;
@@ -122,7 +164,7 @@ a {
 
 /* ── Universal interactive baseline ────────────────────────────────────────
    Every button and anchor gets cursor-pointer, a smooth transition on the
-   properties that matter, a teal focus ring (keyboard only), and a subtle
+   properties that matter, a brand focus ring (keyboard only), and a subtle
    active-press scale so clicks feel responsive.
    Named utility classes (.btn-primary etc.) override these with richer styles.
    Disabled elements get cursor-not-allowed and no motion.
@@ -135,7 +177,7 @@ button, a, [role="button"] {
 }
 button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0D9488; /* ring-2 ring-brand ring-offset-2 */
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--brand); /* ring-2 ring-brand ring-offset-2 */
   border-radius: inherit;
 }
 button:not(:disabled):active,
@@ -179,7 +221,7 @@ button:disabled:active, [aria-disabled="true"]:active {
     @apply cursor-not-allowed opacity-50;
   }
 
-  /* Focus ring — brand teal, never invisible */
+  /* Focus ring — brand indigo, never invisible */
   .interactive-base:focus-visible {
     @apply ring-2 ring-brand ring-offset-2;
   }
@@ -193,7 +235,7 @@ button:disabled:active, [aria-disabled="true"]:active {
     @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white;
   }
   .btn-primary:not(:disabled):not([aria-disabled="true"]):hover {
-    @apply bg-teal-700 shadow-md;
+    @apply bg-brand-800 shadow-md;
     transform: translateY(-1px);
   }
   .btn-primary:not(:disabled):not([aria-disabled="true"]):active {
@@ -201,12 +243,28 @@ button:disabled:active, [aria-disabled="true"]:active {
     @apply shadow-none;
   }
 
+  /* Accent — at most one key action per screen */
+  .btn-accent {
+    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl px-5 font-semibold;
+    background: var(--accent);
+    color: var(--text);
+  }
+  .btn-accent:not(:disabled):not([aria-disabled="true"]):hover {
+    background: var(--accent-dark);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-1px);
+  }
+  .btn-accent:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(0) scale(0.97);
+    box-shadow: none;
+  }
+
   /* Secondary / outline button */
   .btn-secondary {
     @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 font-semibold text-slate-700;
   }
   .btn-secondary:not(:disabled):not([aria-disabled="true"]):hover {
-    @apply border-teal-200 bg-teal-50 text-teal-800;
+    @apply border-brand-200 bg-brand-50 text-brand-800;
     transform: translateY(-1px);
   }
   .btn-secondary:not(:disabled):not([aria-disabled="true"]):active {
@@ -215,10 +273,10 @@ button:disabled:active, [aria-disabled="true"]:active {
 
   /* Danger button */
   .btn-danger {
-    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 px-5 font-semibold text-rose-700;
+    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 px-5 font-semibold text-red-700;
   }
   .btn-danger:not(:disabled):not([aria-disabled="true"]):hover {
-    @apply border-rose-300 bg-rose-50;
+    @apply border-red-300 bg-red-50;
     transform: translateY(-1px);
   }
   .btn-danger:not(:disabled):not([aria-disabled="true"]):active {
@@ -250,10 +308,10 @@ button:disabled:active, [aria-disabled="true"]:active {
 
   /* Solid destructive button */
   .btn-danger-solid {
-    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 font-semibold text-white;
+    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 font-semibold text-white;
   }
   .btn-danger-solid:not(:disabled):not([aria-disabled="true"]):hover {
-    @apply bg-rose-700 shadow-md;
+    @apply bg-red-700 shadow-md;
     transform: translateY(-1px);
   }
   .btn-danger-solid:not(:disabled):not([aria-disabled="true"]):active {
@@ -274,6 +332,10 @@ button:disabled:active, [aria-disabled="true"]:active {
   .panel-body { @apply p-5 sm:p-6; }
   .panel-footer { @apply flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-4; }
 
+  /* Brand gradient — logo mark and welcome/banner heroes only */
+  .hero-gradient { background-image: var(--hero-gradient); }
+  .brand-mark { background-image: var(--hero-gradient); }
+
   /* Typography scale */
   .page-eyebrow { @apply text-xs font-bold uppercase tracking-[0.16em] text-brand; }
   .page-title {
@@ -292,27 +354,34 @@ button:disabled:active, [aria-disabled="true"]:active {
   .field-label { @apply block text-sm font-medium text-slate-700; }
   .field-input {
     min-height: 44px;
-    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50;
+    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/30;
   }
   select.field-input { @apply pr-9; }
   .field-textarea {
-    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50;
+    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/30;
   }
   .field-help { @apply mt-1 text-xs leading-5 text-slate-500; }
-  .field-error { @apply mt-1 text-xs font-medium leading-5 text-rose-700; }
+  .field-error { @apply mt-1 text-xs font-medium leading-5 text-red-700; }
 
   /* Status badges */
   .badge { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset; }
   .badge-success { @apply bg-emerald-50 text-emerald-800 ring-emerald-200; }
   .badge-warning { @apply bg-amber-50 text-amber-800 ring-amber-200; }
-  .badge-danger { @apply bg-rose-50 text-rose-800 ring-rose-200; }
+  .badge-danger { @apply bg-red-50 text-red-800 ring-red-200; }
   .badge-info { @apply bg-sky-50 text-sky-800 ring-sky-200; }
   .badge-neutral { @apply bg-slate-100 text-slate-700 ring-slate-200; }
-  .badge-brand { @apply bg-teal-50 text-teal-800 ring-teal-200; }
+  .badge-brand { @apply bg-brand-50 text-brand-800 ring-brand-200; }
+
+  /* Role badges */
+  .role-badge { @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset; }
+  .role-owner { @apply bg-brand-50 text-brand-800 ring-brand-200; }
+  .role-staff { @apply bg-sky-50 text-sky-800 ring-sky-200; }
+  .role-customer { @apply bg-slate-100 text-slate-700 ring-slate-200; }
+  .role-admin { @apply bg-brand-950 text-white ring-brand-950; }
 
   /* Alerts */
   .alert { @apply flex flex-wrap items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-sm leading-6; }
-  .alert-error { @apply border-rose-200 bg-rose-50 text-rose-800; }
+  .alert-error { @apply border-red-200 bg-red-50 text-red-800; }
   .alert-warning { @apply border-amber-200 bg-amber-50 text-amber-900; }
   .alert-success { @apply border-emerald-200 bg-emerald-50 text-emerald-800; }
   .alert-info { @apply border-sky-200 bg-sky-50 text-sky-900; }
@@ -334,7 +403,7 @@ button:disabled:active, [aria-disabled="true"]:active {
 
   /* Empty and loading states */
   .empty-state { @apply rounded-3xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center; }
-  .empty-state-icon { @apply mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 text-brand; }
+  .empty-state-icon { @apply mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand; }
   .skeleton { @apply relative overflow-hidden rounded-lg bg-slate-100; }
   .skeleton::after {
     content: '';
@@ -359,15 +428,15 @@ button:disabled:active, [aria-disabled="true"]:active {
   /* Pill tabs */
   .tab-group { @apply flex w-fit gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1; }
   .tab-pill { @apply interactive-base min-h-9 rounded-lg px-4 text-sm font-semibold text-slate-600; }
-  .tab-pill:hover { @apply text-slate-900; }
-  .tab-pill.is-active { @apply bg-white text-teal-800 shadow-sm; }
+  .tab-pill:hover { @apply text-ink; }
+  .tab-pill.is-active { @apply bg-white text-brand-800 shadow-sm; }
 
   /* Tile card — lifts on hover, used for clickable dashboard cards */
   .tile-card {
     @apply interactive-base cursor-pointer rounded-2xl border border-slate-100 bg-white p-5 shadow-soft;
   }
   .tile-card:not(:disabled):hover {
-    @apply border-teal-200 shadow-md;
+    @apply border-brand-200 shadow-md;
     transform: translateY(-2px);
   }
   .tile-card:not(:disabled):active {
@@ -380,11 +449,23 @@ button:disabled:active, [aria-disabled="true"]:active {
     @apply interactive-base flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600;
   }
   .sidebar-link:hover {
-    @apply bg-slate-50 text-ink;
+    @apply bg-brand-50/60 text-brand;
   }
   .sidebar-link.active,
   .sidebar-link[data-active="true"] {
-    @apply bg-teal-50 text-teal-800;
+    position: relative;
+    @apply bg-brand-50 text-brand;
+  }
+  .sidebar-link.active::before,
+  .sidebar-link[data-active="true"]::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 8px;
+    bottom: 8px;
+    width: 3px;
+    border-radius: 9999px;
+    background: var(--brand);
   }
 
   /* Modal enter animation */
