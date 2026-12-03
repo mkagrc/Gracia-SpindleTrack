@@ -153,14 +153,14 @@ export function ConfirmDialog({
           disabled={loading}
           data-autofocus={tone === 'danger' ? 'cancel' : undefined}
           onClick={close}
-          className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-teal-100 disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-secondary min-h-11 text-sm"
         >{cancelLabel}</button>
         <button
           ref={confirmRef}
           type="button"
           disabled={loading || reasonInvalid}
           onClick={confirm}
-          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white transition focus:outline-none focus:ring-4 disabled:cursor-not-allowed disabled:opacity-50 ${tone === 'danger' ? 'bg-rose-600 hover:bg-rose-700 focus:ring-rose-100' : 'bg-brand hover:bg-teal-700 focus:ring-teal-100'}`}
+          className={`interactive-base inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${tone === 'danger' ? 'bg-rose-600 hover:bg-rose-700 active:scale-[0.97]' : 'bg-brand hover:bg-teal-700 active:scale-[0.97]'}`}
         >{loading && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{loading ? 'Please wait…' : confirmLabel}</button>
       </div>
     </section>

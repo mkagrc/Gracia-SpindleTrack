@@ -29,6 +29,190 @@ a {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* ── Universal interactive baseline ────────────────────────────────────────
+   Every button and anchor gets cursor-pointer, a smooth transition on the
+   properties that matter, a teal focus ring (keyboard only), and a subtle
+   active-press scale so clicks feel responsive.
+   Named utility classes (.btn-primary etc.) override these with richer styles.
+   Disabled elements get cursor-not-allowed and no motion.
+──────────────────────────────────────────────────────────────────────────── */
+button, a, [role="button"] {
+  cursor: pointer;
+  transition-property: transform, box-shadow, background-color, border-color, color, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0D9488; /* ring-2 ring-brand ring-offset-2 */
+  border-radius: inherit;
+}
+button:not(:disabled):active,
+a:not([aria-disabled="true"]):active,
+[role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.97);
+}
+button:disabled, [aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+button:disabled:active, [aria-disabled="true"]:active {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button, a, [role="button"] {
+    transition-property: background-color, border-color, color, opacity !important;
+  }
+  button:active, a:active, [role="button"]:active {
+    transform: none !important;
+  }
+}
+
+/* ─── Shared interaction system ─────────────────────────────────────────────
+   Apply .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .tile-card,
+   .sidebar-link as utility classes. All transitions run on transform,
+   box-shadow, background-color, border-color, color only (never "all").
+   Disabled state suppresses motion and pointer.
+   Respects prefers-reduced-motion throughout.
+──────────────────────────────────────────────────────────────────────────── */
+
+@layer components {
+  /* Base for every interactive element */
+  .interactive-base {
+    @apply cursor-pointer select-none transition-[transform,box-shadow,background-color,border-color,color,opacity] duration-150 ease-out;
+    outline: none;
+  }
+  .interactive-base:disabled,
+  .interactive-base[aria-disabled="true"] {
+    @apply cursor-not-allowed opacity-50;
+  }
+
+  /* Focus ring — brand teal, never invisible */
+  .interactive-base:focus-visible {
+    @apply ring-2 ring-brand ring-offset-2;
+  }
+  .interactive-base:disabled:focus-visible,
+  .interactive-base[aria-disabled="true"]:focus-visible {
+    @apply ring-0;
+  }
+
+  /* Primary button */
+  .btn-primary {
+    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white;
+  }
+  .btn-primary:not(:disabled):not([aria-disabled="true"]):hover {
+    @apply bg-teal-700 shadow-md;
+    transform: translateY(-1px);
+  }
+  .btn-primary:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(0) scale(0.97);
+    @apply shadow-none;
+  }
+
+  /* Secondary / outline button */
+  .btn-secondary {
+    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 font-semibold text-slate-700;
+  }
+  .btn-secondary:not(:disabled):not([aria-disabled="true"]):hover {
+    @apply border-teal-200 bg-teal-50 text-teal-800;
+    transform: translateY(-1px);
+  }
+  .btn-secondary:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(0) scale(0.97);
+  }
+
+  /* Danger button */
+  .btn-danger {
+    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 px-5 font-semibold text-rose-700;
+  }
+  .btn-danger:not(:disabled):not([aria-disabled="true"]):hover {
+    @apply border-rose-300 bg-rose-50;
+    transform: translateY(-1px);
+  }
+  .btn-danger:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(0) scale(0.97);
+  }
+
+  /* Ghost / icon button */
+  .btn-ghost {
+    @apply interactive-base inline-flex items-center justify-center gap-1 rounded-xl px-3 font-semibold text-slate-600;
+  }
+  .btn-ghost:not(:disabled):not([aria-disabled="true"]):hover {
+    @apply bg-slate-100 text-ink;
+  }
+  .btn-ghost:not(:disabled):not([aria-disabled="true"]):active {
+    transform: scale(0.97);
+  }
+
+  /* Tile card — lifts on hover, used for clickable dashboard cards */
+  .tile-card {
+    @apply interactive-base cursor-pointer rounded-2xl border border-slate-100 bg-white p-5 shadow-soft;
+  }
+  .tile-card:not(:disabled):hover {
+    @apply border-teal-200 shadow-md;
+    transform: translateY(-2px);
+  }
+  .tile-card:not(:disabled):active {
+    transform: translateY(0) scale(0.98);
+    @apply shadow-soft;
+  }
+
+  /* Sidebar nav link */
+  .sidebar-link {
+    @apply interactive-base flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600;
+  }
+  .sidebar-link:hover {
+    @apply bg-slate-50 text-ink;
+  }
+  .sidebar-link.active,
+  .sidebar-link[data-active="true"] {
+    @apply bg-teal-50 text-teal-800;
+  }
+
+  /* Modal enter animation */
+  @keyframes modal-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96) translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+  @keyframes backdrop-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  .modal-backdrop {
+    animation: backdrop-in 150ms ease-out both;
+  }
+  .modal-panel {
+    animation: modal-in 180ms ease-out both;
+  }
+}
+
+/* Reduce motion: keep color changes only */
+@media (prefers-reduced-motion: reduce) {
+  .interactive-base,
+  .tile-card {
+    transition-property: background-color, border-color, color, opacity !important;
+    transition-duration: 100ms !important;
+  }
+  .interactive-base:hover,
+  .interactive-base:active,
+  .tile-card:hover,
+  .tile-card:active {
+    transform: none !important;
+  }
+  .modal-backdrop,
+  .modal-panel {
+    animation: none !important;
+  }
+}
+
 @media print {
   @page { size: auto; margin: 12mm; }
   body * { visibility: hidden !important; }
