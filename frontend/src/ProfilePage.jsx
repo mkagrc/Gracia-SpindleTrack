@@ -246,8 +246,8 @@ export default function ProfilePage() {
         </div>
       )}
 
-      {/* Full-width personal details card */}
-      <section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8">
+      {/* Compact centered personal details card */}
+      <section className="mx-auto max-w-[720px] rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-6">
         {/* Card header row */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -259,15 +259,6 @@ export default function ProfilePage() {
               <p className="text-xs text-slate-500">Role: {prettyRole(session?.role)}</p>
             </div>
           </div>
-          {/* Change password button lives here */}
-          <button
-            type="button"
-            onClick={() => setShowPasswordModal(true)}
-            className="btn-secondary min-h-10 text-sm gap-2"
-          >
-            <KeyRound size={15} />
-            Change password
-          </button>
         </div>
 
         {/* Read-only info row */}
@@ -290,7 +281,7 @@ export default function ProfilePage() {
         </dl>
 
         {/* Editable form */}
-        <form onSubmit={save} className="space-y-4 sm:max-w-2xl">
+        <form onSubmit={save} className="space-y-4">
           <Field label="Full name" required maxLength={160} value={form.fullName} onChange={update('fullName')} />
           <Field label="Mobile number" type="tel" maxLength={32} value={form.mobileNumber} onChange={update('mobileNumber')} />
           <label className="block text-sm font-medium text-slate-700">
@@ -303,14 +294,10 @@ export default function ProfilePage() {
               className={`${inputClass} py-3`}
             />
           </label>
-          <button
-            type="submit"
-            disabled={saving}
-            className="btn-primary min-h-11 text-sm"
-          >
-            <Save size={16} />
-            {saving ? 'Saving\u2026' : 'Save profile'}
-          </button>
+          <footer className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-5 sm:gap-3">
+            <button type="submit" disabled={saving} className="btn-primary h-11 w-full px-2 text-xs sm:px-4 sm:text-sm"><Save size={16} />{saving ? 'Saving\u2026' : 'Save profile'}</button>
+            <button type="button" onClick={() => setShowPasswordModal(true)} className="btn-secondary h-11 w-full gap-2 px-2 text-xs sm:px-4 sm:text-sm"><KeyRound size={15} />Change password</button>
+          </footer>
         </form>
       </section>
 

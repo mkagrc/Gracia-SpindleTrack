@@ -1,10 +1,11 @@
-import { Component, lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, BadgeCheck, Check, ChevronDown, ChevronLeft,
   ChevronRight, CircleHelp, ClipboardList, Download, Droplets, FileCheck2, FileText,
   LayoutDashboard, LoaderCircle, LogOut, Menu, Search, ShieldCheck, Store, Upload,
   UserRound, Users, AlertTriangle, Clock3, MapPin, Phone, Mail, Building2, Plus,
+  ImagePlus, Trash2,
 } from 'lucide-react';
 import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
@@ -564,6 +565,9 @@ function RegistrationStatusPage() {
 function ShopProfilePage({ embedded = false }) {
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({ name: '', address: '', municipality: '', province: DEFAULT_PROVINCE, contactNumber: '', latitude: '', longitude: '' });
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState('');
+  const imageInputRef = useRef(null);
   const [showMap, setShowMap] = useState(false);
   const [geoStatus, setGeoStatus] = useState('');
   const [loading, setLoading] = useState(true);
@@ -591,8 +595,70 @@ function ShopProfilePage({ embedded = false }) {
     return () => { active = false; };
   }, [reload]);
 
+  useEffect(() => {
+    if (!imageFile) {
+      const storedImage = profile?.profileImageUrl
+        ? new URL(profile.profileImageUrl, api.defaults.baseURL || window.location.origin).toString()
+        : '';
+      setImagePreview(storedImage);
+      return undefined;
+    }
+    const objectUrl = URL.createObjectURL(imageFile);
+    setImagePreview(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [imageFile, profile?.profileImageUrl]);
+
   const update = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
   const updateMunicipality = (e) => setForm((prev) => ({ ...prev, municipality: e.target.value, province: prev.province || DEFAULT_PROVINCE }));
+
+  const selectProfileImage = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const supportedType = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    const supportedName = /\.(jpe?g|png|webp)$/i.test(file.name);
+    if (file.size > 2 * 1024 * 1024) {
+      setError('The shop image must be 2 MB or smaller.');
+      event.target.value = '';
+      return;
+    }
+    if (!supportedName || (file.type && !supportedType.has(file.type))) {
+      setError('Choose a JPG, PNG, or WebP image.');
+      event.target.value = '';
+      return;
+    }
+    setError('');
+    setNotice('');
+    setImageFile(file);
+  };
+
+  const uploadProfileImage = async () => {
+    if (!imageFile) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const payload = new FormData();
+      payload.append('image', imageFile);
+      const { data } = await api.post('/api/shops/mine/profile-image', payload);
+      setProfile(data);
+      setImageFile(null);
+      if (imageInputRef.current) imageInputRef.current.value = '';
+      setNotice('Shop image updated.');
+    } catch (reason) {
+      setError(apiErrorMessage(reason, 'The shop image could not be uploaded.'));
+    } finally { setBusy(false); }
+  };
+
+  const removeProfileImage = async () => {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const { data } = await api.delete('/api/shops/mine/profile-image');
+      setProfile(data);
+      setImageFile(null);
+      if (imageInputRef.current) imageInputRef.current.value = '';
+      setNotice('Shop image removed.');
+    } catch (reason) {
+      setError(apiErrorMessage(reason, 'The shop image could not be removed.'));
+    } finally { setBusy(false); }
+  };
 
   const useMyLocation = () => {
     if (!navigator.geolocation) { setGeoStatus('Your browser does not support location access.'); return; }
@@ -658,84 +724,37 @@ function ShopProfilePage({ embedded = false }) {
     {!embedded && <PageHeading eyebrow="Owner workspace" title="Shop profile" description="Edit the name, address, contact number, and optional map location for your shop." />}
     {embedded && <p className="mb-5 text-sm text-slate-500">Edit the name, address, contact number, and optional map location for your shop.</p>}
     {error && <ErrorBanner error={error} onRetry={() => setReload((v) => v + 1)} />}
-    {!profile ? !error && <EmptyState icon={Store} title="Shop profile unavailable">No profile is available for this account.</EmptyState> : (
-      <section className="max-w-3xl rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-xl bg-teal-50 text-brand"><Store size={21} /></span>
-            <div><h2 className="font-semibold">Profile details</h2><p className="text-xs text-slate-500">Changes are limited to your assigned shop.</p></div>
+    {!profile ? !error && <EmptyState icon={Store} title="Shop profile unavailable">No profile is available for this account.</EmptyState> : <div className="mx-auto max-w-5xl">
+      <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-5"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-teal-50 text-brand"><Store size={21} /></span><div><h2 className="font-semibold">Shop profile</h2><p className="text-xs text-slate-500">Changes are limited to your assigned shop.</p></div></div><StatusPill status={profile.status} /></div>
+        <section aria-label="Shop image" className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-slate-100 bg-slate-50 p-4">
+          <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-white text-brand">
+            {imagePreview ? <img src={imagePreview} alt={`${profile.name || 'Shop'} profile`} className="h-full w-full object-cover" /> : <Store size={30} aria-hidden="true" />}
           </div>
-          <StatusPill status={profile.status} />
-        </div>
-        {notice && <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
-        {(!profile.municipality || profile.latitude == null || profile.longitude == null) && (
-          <div role="note" className="mb-4 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <AlertTriangle size={18} className="mt-0.5 shrink-0" />
-            <p>Set your shop&rsquo;s municipality and map pin below so customers can find you in &ldquo;Near me&rdquo; searches with accurate distances.</p>
-          </div>
-        )}
-        <form onSubmit={save} className="space-y-5">
-          <TextField label="Shop name" required maxLength={160} value={form.name} onChange={update('name')} />
-          <TextAreaField label="Shop address" required maxLength={500} rows={3} value={form.address} onChange={update('address')} />
-          <MunicipalityFields municipality={form.municipality} province={form.province} onMunicipalityChange={updateMunicipality} onProvinceChange={update('province')} />
-          <TextField label="Contact number" required type="tel" minLength={7} maxLength={32} value={form.contactNumber} onChange={update('contactNumber')} />
-
-          {/* Location section */}
-          <div className="rounded-2xl border border-slate-200 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-medium text-slate-700">Shop location <span className="text-xs font-normal text-slate-400">(optional — shown in the public directory)</span></p>
-                {profile.latitude != null && (
-                  <p className="mt-1 text-xs text-slate-500">Currently: {profile.latitude.toFixed(5)}, {profile.longitude.toFixed(5)}</p>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={useMyLocation} className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                  <MapPin size={14} className="text-brand" />Use my current location
-                </button>
-                <button type="button" onClick={() => setShowMap((v) => !v)} className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-teal-200 px-3 text-xs font-semibold text-teal-800 hover:bg-teal-50">
-                  {showMap ? 'Hide map' : 'Pick on map'}
-                </button>
-                {(form.latitude || form.longitude) && (
-                  <button type="button" onClick={clearCoords} className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50">
-                    Clear location
-                  </button>
-                )}
-              </div>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-semibold text-slate-800">Shop image</h3>
+            <p className="mt-1 text-xs leading-5 text-slate-500">Upload a JPG, PNG, or WebP image up to 2 MB. A selected image is previewed before upload.</p>
+            <input ref={imageInputRef} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={selectProfileImage} className="sr-only" aria-label="Choose a shop image" />
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" disabled={busy} onClick={() => imageInputRef.current?.click()} className="btn-secondary min-h-10 px-3 text-xs"><ImagePlus size={15} className="text-brand" />{profile.profileImageUrl ? 'Replace image' : 'Choose image'}</button>
+              {imageFile && <button type="button" disabled={busy} onClick={uploadProfileImage} className="btn-primary min-h-10 px-3 text-xs">{busy ? 'Uploading…' : 'Upload image'}</button>}
+              {profile.profileImageUrl && <button type="button" disabled={busy} onClick={removeProfileImage} className="btn-danger min-h-10 px-3 text-xs"><Trash2 size={14} />Remove image</button>}
             </div>
-            {geoStatus && <p className="mt-2 text-xs text-slate-500" role="status">{geoStatus}</p>}
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <label className="block text-xs font-medium text-slate-700">
-                Latitude <span className="font-normal text-slate-400">(-90 to 90)</span>
-                <input type="number" step="any" min="-90" max="90" value={form.latitude} onChange={update('latitude')}
-                  placeholder="e.g. 10.3772"
-                  className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50" />
-              </label>
-              <label className="block text-xs font-medium text-slate-700">
-                Longitude <span className="font-normal text-slate-400">(-180 to 180)</span>
-                <input type="number" step="any" min="-180" max="180" value={form.longitude} onChange={update('longitude')}
-                  placeholder="e.g. 123.9578"
-                  className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50" />
-              </label>
-            </div>
-            {showMap && (
-              <div className="mt-3">
-                <p className="mb-2 text-xs text-slate-500">Click anywhere on the map or drag the pin to set your shop's location.</p>
-                <LocationPickerWrapper
-                  lat={coordsValid ? previewLat : null}
-                  lng={coordsValid ? previewLng : null}
-                  onChange={handleMapChange}
-                />
-              </div>
-            )}
+            {imageFile && <p className="mt-2 truncate text-xs text-slate-500">Selected: {imageFile.name}</p>}
           </div>
-
-          <button disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60">
-            {busy ? 'Saving…' : 'Save changes'}
-          </button>
+        </section>
+        {notice && <p role="status" className="mb-5 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+        {(!profile.municipality || profile.latitude == null || profile.longitude == null) && <div role="note" className="mb-5 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><AlertTriangle size={18} className="mt-0.5 shrink-0" /><p>Set your shop&rsquo;s municipality and map pin below so customers can find you in &ldquo;Near me&rdquo; searches with accurate distances.</p></div>}
+        <form onSubmit={save}>
+          <div className="grid gap-5 lg:grid-cols-2">
+            <section className="rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="mb-4"><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Shop identity</p><p className="mt-1 text-xs text-slate-500">The public name and contact number customers will see.</p></div><div className="space-y-4"><TextField label="Shop name" required maxLength={160} value={form.name} onChange={update('name')} /><TextField label="Contact number" required type="tel" minLength={7} maxLength={32} value={form.contactNumber} onChange={update('contactNumber')} /></div></section>
+            <section className="rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="mb-4"><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Address</p><p className="mt-1 text-xs text-slate-500">Use the address and municipality where the shop operates.</p></div><div className="space-y-4"><TextAreaField label="Shop address" required maxLength={500} rows={3} value={form.address} onChange={update('address')} /><MunicipalityFields municipality={form.municipality} province={form.province} onMunicipalityChange={updateMunicipality} onProvinceChange={update('province')} /></div></section>
+          </div>
+          <section className="mt-5 rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Map location</p><p className="mt-1 text-xs text-slate-500">Optional location used for the public directory and distance search.</p>{profile.latitude != null && <p className="mt-2 text-xs text-slate-500">Saved coordinates: {Number(profile.latitude).toFixed(5)}, {Number(profile.longitude).toFixed(5)}</p>}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={useMyLocation} className="btn-secondary min-h-9 px-3 text-xs"><MapPin size={14} className="text-brand" />Use my location</button><button type="button" onClick={() => setShowMap((v) => !v)} className="min-h-9 rounded-xl border border-teal-200 px-3 text-xs font-semibold text-teal-800 hover:bg-teal-50">{showMap ? 'Hide map' : 'Pick on map'}</button>{(form.latitude || form.longitude) && <button type="button" onClick={clearCoords} className="btn-danger min-h-9 px-3 text-xs">Clear</button>}</div></div>{geoStatus && <p className="mt-2 text-xs text-slate-500" role="status">{geoStatus}</p>}<div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="block text-xs font-medium text-slate-700">Latitude <span className="font-normal text-slate-400">(-90 to 90)</span><input type="number" step="any" min="-90" max="90" value={form.latitude} onChange={update('latitude')} placeholder="e.g. 10.3772" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-teal-50" /></label><label className="block text-xs font-medium text-slate-700">Longitude <span className="font-normal text-slate-400">(-180 to 180)</span><input type="number" step="any" min="-180" max="180" value={form.longitude} onChange={update('longitude')} placeholder="e.g. 123.9578" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-teal-50" /></label></div>{showMap && <div className="mt-4"><p className="mb-2 text-xs text-slate-500">Click anywhere on the map or drag the pin to set your shop's location.</p><LocationPickerWrapper lat={coordsValid ? previewLat : null} lng={coordsValid ? previewLng : null} onChange={handleMapChange} /></div>}</section>
+          <footer className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5"><p className="text-xs text-slate-400">Changes apply to your assigned shop.</p><button disabled={busy} className="btn-primary min-h-11 px-5">{busy ? 'Saving…' : 'Save changes'}</button></footer>
         </form>
       </section>
-    )}
+    </div>}
   </>;
 }
 
