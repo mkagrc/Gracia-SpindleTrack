@@ -11,7 +11,7 @@ function PageHeader({ title, detail, reload, busy, staff = false }) {
   return <div className="mb-7 flex flex-wrap items-end justify-between gap-3"><div><p className="page-eyebrow">{staff ? 'Staff workspace' : 'Owner workspace'}</p><h1 className="page-title mt-2">{title}</h1><p className="page-desc mt-2">{detail}</p></div><button type="button" onClick={reload} disabled={busy} className="btn-secondary btn-sm"><RefreshCw size={16} className={busy ? 'animate-spin' : ''} />Refresh</button></div>;
 }
 function LoadError({ message, retry }) { return <div role="alert" className="alert alert-error"><div className="flex items-start gap-2"><AlertTriangle size={18} className="mt-0.5 shrink-0" />{message}</div><button type="button" onClick={retry} className="font-semibold underline">Try again</button></div>; }
-function MetricCard({ label, value, description }) { return <article className="rounded-2xl border border-slate-100 bg-white p-5 shadow-soft"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-semibold tabular-nums text-ink">{value}</p><p className="mt-1 text-xs text-slate-400">{description}</p></article>; }
+function MetricCard({ label, value, description }) { return <article className="rounded-2xl border border-slate-200/80 border-t-2 border-t-gold/70 bg-white p-5 shadow-soft"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-brand-950">{value}</p><p className="mt-1 text-xs text-slate-400">{description}</p></article>; }
 function MetricSkeleton({ count = 2, asStatus = true }) {
   return <div role={asStatus ? 'status' : undefined} className="grid gap-3 sm:grid-cols-2">
     {asStatus && <span className="sr-only">Loading shop metrics…</span>}
