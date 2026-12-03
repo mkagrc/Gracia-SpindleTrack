@@ -3,6 +3,7 @@ import { KeyRound, Mail, Save, UserRound, X } from 'lucide-react';
 import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import Toast from './Toast.jsx';
+import { isTopModal, registerModal } from './modalStack.js';
 import {
   GOOGLE_ONLY_PASSWORD_MESSAGE,
   friendlyPasswordError,
@@ -10,8 +11,8 @@ import {
   validateNewPassword,
 } from './passwordAuth.js';
 
-const inputClass =
-  'mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm outline-none transition focus:border-brand focus:ring-4 focus:ring-teal-50';
+const MODAL_ID = 'profile-password';
+const inputClass = 'field-input mt-1.5';
 const prettyRole = (role) =>
   (role || 'Account').replaceAll('_', ' ').replace(/\b\w/g, (l) => l.toUpperCase());
 const displayDate = (value) =>
@@ -61,9 +62,10 @@ function PasswordModal({ firebaseUser, onClose, onSuccess }) {
   useFocusTrap(panelRef, true);
 
   useEffect(() => {
-    const handleKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const unregister = registerModal(MODAL_ID);
+    const handleKey = (e) => { if (e.key === 'Escape' && isTopModal(MODAL_ID)) onClose(); };
     document.addEventListener('keydown', handleKey);
-    return () => document.removeEventListener('keydown', handleKey);
+    return () => { document.removeEventListener('keydown', handleKey); unregister(); };
   }, [onClose]);
 
   const set = (key) => (e) => setPasswords((v) => ({ ...v, [key]: e.target.value }));
@@ -88,15 +90,15 @@ function PasswordModal({ firebaseUser, onClose, onSuccess }) {
 
   return (
     <div
-      className="modal-backdrop fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-4 sm:items-center"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="modal-backdrop fixed inset-0 z-modal flex items-end justify-center bg-slate-950/45 p-4 sm:items-center"
+      onClick={(e) => { if (e.target === e.currentTarget && isTopModal(MODAL_ID)) onClose(); }}
     >
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pwd-modal-title"
-        className="modal-panel w-full max-w-md rounded-3xl bg-white shadow-2xl"
+        className="modal-panel modal-sm w-full rounded-3xl bg-white shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
@@ -120,9 +122,7 @@ function PasswordModal({ firebaseUser, onClose, onSuccess }) {
           ) : (
             <>
               {error && (
-                <p role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
-                  {error}
-                </p>
+                <p role="alert" className="alert alert-error mb-4">{error}</p>
               )}
               <form onSubmit={submit} className="space-y-4">
                 <Field
@@ -153,14 +153,14 @@ function PasswordModal({ firebaseUser, onClose, onSuccess }) {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="btn-primary min-h-11 text-sm"
+                    className="btn-primary btn-md"
                   >
                     {busy ? 'Updating\u2026' : 'Change password'}
                   </button>
                   <button
                     type="button"
                     onClick={onClose}
-                    className="btn-secondary min-h-11 text-sm"
+                    className="btn-secondary btn-md"
                   >
                     Cancel
                   </button>
@@ -225,7 +225,31 @@ export default function ProfilePage() {
     setToast({ type: 'success', message: 'Your password was updated.' });
   };
 
-  if (loading) return <div role="status" className="py-12 text-sm text-slate-500">Loading profile…</div>;
+  if (loading) return (
+    <div role="status">
+      <span className="sr-only">Loading profile…</span>
+      <div className="mb-7 space-y-2">
+        <span className="skeleton block h-3 w-24" />
+        <span className="skeleton block h-8 w-36" />
+        <span className="skeleton block h-4 w-64 max-w-full" />
+      </div>
+      <div className="mx-auto max-w-[720px] rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-6">
+        <div className="mb-6 flex items-center gap-3">
+          <span className="skeleton h-11 w-11 rounded-xl" />
+          <div className="space-y-2"><span className="skeleton block h-4 w-36" /><span className="skeleton block h-3 w-20" /></div>
+        </div>
+        <div className="mb-5 grid gap-3 rounded-2xl bg-slate-50 p-4 sm:grid-cols-2">
+          <span className="skeleton block h-10 w-full" />
+          <span className="skeleton block h-10 w-full" />
+        </div>
+        <div className="space-y-4">
+          <span className="skeleton block h-14 w-full" />
+          <span className="skeleton block h-14 w-full" />
+          <span className="skeleton block h-24 w-full" />
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -233,15 +257,15 @@ export default function ProfilePage() {
 
       {/* Page heading */}
       <div className="mb-7">
-        <p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Your account</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Profile</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+        <p className="page-eyebrow">Your account</p>
+        <h1 className="page-title mt-2">Profile</h1>
+        <p className="page-desc mt-2">
           Keep your contact details and sign-in security up to date.
         </p>
       </div>
 
       {error && (
-        <div role="alert" className="mb-5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+        <div role="alert" className="alert alert-error mb-5">
           {error}
         </div>
       )}
@@ -291,12 +315,12 @@ export default function ProfilePage() {
               maxLength={500}
               value={form.address}
               onChange={update('address')}
-              className={`${inputClass} py-3`}
+              className="field-textarea mt-1.5"
             />
           </label>
-          <footer className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-5 sm:gap-3">
-            <button type="submit" disabled={saving} className="btn-primary h-11 w-full px-2 text-xs sm:px-4 sm:text-sm"><Save size={16} />{saving ? 'Saving\u2026' : 'Save profile'}</button>
-            <button type="button" onClick={() => setShowPasswordModal(true)} className="btn-secondary h-11 w-full gap-2 px-2 text-xs sm:px-4 sm:text-sm"><KeyRound size={15} />Change password</button>
+          <footer className="flex flex-col gap-2 border-t border-slate-100 pt-5 sm:flex-row sm:gap-3">
+            <button type="submit" disabled={saving} className="btn-primary btn-md w-full sm:flex-1"><Save size={16} />{saving ? 'Saving\u2026' : 'Save profile'}</button>
+            <button type="button" onClick={() => setShowPasswordModal(true)} className="btn-secondary btn-md w-full sm:flex-1"><KeyRound size={15} />Change password</button>
           </footer>
         </form>
       </section>

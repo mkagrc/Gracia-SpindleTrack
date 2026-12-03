@@ -19,6 +19,7 @@ import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import Toast from './Toast.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
+import { isTopModal, registerModal } from './modalStack.js';
 import { OrdersListPage } from './OrdersPages.jsx';
 import { OwnerUnclaimedPage } from './OwnerOperationsPages.jsx';
 import NewOrderForm from './NewOrderForm.jsx';
@@ -93,18 +94,20 @@ function useFocusTrap(ref, active) {
 
 export function FloatingPanel({ id, title, description, onClose, children }) {
   const panelRef = useRef(null);
+  const modalId = `staff-panel-${id}`;
   useFocusTrap(panelRef, true);
 
   useEffect(() => {
-    const handleKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const unregister = registerModal(modalId);
+    const handleKey = (e) => { if (e.key === 'Escape' && isTopModal(modalId)) onClose(); };
     document.addEventListener('keydown', handleKey);
-    return () => document.removeEventListener('keydown', handleKey);
-  }, [onClose]);
+    return () => { document.removeEventListener('keydown', handleKey); unregister(); };
+  }, [onClose, modalId]);
 
   return (
     <div
-      className="modal-backdrop fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-4 sm:items-center"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="modal-backdrop fixed inset-0 z-modal flex items-end justify-center bg-slate-950/45 p-4 sm:items-center"
+      onClick={(e) => { if (e.target === e.currentTarget && isTopModal(modalId)) onClose(); }}
     >
       <div
         ref={panelRef}

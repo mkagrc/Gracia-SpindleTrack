@@ -111,8 +111,8 @@ export default function PayPalReturnPage({ mode = 'return' }) {
 
   return (
     <div className="mx-auto max-w-xl py-8">
-      <section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8">
-        <p className="text-xs font-bold uppercase tracking-[.16em] text-brand">PayPal Sandbox</p>
+      <section className="panel p-6 sm:p-8">
+        <p className="page-eyebrow">PayPal Sandbox</p>
 
         {status === 'capturing' && (
           <div className="mt-4 flex items-center gap-3 text-slate-700" role="status">
@@ -134,7 +134,7 @@ export default function PayPalReturnPage({ mode = 'return' }) {
               PayPal Sandbox payment was captured and order <span className="font-semibold text-ink">{order?.orderCode || stored?.orderCode || orderId}</span> is now marked <span className="font-semibold text-emerald-800">Paid</span>.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link to={backHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700">
+              <Link to={backHref} className="btn-primary btn-md">
                 <ArrowLeft size={16} />{backLabel}
               </Link>
             </div>
@@ -152,15 +152,15 @@ export default function PayPalReturnPage({ mode = 'return' }) {
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               {session?.role === 'CUSTOMER' && (
-                <Link to="/customer/orders" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700">
+                <Link to="/customer/orders" className="btn-primary btn-md">
                   My orders
                 </Link>
               )}
-              <Link to="/track-order" className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold ${session?.role === 'CUSTOMER' ? 'border border-slate-200 text-slate-700 hover:bg-slate-50' : 'bg-brand text-white hover:bg-teal-700'}`}>
+              <Link to="/track-order" className={`${session?.role === 'CUSTOMER' ? 'btn-secondary' : 'btn-primary'} btn-md`}>
                 Track a walk-in order
               </Link>
               {session?.role === 'STAFF' && (
-                <Link to="/staff/orders" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                <Link to="/staff/orders" className="btn-secondary btn-md">
                   Shop orders
                 </Link>
               )}
@@ -178,7 +178,7 @@ export default function PayPalReturnPage({ mode = 'return' }) {
               The PayPal Sandbox approval flow was cancelled. No payment was captured. You can return to your order to try again.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link to={backHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700">
+              <Link to={backHref} className="btn-primary btn-md">
                 <ArrowLeft size={16} />{backLabel}
               </Link>
             </div>
@@ -191,11 +191,11 @@ export default function PayPalReturnPage({ mode = 'return' }) {
               <Info size={26} />
               <h1 className="text-2xl font-semibold text-ink">Payment not completed</h1>
             </div>
-            <p role="status" className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <p role="status" className="alert alert-warning mt-3">
               {error}
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link to={backHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700">
+              <Link to={backHref} className="btn-primary btn-md">
                 <ArrowLeft size={16} />{backLabel}
               </Link>
             </div>
@@ -208,16 +208,16 @@ export default function PayPalReturnPage({ mode = 'return' }) {
               <AlertTriangle size={26} />
               <h1 className="text-2xl font-semibold text-ink">Could not confirm PayPal payment</h1>
             </div>
-            <p role="alert" className="mt-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+            <p role="alert" className="alert alert-error mt-3">
               {error}
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               {validation.status === 'valid' && (
-                <button type="button" onClick={() => void runCapture()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-teal-700">
+                <button type="button" onClick={() => void runCapture()} className="btn-primary btn-md">
                   <RefreshCw size={16} />Retry capture
                 </button>
               )}
-              <Link to={backHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              <Link to={backHref} className="btn-secondary btn-md">
                 <ArrowLeft size={16} />{backLabel}
               </Link>
             </div>

@@ -1,5 +1,5 @@
 export const PASSWORD_RESET_MESSAGE =
-  'If an account exists for that email, we sent a password reset link. Check your inbox and Spam folder.';
+  'If an account is registered with this email address, a password reset link has been sent. Please check your inbox and your spam folder.';
 export const PASSWORD_RESET_COOLDOWN_SECONDS = 60;
 export const GOOGLE_ONLY_PASSWORD_MESSAGE =
   'Your account uses Google sign-in, so there is no password to change here.';

@@ -25,6 +25,10 @@ test('password reset message is identical for existing and non-existing emails',
     email: 'missing@example.com',
     sendReset: async () => { throw Object.assign(new Error('missing'), { code: 'auth/user-not-found' }); },
   });
+  assert.equal(
+    existing,
+    'If an account is registered with this email address, a password reset link has been sent. Please check your inbox and your spam folder.',
+  );
   assert.equal(existing, PASSWORD_RESET_MESSAGE);
   assert.equal(missing, PASSWORD_RESET_MESSAGE);
 });

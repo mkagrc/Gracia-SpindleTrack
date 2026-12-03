@@ -29,9 +29,36 @@ function LoadingSpinner({ label = 'Loading…' }) {
   );
 }
 
+function ShopCardSkeleton() {
+  return (
+    <div aria-hidden="true" className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex items-start gap-3">
+        <span className="skeleton h-10 w-10 shrink-0 rounded-xl" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <span className="skeleton block h-4 w-3/4" />
+          <span className="skeleton block h-3 w-1/2" />
+          <span className="skeleton block h-3 w-2/3" />
+        </div>
+      </div>
+      <span className="skeleton mt-4 block h-3 w-full" />
+      <span className="skeleton mt-2 block h-3 w-4/5" />
+      <span className="skeleton mt-5 block h-3 w-24" />
+    </div>
+  );
+}
+
+function ShopGridSkeleton({ label = 'Finding shops…', count = 6 }) {
+  return (
+    <div role="status" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <span className="sr-only">{label}</span>
+      {Array.from({ length: count }, (_, index) => <ShopCardSkeleton key={index} />)}
+    </div>
+  );
+}
+
 function ErrorMessage({ message, onRetry }) {
   return (
-    <div role="alert" className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+    <div role="alert" className="alert alert-error">
       <span>{message}</span>
       {onRetry && <button type="button" onClick={onRetry} className="font-semibold underline underline-offset-2">Try again</button>}
     </div>
@@ -55,7 +82,7 @@ function ShopCard({ shop }) {
   return (
     <Link
       to={`/shops/${shop.shopId}`}
-      className="group flex flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-300 hover:shadow-md"
+      className="group flex flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition duration-150 hover:border-teal-300 hover:shadow-md motion-safe:hover:-translate-y-0.5"
     >
       <div className="flex items-start gap-3">
         <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-600">
@@ -243,31 +270,31 @@ export function ShopListPage() {
       <div className="mx-auto w-full max-w-5xl flex-1 px-5 py-8 sm:px-8">
         {/* Header */}
         <div className="mb-7">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-700">Public directory</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Find a laundry shop</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-500">Only active, platform-verified shops are listed. Search by name or address, or use &ldquo;Near me&rdquo; for the closest shops.</p>
+          <p className="page-eyebrow">Public directory</p>
+          <h1 className="page-title mt-2">Find a laundry shop</h1>
+          <p className="page-desc mt-2">Only active, platform-verified shops are listed. Search by name or address, or use &ldquo;Near me&rdquo; for the closest shops.</p>
         </div>
 
         {/* Search bar */}
         <form onSubmit={handleSearch} className="mb-4 flex flex-wrap gap-2">
           <label className="relative flex-1 min-w-[200px]">
             <span className="sr-only">Search shops by name or address</span>
-            <Search size={17} className="absolute left-3 top-3 text-slate-400" aria-hidden="true" />
+            <Search size={17} className="pointer-events-none absolute left-3 top-3.5 text-slate-400" aria-hidden="true" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by shop name or address…"
-              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-50"
+              className="field-input pl-10"
             />
           </label>
-          <button type="submit" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-700">
+          <button type="submit" className="btn-primary btn-md">
             <Search size={16} />Search
           </button>
           <button
             type="button"
             onClick={nearMeActive ? clearNearMe : handleNearMe}
             disabled={geoBusy}
-            className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition disabled:opacity-60 ${nearMeActive ? 'border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
+            className={`btn-secondary btn-md ${nearMeActive ? 'border-teal-300 bg-teal-50 text-teal-800' : ''}`}
           >
             {geoBusy ? <LoaderCircle size={16} className="animate-spin" /> : <Navigation size={16} />}
             {nearMeActive ? 'Clear near me' : 'Near me'}
@@ -276,20 +303,20 @@ export function ShopListPage() {
 
         {/* Geo status & manual municipality fallback */}
         {geoStatus && (
-          <p role="status" className="mb-4 rounded-xl bg-teal-50 px-4 py-2.5 text-sm text-teal-800">
+          <p role="status" className="mb-4 rounded-xl border border-teal-100 bg-teal-50 px-4 py-2.5 text-sm text-teal-900">
             {geoStatus}
           </p>
         )}
 
         {(showMunicipalityFallback || nearbyResult) && (
           <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-4">
-            <label className="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-700">
-              <span>Municipality / City:</span>
+            <label className="field-label flex flex-wrap items-center gap-3">
+              <span>Municipality / City</span>
               <select
                 aria-label="Select your municipality or city"
                 value={manualMunicipality}
                 onChange={handleMunicipalityChange}
-                className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-50"
+                className="field-input min-h-10 w-auto min-w-[200px] flex-1"
               >
                 <option value="">Select municipality…</option>
                 {CEBU_MUNICIPALITIES.map((name) => (
@@ -308,7 +335,7 @@ export function ShopListPage() {
           />
         )}
 
-        {isBusy ? <LoadingSpinner label="Finding shops…" /> : !error && nearbyResult ? (
+        {isBusy ? <ShopGridSkeleton /> : !error && nearbyResult ? (
           <div className="space-y-8">
             <section>
               <h2 className="text-lg font-semibold text-slate-900">
@@ -323,7 +350,7 @@ export function ShopListPage() {
                   ))}
                 </div>
               ) : (
-                <p className="mt-3 rounded-2xl border border-dashed border-slate-200 bg-white px-5 py-6 text-sm text-slate-600">
+                <p className="empty-state mt-3 text-sm text-slate-600">
                   {nearbyResult.customerMunicipality
                     ? `No registered shops in ${nearbyResult.customerMunicipality} yet`
                     : 'No registered shops found in your immediate location yet.'}
@@ -354,22 +381,36 @@ export function ShopListPage() {
             )}
 
             {nearbyResult.ownMunicipalityShops.length === 0 && nearbyResult.nearbyGroups.length === 0 && (
-              <div className="rounded-3xl border border-dashed border-slate-200 bg-white px-6 py-10 text-center">
+              <div className="empty-state">
                 <p className="text-sm text-slate-500">No nearby active shops were found within range. Try selecting another municipality or clearing the Near&nbsp;me filter.</p>
               </div>
             )}
           </div>
         ) : !error && !showMunicipalityFallback && (
           <>
+            {shops?.length > 0 && (
+              <p aria-live="polite" className="mb-3 text-sm text-slate-500">
+                {submitted ? `Results for “${submitted}”` : 'Active shops'} · {shops.length} shown
+              </p>
+            )}
             {shops?.length === 0 ? (
-              <div className="mt-8 rounded-3xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center">
-                <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 text-teal-600">
+              <div className="empty-state mt-8">
+                <span className="empty-state-icon">
                   <Store size={22} aria-hidden="true" />
                 </span>
-                <h2 className="mt-4 text-base font-semibold text-slate-900">No shops found</h2>
+                <h2 className="card-title mt-4">No shops found</h2>
                 <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">
                   {submitted ? `No active shops match "${submitted}".` : 'No active shops are listed yet.'} Try a different search or use Near&nbsp;me.
                 </p>
+                {submitted && (
+                  <button
+                    type="button"
+                    onClick={() => { setQuery(''); setSubmitted(''); setPage(0); }}
+                    className="btn-secondary btn-sm mt-4"
+                  >
+                    Clear search
+                  </button>
+                )}
               </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -386,7 +427,7 @@ export function ShopListPage() {
                   type="button"
                   disabled={isFirstPage}
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 disabled:opacity-40 hover:bg-slate-50"
+                  className="btn-secondary btn-sm"
                 >
                   <ArrowLeft size={15} />Previous
                 </button>
@@ -395,7 +436,7 @@ export function ShopListPage() {
                   type="button"
                   disabled={isLastPage}
                   onClick={() => setPage((p) => p + 1)}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 disabled:opacity-40 hover:bg-slate-50"
+                  className="btn-secondary btn-sm"
                 >
                   Next <ArrowRight size={15} />
                 </button>
@@ -446,7 +487,7 @@ function ShopDetailPage() {
 
         {!loading && !error && shop && (
           <>
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+            <div className="panel p-6 sm:p-8">
               {/* Shop header */}
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex items-start gap-4">
@@ -463,7 +504,7 @@ function ShopDetailPage() {
                     href={directionsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-700"
+                    className="btn-primary btn-md"
                   >
                     <Navigation size={16} />Get directions
                     <ExternalLink size={13} className="opacity-70" />
@@ -511,8 +552,8 @@ function ShopDetailPage() {
             </div>
 
             {/* Services */}
-            <div className="mt-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-              <h2 className="font-semibold text-slate-900">Services &amp; prices</h2>
+            <div className="panel mt-5 p-6 sm:p-8">
+              <h2 className="card-title">Services &amp; prices</h2>
               {shop.services.length === 0 ? (
                 <p className="mt-4 text-sm text-slate-500">No active services listed yet.</p>
               ) : (
@@ -536,8 +577,8 @@ function ShopDetailPage() {
                 Prices are reference rates set by the shop owner and may vary. Contact the shop for confirmation.
               </p>
             </div>
-            <div className="mt-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-              <h2 className="font-semibold text-slate-900">Add-ons</h2>
+            <div className="panel mt-5 p-6 sm:p-8">
+              <h2 className="card-title">Add-ons</h2>
               {!shop.addOns.length ? <p className="mt-4 text-sm text-slate-500">No active add-ons listed yet.</p> : <ul className="mt-4 grid gap-3 sm:grid-cols-2">{shop.addOns.map((item, idx) => <li key={`${item.name}-${idx}`} className="rounded-xl border border-slate-100 p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-slate-900">{item.name}</p><p className="mt-1 text-xs text-slate-500">{item.category} · per {item.unit}</p></div><span className="whitespace-nowrap text-sm font-semibold text-teal-700">{formatPeso(item.price)}</span></div></li>)}</ul>}
               <p className="mt-4 text-xs text-slate-400">Only active catalog items are shown. Stock information is private to the shop.</p>
             </div>

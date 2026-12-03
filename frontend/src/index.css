@@ -5,9 +5,100 @@
 @tailwind utilities;
 
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #0F172A;
-  background: #F8FAFC;
+  /* ── Design tokens ─────────────────────────────────────────────────────── */
+  /* Brand teal scale */
+  --brand-50: #F0FDFA;
+  --brand-100: #CCFBF1;
+  --brand-200: #99F6E4;
+  --brand-500: #14B8A6;
+  --brand-600: #0D9488;
+  --brand-700: #0F766E;
+  --brand-800: #115E59;
+
+  /* Neutral scale (slate) */
+  --slate-50: #F8FAFC;
+  --slate-100: #F1F5F9;
+  --slate-200: #E2E8F0;
+  --slate-300: #CBD5E1;
+  --slate-400: #94A3B8;
+  --slate-500: #64748B;
+  --slate-600: #475569;
+  --slate-700: #334155;
+  --slate-800: #1E293B;
+  --slate-900: #0F172A;
+
+  /* Semantic colors — text values meet WCAG AA on their tinted backgrounds */
+  --color-success: #047857;
+  --color-success-bg: #ECFDF5;
+  --color-success-border: #A7F3D0;
+  --color-warning: #92400E;
+  --color-warning-bg: #FFFBEB;
+  --color-warning-border: #FDE68A;
+  --color-danger: #BE123C;
+  --color-danger-bg: #FFF1F2;
+  --color-danger-border: #FECDD3;
+  --color-info: #0369A1;
+  --color-info-bg: #F0F9FF;
+  --color-info-border: #BAE6FD;
+
+  /* Surfaces and text */
+  --color-bg: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-border: #E2E8F0;
+  --color-text: #0F172A;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748B;
+
+  /* Typography */
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --text-page: clamp(1.5rem, 1.2rem + 1vw, 1.875rem);
+  --text-page-line: 1.2;
+  --text-section: 1.25rem;
+  --text-section-line: 1.75rem;
+  --text-card: 1rem;
+  --text-card-line: 1.5rem;
+  --text-body: 0.875rem;
+  --text-body-line: 1.5rem;
+  --text-small: 0.8125rem;
+  --text-small-line: 1.25rem;
+  --text-caption: 0.75rem;
+  --text-caption-line: 1rem;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Radius scale */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  /* Shadow scale (teal tint reserved for hover lift) */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.10);
+  --shadow-soft: 0 12px 36px rgba(15, 23, 42, 0.07);
+  --shadow-teal: 0 10px 28px rgba(13, 148, 136, 0.16);
+
+  /* Z-index scale */
+  --z-header: 20;
+  --z-overlay: 30;
+  --z-drawer: 40;
+  --z-dropdown: 40;
+  --z-modal: 50;
+  --z-modal-top: 60;
+  --z-toast: 80;
+
+  font-family: var(--font-sans);
+  color: var(--color-text);
+  background: var(--color-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -145,6 +236,132 @@ button:disabled:active, [aria-disabled="true"]:active {
     transform: scale(0.97);
   }
 
+  /* Success (approval) button */
+  .btn-success {
+    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 font-semibold text-white;
+  }
+  .btn-success:not(:disabled):not([aria-disabled="true"]):hover {
+    @apply bg-emerald-700 shadow-md;
+    transform: translateY(-1px);
+  }
+  .btn-success:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(0) scale(0.97);
+  }
+
+  /* Solid destructive button */
+  .btn-danger-solid {
+    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 font-semibold text-white;
+  }
+  .btn-danger-solid:not(:disabled):not([aria-disabled="true"]):hover {
+    @apply bg-rose-700 shadow-md;
+    transform: translateY(-1px);
+  }
+  .btn-danger-solid:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(0) scale(0.97);
+  }
+
+  /* Button sizes — compose with .btn-primary/.btn-secondary/.btn-ghost */
+  .btn-sm { @apply min-h-9 px-3 text-xs; }
+  .btn-md { @apply min-h-11 px-5 text-sm; }
+  .btn-lg { @apply min-h-12 px-6 text-base; }
+  .btn-icon { @apply h-9 w-9 shrink-0 p-0; }
+
+  /* Panels */
+  .panel {
+    @apply rounded-3xl border border-slate-100 bg-white shadow-soft;
+  }
+  .panel-header { @apply flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4; }
+  .panel-body { @apply p-5 sm:p-6; }
+  .panel-footer { @apply flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-4; }
+
+  /* Typography scale */
+  .page-eyebrow { @apply text-xs font-bold uppercase tracking-[0.16em] text-brand; }
+  .page-title {
+    font-size: var(--text-page);
+    line-height: var(--text-page-line);
+    letter-spacing: -0.02em;
+    @apply font-semibold text-ink;
+  }
+  .page-desc { @apply max-w-2xl text-sm leading-6 text-slate-600; }
+  .section-title { font-size: var(--text-section); line-height: var(--text-section-line); @apply font-semibold text-ink; }
+  .card-title { font-size: var(--text-card); line-height: var(--text-card-line); @apply font-semibold text-ink; }
+  .text-small { font-size: var(--text-small); line-height: var(--text-small-line); }
+  .text-caption { font-size: var(--text-caption); line-height: var(--text-caption-line); }
+
+  /* Form fields */
+  .field-label { @apply block text-sm font-medium text-slate-700; }
+  .field-input {
+    min-height: 44px;
+    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50;
+  }
+  select.field-input { @apply pr-9; }
+  .field-textarea {
+    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50;
+  }
+  .field-help { @apply mt-1 text-xs leading-5 text-slate-500; }
+  .field-error { @apply mt-1 text-xs font-medium leading-5 text-rose-700; }
+
+  /* Status badges */
+  .badge { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset; }
+  .badge-success { @apply bg-emerald-50 text-emerald-800 ring-emerald-200; }
+  .badge-warning { @apply bg-amber-50 text-amber-800 ring-amber-200; }
+  .badge-danger { @apply bg-rose-50 text-rose-800 ring-rose-200; }
+  .badge-info { @apply bg-sky-50 text-sky-800 ring-sky-200; }
+  .badge-neutral { @apply bg-slate-100 text-slate-700 ring-slate-200; }
+  .badge-brand { @apply bg-teal-50 text-teal-800 ring-teal-200; }
+
+  /* Alerts */
+  .alert { @apply flex flex-wrap items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-sm leading-6; }
+  .alert-error { @apply border-rose-200 bg-rose-50 text-rose-800; }
+  .alert-warning { @apply border-amber-200 bg-amber-50 text-amber-900; }
+  .alert-success { @apply border-emerald-200 bg-emerald-50 text-emerald-800; }
+  .alert-info { @apply border-sky-200 bg-sky-50 text-sky-900; }
+
+  /* Tables — sticky header requires a .table-scroll wrapper */
+  .table-scroll { @apply overflow-x-auto; max-height: 70vh; overflow-y: auto; }
+  .data-table { @apply w-full text-left text-sm; }
+  .data-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--slate-50);
+    @apply text-xs font-semibold uppercase tracking-wide text-slate-500;
+  }
+  .data-table tbody tr { @apply transition-colors; }
+  .data-table tbody tr:hover { background: var(--slate-50); }
+  .data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .data-table .code { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  /* Empty and loading states */
+  .empty-state { @apply rounded-3xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center; }
+  .empty-state-icon { @apply mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 text-brand; }
+  .skeleton { @apply relative overflow-hidden rounded-lg bg-slate-100; }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+    animation: skeleton-sweep 1.4s ease-in-out infinite;
+  }
+  @keyframes skeleton-sweep {
+    to { transform: translateX(100%); }
+  }
+
+  /* Modal sizing — pair with .modal-panel */
+  .modal-sm { max-width: 480px; }
+  .modal-md { max-width: 640px; }
+  .modal-lg { max-width: min(1200px, 95vw); }
+  .modal-header { @apply flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6; }
+  .modal-body { @apply min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6; }
+  .modal-footer { @apply flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 px-5 py-4 sm:flex-row sm:justify-end sm:px-6; }
+
+  /* Pill tabs */
+  .tab-group { @apply flex w-fit gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1; }
+  .tab-pill { @apply interactive-base min-h-9 rounded-lg px-4 text-sm font-semibold text-slate-600; }
+  .tab-pill:hover { @apply text-slate-900; }
+  .tab-pill.is-active { @apply bg-white text-teal-800 shadow-sm; }
+
   /* Tile card — lifts on hover, used for clickable dashboard cards */
   .tile-card {
     @apply interactive-base cursor-pointer rounded-2xl border border-slate-100 bg-white p-5 shadow-soft;
@@ -201,6 +418,18 @@ button:disabled:active, [aria-disabled="true"]:active {
   .modal-panel {
     animation: modal-in 180ms ease-out both;
   }
+
+  /* Route and popover entrance */
+  @keyframes page-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes dropdown-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .page-enter { animation: page-in 240ms ease-out backwards; }
+  .dropdown-in { animation: dropdown-in 150ms ease-out backwards; }
 }
 
 /* ── Welcome page entrance ────────────────────────────────────────────────
@@ -246,7 +475,10 @@ button:disabled:active, [aria-disabled="true"]:active {
     animation: none !important;
   }
   .modal-backdrop,
-  .modal-panel {
+  .modal-panel,
+  .page-enter,
+  .dropdown-in,
+  .skeleton::after {
     animation: none !important;
   }
   .tracker-stage-pop {

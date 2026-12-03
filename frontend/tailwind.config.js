@@ -4,15 +4,24 @@ export default {
   theme: {
     extend: {
       colors: {
-        brand: '#0D9488',
-        ink: '#0F172A',
-        canvas: '#F8FAFC',
+        brand: 'var(--brand-600)',
+        ink: 'var(--color-text)',
+        canvas: 'var(--color-bg)',
       },
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-sans)'],
       },
       boxShadow: {
-        soft: '0 12px 36px rgba(15, 23, 42, 0.07)',
+        soft: 'var(--shadow-soft)',
+      },
+      zIndex: {
+        header: '20',
+        overlay: '30',
+        drawer: '40',
+        dropdown: '40',
+        modal: '50',
+        modalTop: '60',
+        toast: '80',
       },
     },
   },

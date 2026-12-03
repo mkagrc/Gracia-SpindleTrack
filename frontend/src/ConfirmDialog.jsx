@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
+import { isTopModal, registerModal } from './modalStack.js';
 
 export function requestDialogClose(loading, onCancel) {
   if (loading) return false;
@@ -87,22 +88,28 @@ export function ConfirmDialog({
   const messageId = useId();
   const errorId = useId();
   const reasonId = useId();
+  const modalId = useId();
   callbacksRef.current = { loading, onCancel };
 
   useEffect(() => {
     const previouslyFocused = document.activeElement;
     const focusTarget = initialFocus === 'cancel' || (!initialFocus && tone === 'danger') ? cancelRef.current : confirmRef.current;
     focusTarget?.focus();
-    const handleKeyDown = (event) => handleDialogKeyDown(event, {
-      ...callbacksRef.current,
-      dialogElement: dialogRef.current,
-    });
+    const unregister = registerModal(modalId);
+    const handleKeyDown = (event) => {
+      if (!isTopModal(modalId)) return;
+      handleDialogKeyDown(event, {
+        ...callbacksRef.current,
+        dialogElement: dialogRef.current,
+      });
+    };
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      unregister();
       previouslyFocused?.focus?.();
     };
-  }, [tone]);
+  }, [tone, modalId]);
 
   const visibleError = actionError || error;
   const reasonInvalid = reasonRequired && (!reasonValue.trim() || reasonValue.length > 500);
@@ -118,8 +125,8 @@ export function ConfirmDialog({
   };
 
   return <div
-    className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-slate-950/55 p-4 sm:p-6"
-    onClick={(event) => handleDialogBackdropClick(event, loading, onCancel)}
+    className="fixed inset-0 z-modal-top grid place-items-center overflow-y-auto bg-slate-950/55 p-4 sm:p-6"
+    onClick={(event) => { if (isTopModal(modalId)) handleDialogBackdropClick(event, loading, onCancel); }}
   >
     <section
       ref={dialogRef}
@@ -128,7 +135,7 @@ export function ConfirmDialog({
       aria-labelledby={titleId}
       aria-describedby={describedBy}
       tabIndex={-1}
-      className="my-auto w-full max-w-lg rounded-3xl border border-slate-100 bg-white p-5 text-ink shadow-2xl outline-none sm:p-7"
+      className="modal-panel modal-sm my-auto w-full rounded-3xl border border-slate-100 bg-white p-5 text-ink shadow-2xl outline-none sm:p-7"
     >
       <h2 id={titleId} className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">{title}</h2>
       {message && <p id={messageId} className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-600">{message}</p>}
@@ -142,11 +149,11 @@ export function ConfirmDialog({
           value={reasonValue}
           onChange={onReasonChange}
           placeholder="Explain what needs to be corrected…"
-          className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50"
+          className="field-textarea mt-1.5"
         />
-        <p className="mt-1 text-right text-xs text-slate-500">{reasonValue.length}/500</p>
+        <p className="field-help text-right">{reasonValue.length}/500</p>
       </div>}
-      {visibleError && <p id={errorId} role="alert" aria-live="assertive" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-5 text-red-800">{visibleError}</p>}
+      {visibleError && <p id={errorId} role="alert" aria-live="assertive" className="alert alert-error mt-4">{visibleError}</p>}
       <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button
           ref={cancelRef}
@@ -154,14 +161,14 @@ export function ConfirmDialog({
           disabled={loading}
           data-autofocus={tone === 'danger' ? 'cancel' : undefined}
           onClick={close}
-          className="btn-secondary min-h-11 text-sm"
+          className="btn-secondary btn-md"
         >{cancelLabel}</button>
         <button
           ref={confirmRef}
           type="button"
           disabled={loading || reasonInvalid}
           onClick={confirm}
-          className={`interactive-base inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${tone === 'danger' ? 'bg-rose-600 hover:bg-rose-700 active:scale-[0.97]' : 'bg-brand hover:bg-teal-700 active:scale-[0.97]'}`}
+          className={`${tone === 'danger' ? 'btn-danger-solid' : 'btn-primary'} btn-md disabled:cursor-not-allowed disabled:opacity-50`}
         >{loading && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{loading ? 'Please wait…' : confirmLabel}</button>
       </div>
     </section>

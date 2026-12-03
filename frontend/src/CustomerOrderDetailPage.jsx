@@ -89,17 +89,17 @@ export default function CustomerOrderDetailPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Customer</p>
-          <h1 className="mt-2 text-2xl font-semibold text-ink sm:text-3xl">{order?.orderCode || 'Order details'}</h1>
-          <p className="mt-2 text-sm text-slate-500">{order?.shopName ? `Laundry order at ${order.shopName}.` : 'Private details for your linked order.'}</p>
+          <p className="page-eyebrow">Customer</p>
+          <h1 className="page-title mt-2">{order?.orderCode || 'Order details'}</h1>
+          <p className="page-desc mt-2">{order?.shopName ? `Laundry order at ${order.shopName}.` : 'Private details for your linked order.'}</p>
         </div>
-        <Link to="/customer/orders" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold">
+        <Link to="/customer/orders" className="btn-secondary btn-sm">
           <ArrowLeft size={16} />My orders
         </Link>
       </div>
 
       {error && (
-        <div role="alert" className="flex flex-wrap justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <div role="alert" className="alert alert-error">
           <span>{error}</span>
           <button type="button" onClick={() => setReload((value) => value + 1)} className="font-semibold underline">Try again</button>
         </div>
@@ -112,7 +112,7 @@ export default function CustomerOrderDetailPage() {
       ) : order ? (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
           <section className="space-y-5">
-            <article className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7">
+            <article className="panel p-5 sm:p-7">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{order.shopName || 'Laundry shop'}</p>
@@ -122,7 +122,7 @@ export default function CustomerOrderDetailPage() {
                     <span>{'\u00b7'} Created {formatDateTime(order.createdAt)}</span>
                   </div>
                 </div>
-                <span className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800">
+                <span className="badge badge-brand">
                   {stageDisplayLabel(order.stage || 'RECEIVED')}
                 </span>
               </div>
@@ -135,19 +135,31 @@ export default function CustomerOrderDetailPage() {
                   {order.paidAt ? ` \u00b7 ${formatDateTime(order.paidAt)}` : ''}
                 </p>
               )}
+              {(payEligible || payAtClaimWaiting) && (
+                <div className="mt-4 xl:hidden">
+                  {payError && <p role="alert" className="alert alert-error mb-3">{payError}</p>}
+                  {payEligible && (
+                    <button type="button" disabled={payBusy} onClick={() => void payWithPayPal()} className="btn-primary btn-md w-full">
+                      {payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}
+                      {payBusy ? 'Opening PayPal\u2026' : 'Pay with PayPal'}
+                    </button>
+                  )}
+                  {payAtClaimWaiting && <p className="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">Online payment (PayPal) will be available once your order is Ready for pickup.</p>}
+                </div>
+              )}
             </article>
 
             {detail.invoice ? (
               <InvoiceSection invoice={detail.invoice} order={order} customerView />
             ) : (
-              <article className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7" aria-label="Invoice status">
+              <article className="panel p-5 sm:p-7" aria-label="Invoice status">
                 <div className="flex items-start gap-3">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700">
                     <Receipt size={18} />
                   </span>
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Receipt</p>
-                    <h2 className="mt-1 text-lg font-semibold text-ink">Invoice</h2>
+                    <p className="page-eyebrow">Receipt</p>
+                    <h2 className="card-title mt-1">Invoice</h2>
                     <p className="mt-2 text-sm text-slate-600">
                       Your invoice will be available once your payment is recorded.
                     </p>
@@ -156,14 +168,14 @@ export default function CustomerOrderDetailPage() {
               </article>
             )}
 
-            <article className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7">
+            <article className="panel p-5 sm:p-7">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-semibold text-ink">Order status</h2>
+                <h2 className="card-title">Order status</h2>
                 <button
                   type="button"
                   disabled={loading}
                   onClick={() => setReload((value) => value + 1)}
-                  className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-50"
+                  className="btn-secondary btn-sm"
                 >
                   <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Refresh status
                 </button>
@@ -173,8 +185,8 @@ export default function CustomerOrderDetailPage() {
               </div>
             </article>
 
-            <article className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7">
-              <h2 className="font-semibold text-ink">Payment history</h2>
+            <article className="panel p-5 sm:p-7">
+              <h2 className="card-title">Payment history</h2>
               {!(detail.paymentHistory || []).length ? (
                 <p className="mt-3 text-sm text-slate-500">No payment events are available yet.</p>
               ) : (
@@ -193,30 +205,28 @@ export default function CustomerOrderDetailPage() {
             </article>
           </section>
 
-          <aside className="h-fit rounded-3xl border border-slate-100 bg-white p-5 shadow-soft">
-            <p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Payment</p>
+          <aside className="panel h-fit p-5">
+            <p className="page-eyebrow">Payment</p>
             <p className="mt-2 text-lg font-semibold">{formatPaymentStatus(order.paymentStatus)}</p>
             {paid && order.paidAt && (
               <p className="mt-1 text-xs text-slate-500">Paid {formatDateTime(order.paidAt)}</p>
             )}
             {payError && (
-              <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-                {payError}
-              </p>
+              <p role="alert" className="alert alert-error mt-3 hidden xl:flex">{payError}</p>
             )}
             {payEligible && (
               <button
                 type="button"
                 disabled={payBusy}
                 onClick={() => void payWithPayPal()}
-                className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+                className="btn-primary btn-md mt-4 hidden w-full xl:inline-flex"
               >
                 {payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}
                 {payBusy ? 'Opening PayPal…' : 'Pay with PayPal'}
               </button>
             )}
             {payAtClaimWaiting && (
-              <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+              <p className="mt-3 hidden rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600 xl:block">
                 Online payment (PayPal) will be available once your order is Ready for pickup.
               </p>
             )}
@@ -226,7 +236,7 @@ export default function CustomerOrderDetailPage() {
           </aside>
         </div>
       ) : !loading && (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+        <div className="empty-state text-sm text-slate-500">
           Order not found.
         </div>
       )}

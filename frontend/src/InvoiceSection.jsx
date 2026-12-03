@@ -35,16 +35,16 @@ export default function InvoiceSection({ invoice, order, customerView = false })
   const paidAt = invoice.paidAt || order?.paidAt;
 
   return (
-    <section className="invoice-print-root rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7" aria-label="Invoice">
+    <section className="invoice-print-root panel p-5 sm:p-7" aria-label="Invoice">
       <div className="invoice-print-hide mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Receipt</p>
-          <h2 className="mt-1 text-lg font-semibold text-ink">Invoice</h2>
+          <p className="page-eyebrow">Receipt</p>
+          <h2 className="card-title mt-1">Invoice</h2>
         </div>
         <button
           type="button"
           onClick={() => window.print()}
-          className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          className="btn-secondary btn-sm"
         >
           <Printer size={16} />
           Print / Save as PDF
@@ -80,7 +80,7 @@ export default function InvoiceSection({ invoice, order, customerView = false })
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   <span>{service.category || 'Other'}</span>
                   {badge && (
-                    <span className="inline-flex items-center rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800 ring-1 ring-inset ring-teal-200">
+                    <span className="badge badge-brand">
                       {badge}
                     </span>
                   )}
