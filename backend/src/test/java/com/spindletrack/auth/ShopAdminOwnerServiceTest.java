@@ -80,8 +80,7 @@ class ShopAdminOwnerServiceTest {
     @Test
     void ownerCannotReadAnUnlinkedShop() {
         FirebaseAdminTokenVerifier firebase = mock(FirebaseAdminTokenVerifier.class);
-        OwnerShopService service = new OwnerShopService(firebase);
-        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> service.getMine(null));
+OwnerShopService service = new OwnerShopService(firebase, mock(FileStorageService.class), mock(ShopProfileImageValidator.class));        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> service.getMine(null));
         assertEquals(HttpStatus.FORBIDDEN, error.getStatusCode());
     }
 

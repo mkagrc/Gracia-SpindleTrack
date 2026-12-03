@@ -143,14 +143,12 @@ class PublicShopDirectoryControllerTest {
                         "Consolacion",
                         List.of(new PublicShopDirectoryService.NearbyShopSummary(
                                 "shop-1", "Wash Co", "Poblacion", "1234567",
-                                10.3772, 123.9578, "Consolacion", "Cebu", BigDecimal.valueOf(0.5))),
-                        true,
+                                10.3772, 123.9578, "Consolacion", "Cebu", BigDecimal.valueOf(0.5), null)),                        true,
                         List.of(new PublicShopDirectoryService.MunicipalityGroup(
                                 "Liloan",
                                 List.of(new PublicShopDirectoryService.NearbyShopSummary(
                                         "shop-2", "Liloan Suds", "Yati", "7654321",
-                                        10.4000, 123.9989, "Liloan", "Cebu", BigDecimal.valueOf(5.2)))))));
-
+                                        10.4000, 123.9989, "Liloan", "Cebu", BigDecimal.valueOf(5.2), null))))));
         mvc.perform(get("/api/public/shops/nearby?lat=10.3772&lng=123.9578&municipality=Consolacion"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.customerMunicipality").value("Consolacion"))
