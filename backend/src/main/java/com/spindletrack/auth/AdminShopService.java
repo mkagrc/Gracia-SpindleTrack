@@ -35,7 +35,7 @@ public class AdminShopService {
     public record ShopDetail(String id, String name, String address, String contactNumber,
             String status, String rejectionReason, java.time.LocalDateTime registrationDate,
             Owner owner, List<ShopStaff> staff, List<ShopDocumentMetadata> documents,
-            int staffCount, int orderCount) {}
+            int staffCount, int orderCount, String profileImageUrl) {}
     public record Owner(String id, String name, String email) {}
     public record PageResult(List<ShopListItem> content, int page, int size, long totalElements) {}
 
@@ -91,7 +91,8 @@ public class AdminShopService {
                 .sorted(Comparator.comparing(ShopStaff::name, Comparator.nullsLast(String::compareToIgnoreCase))).toList();
         return new ShopDetail(id, shop.getString("name"), shop.getString("address"), shop.getString("contactNumber"),
                 shop.getString("status"), shop.getString("rejectionReason"), FirestoreSupport.dateTime(shop.get("createdAt")),
-                owner, staff, documents.findMetadataForShop(id), staff.size(), countOrders(db, id));
+                owner, staff, documents.findMetadataForShop(id), staff.size(), countOrders(db, id),
+                OwnerShopService.profileImageUrl(shop));
     }
 
     public void transition(String shopId, String target, String reason, String adminId) {

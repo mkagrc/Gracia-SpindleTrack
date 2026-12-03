@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -12,18 +14,53 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class OwnerShopService {
-    private final FirebaseAdminTokenVerifier firebase;
-    public OwnerShopService(FirebaseAdminTokenVerifier firebase) { this.firebase = firebase; }
+    /** Firestore field name for the stored filename of the profile image. */
+    static final String PROFILE_IMAGE_FILENAME_FIELD = "profileImageFilename";
 
-    public record ShopProfile(String id, String name, String address, String contactNumber, String status,
-            Double latitude, Double longitude, String municipality, String province) {
+    private final FirebaseAdminTokenVerifier firebase;
+    private final FileStorageService fileStorage;
+    private final ShopProfileImageValidator imageValidator;
+
+    public OwnerShopService(FirebaseAdminTokenVerifier firebase,
+            FileStorageService fileStorage,
+            ShopProfileImageValidator imageValidator) {
+        this.firebase = firebase;
+        this.fileStorage = fileStorage;
+        this.imageValidator = imageValidator;
+    }
+
+    /**
+     * Full shop profile including the profile image URL.
+     * profileImageUrl is non-null only when a profile image has been uploaded;
+     * it points to the authenticated serve endpoint, not a public URL.
+     */
+    public record ShopProfile(
+            String id,
+            String name,
+            String address,
+            String contactNumber,
+            String status,
+            Double latitude,
+            Double longitude,
+            String municipality,
+            String province,
+            String profileImageUrl) {
+
+        /** Backward-compatible compact constructor used by existing tests. */
         public ShopProfile(String id, String name, String address, String contactNumber, String status,
                 Double latitude, Double longitude) {
-            this(id, name, address, contactNumber, status, latitude, longitude, null, null);
+            this(id, name, address, contactNumber, status, latitude, longitude, null, null, null);
+        }
+
+        /** Compact constructor with municipality/province but no image (used by old code). */
+        public ShopProfile(String id, String name, String address, String contactNumber, String status,
+                Double latitude, Double longitude, String municipality, String province) {
+            this(id, name, address, contactNumber, status, latitude, longitude, municipality, province, null);
         }
     }
 
@@ -43,6 +80,20 @@ public class OwnerShopService {
             this(name, address, contactNumber, latitude, longitude, null, null);
         }
     }
+
+    // ── Profile image endpoint URL ────────────────────────────────────────────
+
+    /**
+     * Returns the URL that clients use to fetch the profile image, or null if no image is stored.
+     * The URL is a backend-served endpoint, not a direct storage path.
+     */
+    static String profileImageUrl(DocumentSnapshot shop) {
+        String filename = shop.getString(PROFILE_IMAGE_FILENAME_FIELD);
+        if (filename == null || filename.isBlank()) return null;
+        return "/api/shops/profile-image/" + shop.getId();
+    }
+
+    // ── CRUD ─────────────────────────────────────────────────────────────────
 
     public ShopProfile getMine(String shopId) {
         String id = requireShopId(shopId);
@@ -65,7 +116,6 @@ public class OwnerShopService {
             fields.put("name", request.name().trim());
             fields.put("address", request.address().trim());
             fields.put("contactNumber", request.contactNumber().trim());
-            // null clears the coordinates; non-null sets them
             fields.put("latitude",  request.latitude());
             fields.put("longitude", request.longitude());
             fields.put("municipality", normalizeOptionalText(request.municipality()));
@@ -77,42 +127,159 @@ public class OwnerShopService {
         return getMine(id);
     }
 
-    // ── helpers ──────────────────────────────────────────────────────────────
+    // ── Profile image ─────────────────────────────────────────────────────────
+
+    /**
+     * Uploads (or replaces) the profile image for the owner's shop.
+     * Returns the updated ShopProfile including the new profileImageUrl.
+     */
+    public ShopProfile uploadProfileImage(String shopId, MultipartFile file) {
+        String id = requireShopId(shopId);
+        ShopProfileImageValidator.ValidatedImage validated = imageValidator.validate(file);
+
+        Firestore db = firebase.firestore();
+        DocumentReference shopRef = db.collection("shops").document(id);
+        DocumentSnapshot shop = FirestoreSupport.await(shopRef.get());
+        if (!shop.exists()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shop was not found.");
+        requireActive(shop.getString("status"));
+
+        // Store new image file
+        String newFilename;
+        try (InputStream input = validated.file().getInputStream()) {
+            newFilename = fileStorage.store(input, validated.type().extension());
+        } catch (FileStorageConfigurationException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "File storage is not configured. Set FILE_STORAGE_PATH to an absolute folder outside the repository.");
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "The profile image could not be stored.");
+        }
+
+        // Atomically swap the filename in Firestore
+        String oldFilename = shop.getString(PROFILE_IMAGE_FILENAME_FIELD);
+        FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot current = FirestoreSupport.await(tx.get(shopRef));
+            if (!current.exists()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shop was not found.");
+            requireActive(current.getString("status"));
+            tx.update(shopRef, Map.of(
+                    PROFILE_IMAGE_FILENAME_FIELD, newFilename,
+                    "updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp()));
+            return null;
+        });
+
+        // Delete the old file after the transaction commits (best effort)
+        deleteQuietly(oldFilename);
+        return getMine(id);
+    }
+
+    /**
+     * Deletes the profile image for the owner's shop.
+     * Returns the updated ShopProfile (profileImageUrl will be null).
+     */
+    public ShopProfile removeProfileImage(String shopId) {
+        String id = requireShopId(shopId);
+        Firestore db = firebase.firestore();
+        DocumentReference shopRef = db.collection("shops").document(id);
+        DocumentSnapshot shop = FirestoreSupport.await(shopRef.get());
+        if (!shop.exists()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shop was not found.");
+        requireActive(shop.getString("status"));
+
+        String oldFilename = shop.getString(PROFILE_IMAGE_FILENAME_FIELD);
+        if (oldFilename == null || oldFilename.isBlank()) {
+            // No image to remove — just return the current profile
+            return getMine(id);
+        }
+
+        FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot current = FirestoreSupport.await(tx.get(shopRef));
+            if (!current.exists()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shop was not found.");
+            requireActive(current.getString("status"));
+            tx.update(shopRef, Map.of(
+                    PROFILE_IMAGE_FILENAME_FIELD, com.google.cloud.firestore.FieldValue.delete(),
+                    "updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp()));
+            return null;
+        });
+        deleteQuietly(oldFilename);
+        return getMine(id);
+    }
+
+    /**
+     * Opens the stored profile image stream for serving. Throws 404 if none is stored.
+     * Access control (who may call this) is enforced by the controller layer.
+     */
+    public ShopDocumentDownload openProfileImage(String shopId) {
+        String id = requireShopId(shopId);
+        DocumentSnapshot shop = FirestoreSupport.await(firebase.firestore().collection("shops").document(id).get());
+        if (!shop.exists()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shop was not found.");
+        String filename = shop.getString(PROFILE_IMAGE_FILENAME_FIELD);
+        if (filename == null || filename.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This shop has no profile image.");
+        }
+        // Determine content type from extension
+        String ext = filename.substring(filename.lastIndexOf('.')).toLowerCase();
+        String contentType = switch (ext) {
+            case ".jpg" -> "image/jpeg";
+            case ".png" -> "image/png";
+            case ".webp" -> "image/webp";
+            default -> "application/octet-stream";
+        };
+        try {
+            InputStream stream = fileStorage.open(filename);
+            return new ShopDocumentDownload(stream, filename, contentType, 0L);
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The shop profile image is unavailable.");
+        }
+    }
+
+    // ── helpers ───────────────────────────────────────────────────────────────
 
     static void validateCoordinates(Double lat, Double lng) {
-        // Both must be supplied together or both omitted.
         if ((lat == null) != (lng == null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Latitude and longitude must both be provided or both omitted.");
         }
         if (lat != null && (lat < -90.0 || lat > 90.0)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Latitude must be between -90 and 90.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Latitude must be between -90 and 90.");
         }
         if (lng != null && (lng < -180.0 || lng > 180.0)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Longitude must be between -180 and 180.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Longitude must be between -180 and 180.");
         }
     }
 
     private static String requireShopId(String shopId) {
-        if (shopId == null || shopId.isBlank()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This owner account is not linked to a shop.");
+        if (shopId == null || shopId.isBlank())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This owner account is not linked to a shop.");
         return shopId;
     }
+
     private static void requireActive(String status) {
-        if (!"ACTIVE".equals(status)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Shop profile editing is available only while the shop is ACTIVE.");
+        if (!"ACTIVE".equals(status))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Shop profile editing is available only while the shop is ACTIVE.");
     }
+
     static ShopProfile profile(DocumentSnapshot shop) {
-        return new ShopProfile(shop.getId(), shop.getString("name"), shop.getString("address"),
-                shop.getString("contactNumber"), shop.getString("status"),
-                shop.getDouble("latitude"), shop.getDouble("longitude"),
-                shop.getString("municipality"), shop.getString("province"));
+        return new ShopProfile(
+                shop.getId(),
+                shop.getString("name"),
+                shop.getString("address"),
+                shop.getString("contactNumber"),
+                shop.getString("status"),
+                shop.getDouble("latitude"),
+                shop.getDouble("longitude"),
+                shop.getString("municipality"),
+                shop.getString("province"),
+                profileImageUrl(shop));
     }
 
     static String normalizeOptionalText(String value) {
         if (value == null) return null;
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private void deleteQuietly(String filename) {
+        if (filename == null || filename.isBlank()) return;
+        try { fileStorage.delete(filename); } catch (IOException ignored) { }
     }
 }

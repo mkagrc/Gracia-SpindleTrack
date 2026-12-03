@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class LocalFileStorageService implements FileStorageService {
     private static final long MAX_FILE_SIZE_BYTES = ShopDocumentValidator.MAX_FILE_SIZE_BYTES;
-    private static final Set<String> ALLOWED_EXTENSIONS = Set.of(".jpg", ".png", ".pdf");
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of(".jpg", ".png", ".pdf", ".webp");
     private static final Set<PosixFilePermission> PRIVATE_DIRECTORY_PERMISSIONS = Set.of(
             PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE);
     private static final Set<PosixFilePermission> PRIVATE_FILE_PERMISSIONS = Set.of(

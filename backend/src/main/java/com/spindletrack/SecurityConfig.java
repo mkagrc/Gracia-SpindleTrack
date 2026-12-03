@@ -47,6 +47,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/public/orders/paypal-order", "/api/public/orders/paypal-capture").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/public/shops").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/public/shops/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/shops/profile-image/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/session").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/shops/register").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/shops/mine/registration").hasRole("OWNER")
