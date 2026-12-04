@@ -11,7 +11,7 @@ import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import AppShell from './components/AppShell.jsx';
 import Brand from './components/Brand.jsx';
-import WelcomeHero, { WelcomeOwnerBanner, WelcomeSteps, WelcomeTicker } from './components/WelcomeHero.jsx';
+import WelcomeHero, { WelcomeActiveShops, WelcomeFaq, WelcomeOwnerBanner, WelcomeSteps, WelcomeTicker } from './components/WelcomeHero.jsx';
 import { Card, EmptyState, HeroCard, ListRow, PageHeader as PageHeading, StatCard, StatusChip } from './components/BentoUI.jsx';
 import { stageDisplayLabel } from './components/OrderStatusTracker.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
@@ -120,7 +120,7 @@ function MunicipalityFields({ municipality, province, onMunicipalityChange, onPr
 }
 
 function PublicFrame({ children }) {
-  return <div className="flex min-h-[100dvh] flex-col bg-canvas"><header className="border-b border-slate-200 bg-white"><div className="mx-auto flex min-h-[68px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8"><Brand /><nav aria-label="Public navigation" className="hidden items-center gap-1 sm:flex"><Link to="/shops" className="nav-pill">Find a shop</Link><Link to="/track-order" className="nav-pill">Track an order</Link></nav><Link to="/sign-in" className="btn-primary min-h-10 px-4 text-sm">Sign in</Link></div></header><div className="flex flex-1 flex-col">{children}</div><footer className="mt-auto border-t border-slate-200 bg-white px-5 py-5 text-center text-xs text-slate-400">SpindleTrack - Multi-shop laundry workspace</footer></div>;
+  return <div className="flex min-h-[100dvh] flex-col bg-canvas"><header className="border-b border-slate-200 bg-white"><div className="mx-auto flex min-h-[68px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8"><Brand /><Link to="/sign-in" className="btn-primary min-h-10 px-4 text-sm">Sign in</Link></div></header><div className="flex flex-1 flex-col">{children}</div><footer className="mt-auto border-t border-slate-200 bg-white px-5 py-5 text-center text-xs text-slate-400">SpindleTrack - Multi-shop laundry workspace</footer></div>;
 }
 function HomePage() {
   const { session } = useAuth();
@@ -132,6 +132,8 @@ function HomePage() {
         <WelcomeTicker />
         <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8">
           <WelcomeSteps />
+          <WelcomeActiveShops />
+          <WelcomeFaq />
           <WelcomeOwnerBanner />
         </div>
       </div>

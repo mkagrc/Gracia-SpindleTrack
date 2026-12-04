@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Droplets, Navigation, Search } from 'lucide-react';
+import { ArrowRight, ChevronDown, Droplets, Navigation, Search } from 'lucide-react';
 import { CEBU_MUNICIPALITIES } from '../cebuMunicipalities.js';
 import { loadServedMunicipalities } from '../homeDashboard.js';
+import { searchShops } from '../publicShopDirectory.js';
+import { pickActiveShops } from '../walkInTracker.js';
 import { nearMeShopTarget, shopSearchTarget } from '../welcomeSearch.js';
+import WalkInTracker from './WalkInTracker.jsx';
 
 const BUBBLES = [
   { left: '8%', size: 22, duration: '17s', delay: '-3s' },
@@ -15,19 +18,29 @@ const BUBBLES = [
   { left: '93%', size: 26, duration: '18s', delay: '-8s', extra: true },
 ];
 
-const SAMPLE_STEPS = [
-  { label: 'Pending', state: 'completed' },
-  { label: 'Washing', state: 'completed' },
-  { label: 'Drying', state: 'completed' },
-  { label: 'Folding', state: 'completed' },
-  { label: 'Ready', state: 'current' },
-  { label: 'Claimed', state: 'future' },
-];
-
 const HOW_IT_WORKS = [
   { number: '01', title: 'Drop off', copy: 'Hand your laundry to a nearby shop.' },
   { number: '02', title: 'Track every stage', copy: 'Follow progress with your order code.' },
   { number: '03', title: 'Pick up', copy: 'Collect when your order is ready.' },
+];
+
+const FAQ_ITEMS = [
+  {
+    question: 'Do I need an account to track my order?',
+    answer: 'No. Use the order code and mobile number given by the shop.',
+  },
+  {
+    question: 'Where do I find my order code?',
+    answer: 'Your shop gives it when you drop off your laundry and it is also on your receipt.',
+  },
+  {
+    question: 'How do I pay for my order?',
+    answer: 'Pay the shop when you pick up. If the shop offers online payment for your order, you can also pay with PayPal from the order tracker or your order page.',
+  },
+  {
+    question: 'Why is my order not showing in my account?',
+    answer: 'Orders appear in your account after shop staff link them to your verified email; walk-in orders are tracked with the order code and mobile number.',
+  },
 ];
 
 function HeroDecorations() {
@@ -75,42 +88,6 @@ function HeroDecorations() {
   );
 }
 
-function SampleTracker() {
-  return (
-    <div className="relative mt-6">
-      <span aria-hidden="true" className="absolute left-[7%] right-[7%] top-[7px] h-px bg-white/25" />
-      <span aria-hidden="true" className="welcome-track-fill absolute left-[7%] top-[7px] h-px w-[68%] bg-gold" />
-      <ol className="relative grid grid-cols-6 gap-1">
-        {SAMPLE_STEPS.map((step, index) => {
-          const completed = step.state === 'completed';
-          const current = step.state === 'current';
-          return (
-            <li key={step.label} className="min-w-0 text-center">
-              <span
-                className={`mx-auto block h-[14px] w-[14px] rounded-full border ${
-                  completed
-                    ? 'welcome-dot border-white bg-white'
-                    : current
-                      ? 'welcome-dot-current border-gold bg-gold'
-                      : 'border-white/40 bg-transparent'
-                }`}
-                style={{ '--dot-delay': `${0.9 + index * 0.35}s` }}
-              />
-              <span
-                className={`mt-2 block truncate text-[10px] ${
-                  current ? 'font-semibold text-gold' : completed ? 'text-white/80' : 'text-white/45'
-                }`}
-              >
-                {step.label}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
-
 export default function WelcomeHero() {
   const navigate = useNavigate();
   const [municipality, setMunicipality] = useState('');
@@ -118,6 +95,15 @@ export default function WelcomeHero() {
   const search = (event) => {
     event.preventDefault();
     findShop();
+  };
+
+  const focusTrackerField = () => {
+    const field = document.getElementById('welcome-order-code');
+    const target = field || document.getElementById('welcome-tracker');
+    if (!target) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    field?.focus({ preventScroll: true });
+    target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
   };
 
   return (
@@ -133,8 +119,8 @@ export default function WelcomeHero() {
           </span>
 
           <h1 className="mt-6 text-[40px] font-bold leading-[1.05] sm:text-[52px] lg:text-[58px]">
-            <span className="welcome-fade-up inline-block" style={{ '--fade-delay': '0s' }}>Spin it.{' '}</span>
-            <span className="welcome-fade-up inline-block" style={{ '--fade-delay': '0.15s' }}>Track it.{' '}</span>
+            <span className="welcome-fade-up mr-[0.25em] inline-block" style={{ '--fade-delay': '0s' }}>Spin it.</span>
+            <span className="welcome-fade-up mr-[0.25em] inline-block" style={{ '--fade-delay': '0.15s' }}>Track it.</span>
             <span className="welcome-fade-up relative inline-block text-gold" style={{ '--fade-delay': '0.3s' }}>
               Wear it.
               <span aria-hidden="true" className="welcome-underline-bar absolute -bottom-1 left-0 h-1 w-full rounded-full bg-gold" />
@@ -150,30 +136,30 @@ export default function WelcomeHero() {
 
           <form
             onSubmit={search}
-            className="welcome-fade-up mt-8 w-full max-w-[560px] rounded-[28px] bg-white p-2 shadow-[0_24px_60px_rgba(2,6,23,0.35)]"
+            className="welcome-fade-up mt-8 w-full max-w-[560px] rounded-[20px] bg-white p-2 shadow-[0_24px_60px_rgba(2,6,23,0.35)] sm:rounded-[28px]"
             style={{ '--fade-delay': '0.7s' }}
           >
-            <div className="flex flex-col gap-2 md:flex-row md:items-center">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <label htmlFor="welcome-municipality" className="sr-only">Municipality or city</label>
               <select
                 id="welcome-municipality"
                 value={municipality}
                 onChange={(event) => setMunicipality(event.target.value)}
-                className="min-h-12 flex-1 cursor-pointer rounded-full border-0 bg-transparent px-4 text-sm font-medium text-slate-900 outline-none transition focus-visible:ring-2 focus-visible:ring-brand-300"
+                className="min-h-12 w-full min-w-0 cursor-pointer truncate rounded-full border-0 bg-transparent px-4 text-sm font-medium text-slate-900 outline-none transition focus-visible:ring-2 focus-visible:ring-brand-300 sm:w-auto sm:flex-1"
               >
                 <option value="">Select your municipality / city</option>
                 {CEBU_MUNICIPALITIES.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
-              <span aria-hidden="true" className="hidden h-6 w-px shrink-0 bg-slate-200 md:block" />
-              <div className="flex gap-2">
+              <span aria-hidden="true" className="hidden h-6 w-px shrink-0 bg-slate-200 sm:block" />
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
                 <button
                   type="button"
                   onClick={() => navigate(nearMeShopTarget())}
-                  className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-brand transition hover:bg-brand-50 md:flex-none"
+                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold text-brand transition hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 sm:w-auto sm:flex-none"
                 >
                   <Navigation size={16} aria-hidden="true" />Use my location
                 </button>
-                <button type="submit" className="welcome-shine btn-accent min-h-12 flex-1 px-6 md:flex-none">
+                <button type="submit" className="welcome-shine btn-accent min-h-12 w-full whitespace-nowrap px-6 sm:w-auto sm:flex-none">
                   <Search size={16} aria-hidden="true" />Find a shop
                 </button>
               </div>
@@ -181,26 +167,18 @@ export default function WelcomeHero() {
           </form>
 
           <div className="welcome-fade-up mt-5" style={{ '--fade-delay': '0.9s' }}>
-            <Link
-              to="/track-order"
-              className="inline-flex w-fit items-center text-sm font-bold text-white underline decoration-gold decoration-[3px] underline-offset-4 transition hover:text-brand-100"
+            <button
+              type="button"
+              onClick={focusTrackerField}
+              className="inline-flex w-fit items-center text-sm font-bold text-white underline decoration-gold decoration-[3px] underline-offset-4 transition hover:text-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
             >
-              Track my order
-            </Link>
-            <p className="mt-1 text-xs text-brand-200">Track with your order code, no account needed.</p>
+              Have an order code? Track it here
+            </button>
           </div>
         </div>
 
-        <div className="welcome-float relative w-full max-w-[420px] justify-self-center md:justify-self-end" aria-hidden="true">
-          <div className="rounded-[28px] border border-white/15 bg-white/[0.12] p-6 shadow-[0_30px_80px_rgba(2,6,23,0.45)] backdrop-blur-md">
-            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-brand-100">Sample order · LABA LABA</p>
-            <div className="mt-3 flex items-center justify-between gap-3">
-              <p className="text-2xl font-bold leading-tight">Ready for pickup</p>
-              <span className="shrink-0 rounded-full bg-gold px-3 py-1 text-xs font-bold text-brand-dark">Ready</span>
-            </div>
-            <SampleTracker />
-            <p className="mt-4 text-xs leading-5 text-brand-200">Live status from drop-off to pickup. Sample data.</p>
-          </div>
+        <div className="welcome-float relative w-full max-w-[420px] justify-self-center md:justify-self-end">
+          <WalkInTracker idPrefix="welcome" detailsHref="/track-order" />
         </div>
       </div>
     </section>
@@ -258,6 +236,105 @@ export function WelcomeSteps() {
             <p className="mt-1 text-sm leading-6 text-slate-500">{copy}</p>
           </article>
         ))}
+      </div>
+    </section>
+  );
+}
+
+export function WelcomeActiveShops() {
+  const [shops, setShops] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    searchShops({ page: 0 })
+      .then((batch) => { if (active) setShops(pickActiveShops(batch, 3)); })
+      .catch(() => { if (active) setShops([]); });
+    return () => { active = false; };
+  }, []);
+
+  if (!shops.length) return null;
+
+  return (
+    <section aria-labelledby="welcome-shops-heading" className="mt-10">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="page-eyebrow">Around your city</p>
+          <h2 id="welcome-shops-heading" className="mt-2 text-2xl font-semibold text-ink sm:text-3xl">Active shops</h2>
+        </div>
+        <Link to="/shops" className="inline-flex items-center gap-1 text-sm font-semibold text-brand transition hover:text-brand-800">
+          View all shops<ArrowRight size={15} aria-hidden="true" />
+        </Link>
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        {shops.map((shop) => {
+          const location = [shop.municipality, shop.province].filter(Boolean).join(', ');
+          return (
+            <article
+              key={shop.shopId || shop.name}
+              className="rounded-[20px] border border-line bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-soft"
+            >
+              <h3 className="truncate text-base font-semibold text-ink">{shop.name}</h3>
+              {location && <p className="mt-1 text-xs font-medium text-slate-500">{location}</p>}
+              {shop.address && <p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-600">{shop.address}</p>}
+              {shop.shopId && (
+                <Link
+                  to={`/shops/${encodeURIComponent(shop.shopId)}`}
+                  className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand transition hover:text-brand-800"
+                >
+                  View details<ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function WelcomeFaq() {
+  const [openIndex, setOpenIndex] = useState(null);
+
+  return (
+    <section aria-labelledby="welcome-faq-heading" className="mt-10">
+      <h2 id="welcome-faq-heading" className="text-2xl font-semibold text-ink sm:text-3xl">Frequently asked questions</h2>
+      <div className="mt-4 divide-y divide-line rounded-[20px] border border-line bg-white">
+        {FAQ_ITEMS.map((item, index) => {
+          const expanded = openIndex === index;
+          const panelId = `welcome-faq-panel-${index}`;
+          const buttonId = `welcome-faq-button-${index}`;
+          return (
+            <div key={item.question}>
+              <h3>
+                <button
+                  id={buttonId}
+                  type="button"
+                  aria-expanded={expanded}
+                  aria-controls={panelId}
+                  onClick={() => setOpenIndex(expanded ? null : index)}
+                  className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-semibold text-ink transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-300"
+                >
+                  {item.question}
+                  <ChevronDown
+                    size={17}
+                    aria-hidden="true"
+                    className={`shrink-0 text-slate-400 transition-transform duration-300 ${expanded ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              </h3>
+              <div
+                id={panelId}
+                role="region"
+                aria-labelledby={buttonId}
+                className={`grid px-5 transition-[grid-template-rows,opacity] duration-300 ${expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+              >
+                <div className="overflow-hidden">
+                  <p className="pb-4 text-sm leading-6 text-slate-600">{item.answer}</p>
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </section>
   );

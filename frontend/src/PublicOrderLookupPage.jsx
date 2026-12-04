@@ -1,19 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ExternalLink, LoaderCircle, RefreshCw, Search } from 'lucide-react';
 import api, { apiErrorMessage } from './api.js';
+import { formatDateTime } from './formatters.js';
 import { normalizeLookupCode, normalizeLookupMobile } from './publicOrderLookup.js';
-import { clearPublicLookupCredentials, readPublicLookupCredentials, writePublicLookupCredentials } from './publicLookupSession.js';
+import { writePublicLookupCredentials } from './publicLookupSession.js';
 import { savePendingPayPalOrder } from './paypalSession.js';
+import useWalkInLookup from './useWalkInLookup.js';
 import OrderStatusTracker, { stageDisplayLabel } from './components/OrderStatusTracker.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
 import { Card, PageHeader } from './components/BentoUI.jsx';
-import { isPayPalCheckoutEligible, normalizePublicOrderLookup } from './orderPageData.js';
-
-function sessionStorageOrNull() {
-  try { return typeof window === 'undefined' ? null : window.sessionStorage; }
-  catch { return null; }
-}
+import { isPayPalCheckoutEligible } from './orderPageData.js';
 
 function createClientRequestId(cryptoSource = globalThis.crypto) {
   if (cryptoSource?.randomUUID) return cryptoSource.randomUUID();
@@ -25,59 +22,31 @@ function createClientRequestId(cryptoSource = globalThis.crypto) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+function sessionStorageOrNull() {
+  try { return typeof window === 'undefined' ? null : window.sessionStorage; }
+  catch { return null; }
+}
+
 export default function PublicOrderLookupPage() {
-  const [orderCode, setOrderCode] = useState(() => readPublicLookupCredentials(sessionStorageOrNull())?.orderCode || '');
-  const [mobile, setMobile] = useState(() => readPublicLookupCredentials(sessionStorageOrNull())?.mobile || '');
-  const [result, setResult] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const {
+    orderCode,
+    setOrderCode,
+    mobile,
+    setMobile,
+    result,
+    busy,
+    error,
+    refreshError,
+    lastUpdated,
+    lookup,
+    trackAnother,
+  } = useWalkInLookup({ pollIntervalMs: 10_000 });
   const [payBusy, setPayBusy] = useState(false);
   const [payError, setPayError] = useState('');
-  const [error, setError] = useState('');
-  const inFlight = useRef(false);
   const payRequestIdRef = useRef('');
-  const pollingStoppedRef = useRef(false);
-
-  const lookup = async (code, phone, persist = true) => {
-    if (inFlight.current) return;
-    const credentials = { orderCode: String(code || '').trim(), mobile: String(phone || '').trim() };
-    if (!credentials.orderCode || !credentials.mobile) return;
-    if (pollingStoppedRef.current && result) return;
-    if (persist) writePublicLookupCredentials(sessionStorageOrNull(), credentials);
-    inFlight.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      const { data } = await api.get('/api/public/orders/lookup', {
-        params: { orderCode: normalizeLookupCode(credentials.orderCode), mobile: normalizeLookupMobile(credentials.mobile) },
-      });
-      const nextResult = normalizePublicOrderLookup(data);
-      setResult(nextResult);
-      pollingStoppedRef.current = nextResult.currentStage === 'CLAIMED';
-    } catch (reason) {
-      setError(apiErrorMessage(reason, 'Order could not be found. Check the order code and mobile number.'));
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  };
-
-  useEffect(() => {
-    const refreshVisibleTab = () => {
-      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
-      const saved = readPublicLookupCredentials(sessionStorageOrNull());
-      if (saved) void lookup(saved.orderCode, saved.mobile, false);
-    };
-    refreshVisibleTab();
-    const timer = window.setInterval(refreshVisibleTab, 10_000);
-    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', refreshVisibleTab);
-    return () => {
-      window.clearInterval(timer);
-      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', refreshVisibleTab);
-    };
-  }, [result]);
 
   const submit = (event) => { event.preventDefault(); void lookup(orderCode, mobile); };
-  const trackAnother = () => { clearPublicLookupCredentials(sessionStorageOrNull()); pollingStoppedRef.current = false; setResult(null); setError(''); setPayError(''); setOrderCode(''); setMobile(''); };
+  const handleTrackAnother = () => { payRequestIdRef.current = ''; setPayError(''); trackAnother(); };
   const payEligible = isPayPalCheckoutEligible(result);
   const payAtClaimWaiting = result && result.paymentStatus !== 'PAID'
     && result.paymentMethodPreference === 'ONLINE'
@@ -135,7 +104,8 @@ export default function PublicOrderLookupPage() {
         <div className="mt-5 rounded-xl bg-slate-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Quantity</p><div className="mt-1 text-sm font-semibold"><OrderQuantityBadge order={result} showActualWeight={false} /></div></div>
         <div className="mt-6"><h3 className="mb-3 text-sm font-semibold">Order status</h3><OrderStatusTracker stageHistory={result.stageHistory || []} currentStage={result.currentStage} showStaffName={false} /></div>
         <div className="mt-6 border-t border-line pt-5"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Payment status</h3><span className={`badge ${result.paymentStatus === 'PAID' ? 'badge-success' : result.paymentStatus === 'PENDING' ? 'badge-info' : 'badge-warning'}`}>{result.paymentStatus === 'PAID' ? 'Paid' : result.paymentStatus === 'PENDING' ? 'Pending online' : 'Unpaid'}</span></div>{payError && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{payError}</p>}{payEligible && <div className="mt-4"><button type="button" disabled={payBusy} onClick={() => void payWithPayPal()} className="btn-accent min-h-11 px-5 text-sm">{payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}{payBusy ? 'Opening PayPal…' : 'Pay with PayPal'}</button></div>}{payAtClaimWaiting && <p className="mt-3 text-xs text-slate-500">Online payment (PayPal) will be available here when your order is Ready for pickup.</p>}</div>
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4"><p className="text-xs text-slate-400">Auto-refreshes every 10 seconds while this tab is visible.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => { pollingStoppedRef.current = false; void lookup(orderCode, mobile); }} className="btn-secondary min-h-10 px-3 text-sm"><RefreshCw size={15} className={busy ? 'animate-spin' : ''} />Refresh status</button><button type="button" disabled={busy} onClick={trackAnother} className="btn-secondary min-h-10 px-3 text-sm">Track another order</button></div></div>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4"><p className="text-xs text-slate-400">{lastUpdated ? `Updated ${formatDateTime(new Date(lastUpdated).toISOString())}. ` : ''}Auto-refreshes every 10 seconds while this tab is visible.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => void lookup(orderCode, mobile)} className="btn-secondary min-h-10 px-3 text-sm"><RefreshCw size={15} className={busy ? 'animate-spin' : ''} />Refresh status</button><button type="button" disabled={busy} onClick={handleTrackAnother} className="btn-secondary min-h-10 px-3 text-sm">Track another order</button></div></div>
+        {refreshError && <p role="status" className="mt-2 text-xs text-amber-700">{refreshError}</p>}
       </Card>}
       <p className="mt-6 text-xs leading-5 text-slate-400">For privacy, the lookup does not display your name, full mobile number, shop details, notes, or order price. Lookup details stay in this tab session only. Need help? Contact the laundry shop.</p>
       <Link to="/" className="mt-6 inline-flex items-center gap-1 text-sm font-semibold text-brand hover:text-brand-800">Back to SpindleTrack <ArrowRight size={15} /></Link>
