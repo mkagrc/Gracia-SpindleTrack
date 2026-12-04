@@ -5,9 +5,9 @@
  *   /shops/:shopId  → ShopDetailPage
  */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Route, Routes, useParams, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowRight, ExternalLink, LoaderCircle,
+  ArrowLeft, ArrowRight, LoaderCircle,
   MapPin, Navigation, Phone, Search, Store,
 } from 'lucide-react';
 
@@ -15,7 +15,8 @@ import { getShopDetail, getNearbyGrouped, reverseGeocode, searchShops } from './
 import { normalizePublicNearbyResult, normalizePublicShopDetail, normalizePublicShopList } from './orderPageData.js';
 import { formatPeso } from './formatters.js';
 import { CEBU_MUNICIPALITIES } from './cebuMunicipalities.js';
-import { Card, PageHeader, StatusChip } from './components/BentoUI.jsx';
+import { Card, EmptyState, PageHeader, Skeleton, StatusChip } from './components/BentoUI.jsx';
+import { groupServicesByCategory, serviceUnitLabel } from './shopDetail.js';
 
 // ── Leaflet map (lazy, used only on detail page when coords exist) ──────────
 const ShopPinMap = lazy(() => import('./ShopPinMap.jsx'));
@@ -429,131 +430,370 @@ export function ShopListPage() {
 }
 
 // ── Shop detail page ─────────────────────────────────────────────────────────
-function ShopDetailPage() {
-  const { shopId } = useParams();
-  const navigate = useNavigate();
-  const [shop, setShop] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+const SHOP_DETAIL_TABS = [
+  { id: 'services', label: 'Services' },
+  { id: 'add-ons', label: 'Add-ons' },
+  { id: 'location', label: 'Location' },
+];
 
-  useEffect(() => {
-    setLoading(true); setError('');
-    getShopDetail(shopId)
-      .then((data) => setShop(normalizePublicShopDetail(data)))
-      .catch((err) => setError(err.status === 404 ? 'This shop was not found or is not currently active.' : (err.message || 'Could not load shop details.')))
-      .finally(() => setLoading(false));
-  }, [shopId]);
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+}
 
-  const hasCoords = shop?.latitude != null && shop?.longitude != null;
-  const directionsUrl = hasCoords
-    ? `https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}`
-    : null;
-  const areaLabel = formatMunicipalityProvince(shop);
+function isDesktopViewport() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)')?.matches;
+}
 
+function ShopMapInfoCard({ shop, directionsUrl, telHref, className = '' }) {
+  const mutedLine = [shop.address, shop.contactNumber].filter(Boolean).join(' · ');
+  const hasCoords = shop.latitude != null && shop.longitude != null;
   return (
-    <div className="flex flex-1 flex-col bg-slate-50">
-      <div className="mx-auto w-full max-w-3xl flex-1 px-5 py-8 sm:px-8">
-        <PageHeader
-          back={<button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-brand hover:text-brand-800"
-          >
-            <ArrowLeft size={16} />Back to shops
-          </button>}
-          eyebrow="Active shop"
-          title={shop?.name || 'Shop details'}
-          description={shop ? areaLabel : undefined}
-          action={directionsUrl && (
+    <div className={`rounded-2xl border border-line bg-white p-4 shadow-lg ${className}`}>
+      <p className="break-words text-sm font-semibold text-ink">{shop.name}</p>
+      {mutedLine && <p className="mt-1 break-words text-xs leading-5 text-slate-600">{mutedLine}</p>}
+      {hasCoords && (
+        <p className="mt-1 font-mono text-[11px] text-slate-400">
+          {shop.latitude.toFixed(5)}, {shop.longitude.toFixed(5)}
+        </p>
+      )}
+      {(directionsUrl || telHref) && (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {directionsUrl && (
             <a
               href={directionsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-primary min-h-10 px-4 text-sm"
+              className="btn-accent min-h-11 rounded-full px-4 text-sm"
             >
-              <Navigation size={16} />Get directions
-              <ExternalLink size={13} className="opacity-70" />
+              <Navigation size={15} aria-hidden="true" />Get directions
             </a>
           )}
-        />
+          {telHref && (
+            <a href={telHref} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand underline underline-offset-2">
+              <Phone size={14} aria-hidden="true" />Call shop
+            </a>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
-        {loading && <LoadingSpinner label="Loading shop details…" />}
-        {error && <ErrorMessage message={error} />}
+function ShopDetailPage() {
+  const { shopId } = useParams();
+  const [shop, setShop] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [activeTab, setActiveTab] = useState('services');
+  const mapPanelRef = useRef(null);
 
-        {!loading && !error && shop && (
-          <>
-            <Card>
-              <dl className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <dt className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-400">
-                    <MapPin size={13} />Address
-                  </dt>
-                  <dd className="mt-1 text-sm leading-6 text-slate-700">
-                    {shop.address || '\u2014'}
-                    {areaLabel && <span className="block text-xs text-slate-500">{areaLabel}</span>}
-                  </dd>
-                </div>
-                {shop.contactNumber && (
-                  <div>
-                    <dt className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-400">
-                      <Phone size={13} />Contact
-                    </dt>
-                    <dd className="mt-1 text-sm text-slate-700">{shop.contactNumber}</dd>
-                  </div>
-                )}
-                {hasCoords && (
-                  <div>
-                    <dt className="text-xs font-bold uppercase tracking-wide text-slate-400">Coordinates</dt>
-                    <dd className="mt-1 font-mono text-sm text-slate-500">
-                      {shop.latitude.toFixed(5)}, {shop.longitude.toFixed(5)}
-                    </dd>
-                  </div>
-                )}
-              </dl>
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    setShop(null);
+    setActiveTab('services');
+    getShopDetail(shopId)
+      .then((data) => { if (active) setShop(normalizePublicShopDetail(data)); })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.status === 404 ? 'This shop was not found or is not currently active.' : (err.message || 'Could not load shop details.'));
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [shopId]);
 
-              {hasCoords && (
-                <div className="mt-6">
-                  <Suspense fallback={<div className="flex h-[280px] items-center justify-center rounded-xl bg-slate-50 text-sm text-slate-400">Loading map…</div>}>
-                    <ShopPinMap lat={shop.latitude} lng={shop.longitude} name={shop.name} />
-                  </Suspense>
-                </div>
-              )}
-            </Card>
+  useEffect(() => {
+    if (loading || error || !shop || typeof IntersectionObserver === 'undefined') return undefined;
+    const ids = isDesktopViewport()
+      ? ['shop-services', 'shop-add-ons']
+      : ['shop-services', 'shop-add-ons', 'shop-location'];
+    const visible = new Set();
+    const elements = ids.map((id) => document.getElementById(id)).filter(Boolean);
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) visible.add(entry.target.id);
+        else visible.delete(entry.target.id);
+      });
+      const current = ['shop-services', 'shop-add-ons', 'shop-location'].find((id) => visible.has(id));
+      if (current) setActiveTab(current.replace('shop-', ''));
+    }, { rootMargin: '-100px 0px -55% 0px', threshold: 0 });
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [loading, error, shop]);
 
-            {/* Services */}
-            <Card title="Services & prices" className="mt-5">
-              {shop.services.length === 0 ? (
-                <p className="text-sm text-slate-500">No active services listed yet.</p>
+  function goToSection(id) {
+    setActiveTab(id);
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    if (id === 'location' && isDesktopViewport()) {
+      mapPanelRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    document.getElementById(`shop-${id}`)?.scrollIntoView({ behavior, block: 'start' });
+  }
+
+  if (loading) {
+    return (
+      <div className="flex flex-1 flex-col bg-slate-50">
+        <div
+          className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 sm:px-6 lg:grid lg:grid-cols-[55%_45%] lg:gap-10 lg:px-8 lg:py-8"
+          aria-busy="true"
+          aria-label="Loading shop details"
+        >
+          <div className="space-y-4 lg:px-12 lg:py-2">
+            <Skeleton className="h-4 w-28" />
+            <div className="flex items-center gap-4">
+              <Skeleton className="h-[76px] w-[76px] shrink-0 rounded-2xl" />
+              <div className="flex-1 space-y-3">
+                <Skeleton className="h-9 w-2/3" />
+                <Skeleton className="h-5 w-40" />
+              </div>
+            </div>
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-5/6" />
+          </div>
+          <Skeleton className="mt-6 hidden h-[520px] w-full rounded-[24px] lg:mt-0 lg:block" />
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !shop) {
+    return (
+      <div className="flex flex-1 flex-col bg-slate-50">
+        <div className="mx-auto w-full max-w-3xl flex-1 px-5 py-8 sm:px-8">
+          <Link to="/shops" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand hover:text-brand-800">
+            <ArrowLeft size={16} aria-hidden="true" />Back to shops
+          </Link>
+          <div role="alert" className="mt-6 rounded-[20px] border border-red-200 bg-red-50 px-6 py-12 text-center">
+            <h1 className="text-lg font-semibold text-red-900">Shop unavailable</h1>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-red-800">{error || 'Could not load shop details.'}</p>
+            <Link to="/shops" className="btn-secondary mt-6 min-h-11 px-5 text-sm">Back to shops</Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const hasCoords = shop.latitude != null && shop.longitude != null;
+  const directionsUrl = hasCoords
+    ? `https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}`
+    : null;
+  const telHref = shop.contactNumber ? `tel:${String(shop.contactNumber).replace(/[^\d+]/g, '')}` : null;
+  const areaLabel = formatMunicipalityProvince(shop);
+  const serviceGroups = groupServicesByCategory(shop.services);
+  const addOns = (Array.isArray(shop.addOns) ? shop.addOns : []).filter((item) => item && item.active !== false);
+
+  return (
+    <div className="flex flex-1 flex-col bg-slate-50">
+      <div className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 sm:px-6 lg:grid lg:grid-cols-[55%_45%] lg:gap-10 lg:px-8 lg:py-8">
+        {/* Left column */}
+        <div className="min-w-0 lg:px-12 lg:py-2">
+          <Link to="/shops" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand hover:text-brand-800">
+            <ArrowLeft size={16} aria-hidden="true" />Back to shops
+          </Link>
+
+          <header className="mt-4 flex flex-wrap items-start gap-4">
+            {shop.profileImageUrl ? (
+              <img src={shop.profileImageUrl} alt="" className="h-[76px] w-[76px] shrink-0 rounded-2xl object-cover" />
+            ) : (
+              <span aria-hidden="true" className="grid h-[76px] w-[76px] shrink-0 place-items-center rounded-2xl bg-brand text-2xl font-bold text-white">
+                {shopInitials(shop.name)}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[36px] font-bold leading-tight tracking-tight text-ink">{shop.name}</h1>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <StatusChip tone="success">Active shop</StatusChip>
+                {areaLabel && <StatusChip tone="neutral">{areaLabel}</StatusChip>}
+              </div>
+            </div>
+          </header>
+
+          {/* Mobile map banner */}
+          <div id="shop-location" className="mt-6 scroll-mt-32 lg:hidden">
+            <div className="overflow-hidden rounded-[20px] bg-slate-100 shadow-soft">
+              {hasCoords ? (
+                <Suspense fallback={<div className="h-[220px] w-full bg-slate-100" aria-hidden="true" />}>
+                  <ShopPinMap
+                    key={shopId}
+                    lat={shop.latitude}
+                    lng={shop.longitude}
+                    name={shop.name}
+                    className="w-full"
+                    style={{ height: 220, borderRadius: 0 }}
+                  />
+                </Suspense>
               ) : (
-                <ul className="grid gap-3">
-                  {shop.services.map((svc, idx) => (
-                    <li key={`${svc.name}-${idx}`} className="rounded-xl border border-line p-4">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-sm font-semibold text-ink">{svc.name}</p>
-                            <StatusChip tone="neutral">{String(svc.billingType || svc.unit).replaceAll('_', ' ')}</StatusChip>
-                          </div>
-                          <p className="mt-1 text-xs text-slate-500">{svc.category || 'Other'}</p>
-                          {svc.capacityKg != null && <p className="mt-1 text-xs text-slate-500">Capacity: up to {svc.capacityKg} kg per load</p>}
-                          {svc.notes && <p className="mt-2 text-sm leading-5 text-slate-600">{svc.notes}</p>}
-                        </div>
-                        <span className="whitespace-nowrap text-sm font-semibold text-brand">{formatPeso(svc.referencePrice)} {svc.billingType === 'FLAT' ? 'flat rate' : `per ${svc.unit}`}</span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                <div className="grid h-[220px] place-items-center p-6">
+                  <EmptyState icon={MapPin} title="Location not set for this shop yet" />
+                </div>
               )}
-              <p className="mt-4 text-xs leading-5 text-slate-400">
-                Prices are reference rates set by the shop owner and may vary. Contact the shop for confirmation.
+            </div>
+            <ShopMapInfoCard shop={shop} directionsUrl={directionsUrl} telHref={telHref} className="mt-4" />
+          </div>
+
+          {/* Quick facts */}
+          <div className="mt-6 grid gap-3 border-y border-line py-4 sm:grid-cols-2">
+            <p className="flex items-start gap-2 text-sm leading-6 text-slate-600">
+              <MapPin size={16} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
+              <span className="break-words">{shop.address || 'Address not provided'}</span>
+            </p>
+            {telHref ? (
+              <a href={telHref} className="flex min-h-11 items-start gap-2 text-sm leading-6 font-medium text-brand hover:underline">
+                <Phone size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span>{shop.contactNumber}</span>
+              </a>
+            ) : (
+              <p className="flex items-start gap-2 text-sm leading-6 text-slate-500">
+                <Phone size={16} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
+                <span>Contact not provided</span>
               </p>
-            </Card>
-            <Card title="Add-ons" className="mt-5">
-              {!shop.addOns.length ? <p className="text-sm text-slate-500">No active add-ons listed yet.</p> : <ul className="grid gap-3 sm:grid-cols-2">{shop.addOns.map((item, idx) => <li key={`${item.name}-${idx}`} className="rounded-xl border border-line p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-ink">{item.name}</p><p className="mt-1 text-xs text-slate-500">{item.category} · per {item.unit}</p></div><span className="whitespace-nowrap text-sm font-semibold text-brand">{formatPeso(item.price)}</span></div></li>)}</ul>}
-              <p className="mt-4 text-xs text-slate-400">Only active catalog items are shown. Stock information is private to the shop.</p>
-            </Card>
-          </>
-        )}
+            )}
+          </div>
+
+          {/* Section tabs */}
+          <nav aria-label="Shop sections" className="sticky top-[60px] z-10 mt-6 flex gap-6 border-b border-line bg-slate-50/95 backdrop-blur lg:static">
+            {SHOP_DETAIL_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-current={activeTab === tab.id ? 'true' : undefined}
+                onClick={() => goToSection(tab.id)}
+                className={`-mb-px min-h-11 border-b-2 px-0.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${
+                  activeTab === tab.id
+                    ? 'border-gold text-ink'
+                    : 'border-transparent text-slate-500 hover:text-ink'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+
+          {/* Services */}
+          <section id="shop-services" aria-labelledby="shop-services-heading" className="mt-8 scroll-mt-32 lg:scroll-mt-6">
+            <h2 id="shop-services-heading" className="text-xs font-bold uppercase tracking-[0.16em] text-brand">
+              Services &amp; prices
+            </h2>
+            {serviceGroups.length === 0 ? (
+              <p className="mt-4 rounded-2xl border border-dashed border-line bg-white px-5 py-8 text-center text-sm text-slate-500">
+                This shop has not published any services yet
+              </p>
+            ) : (
+              <div className="mt-3 space-y-7">
+                {serviceGroups.map((group) => (
+                  <div key={group.category}>
+                    <h3 className="bg-slate-50 py-2 text-xs font-bold uppercase tracking-wide text-slate-500 lg:sticky lg:top-0 lg:z-[5]">
+                      {group.category}
+                    </h3>
+                    <ul className="-mx-3 divide-y divide-line/70">
+                      {group.services.map((svc, idx) => (
+                        <li
+                          key={`${group.category}-${svc.name}-${idx}`}
+                          className="flex flex-wrap items-start justify-between gap-3 rounded-xl px-3 py-4 transition-colors hover:bg-slate-100/70"
+                        >
+                          <div className="min-w-0">
+                            <p className="break-words font-semibold text-ink">{svc.name}</p>
+                            {svc.capacityKg != null && (
+                              <p className="mt-1 text-xs text-slate-500">Capacity: up to {svc.capacityKg} kg per load</p>
+                            )}
+                            {svc.minimumKg != null && (
+                              <p className="mt-1 text-xs text-slate-500">Minimum charge: {svc.minimumKg} kg</p>
+                            )}
+                            {svc.notes && <p className="mt-1 break-words text-sm leading-6 text-slate-600">{svc.notes}</p>}
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="text-xl font-bold text-brand">{formatPeso(svc.referencePrice)}</p>
+                            <p className="text-xs text-slate-500">{serviceUnitLabel(svc)}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Add-ons */}
+          <section id="shop-add-ons" aria-labelledby="shop-add-ons-heading" className="mt-10 scroll-mt-32 lg:scroll-mt-6">
+            <h2 id="shop-add-ons-heading" className="text-xs font-bold uppercase tracking-[0.16em] text-brand">
+              Add-ons
+            </h2>
+            {addOns.length === 0 ? (
+              <p className="mt-4 rounded-2xl border border-dashed border-line bg-white px-5 py-8 text-center text-sm text-slate-500">
+                No add-ons published
+              </p>
+            ) : (
+              <ul className="mt-3 grid gap-x-10 sm:grid-cols-2">
+                {addOns.map((item, idx) => (
+                  <li
+                    key={`${item.name}-${idx}`}
+                    className="flex items-baseline justify-between gap-3 border-b border-dotted border-slate-300 py-3"
+                  >
+                    <span className="min-w-0 break-words">
+                      <span className="font-medium text-ink">{item.name}</span>
+                      {item.unit && <span className="ml-1 text-xs text-slate-500">per {item.unit}</span>}
+                    </span>
+                    <span className="shrink-0 text-sm font-semibold text-ink">{formatPeso(item.price)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <div className="mt-10 space-y-2 text-xs leading-5 text-slate-400">
+            <p>Prices are reference rates set by the shop owner and may vary. Contact the shop for confirmation.</p>
+            <p>Only active catalog items are shown. Stock information is private to the shop.</p>
+          </div>
+
+          <div className="mt-6 rounded-[20px] border border-brand-100 bg-brand-50 p-5 sm:p-6">
+            <h2 className="text-base font-semibold text-ink">Already dropped off?</h2>
+            <p className="mt-1 text-sm leading-6 text-slate-600">Track your laundry with your order code and mobile number.</p>
+            <Link to="/track-order" className="btn-primary mt-4 min-h-11 rounded-full px-5 text-sm">
+              Track an order
+            </Link>
+          </div>
+        </div>
+
+        {/* Right column: sticky map panel */}
+        <aside className="relative hidden lg:block" aria-label="Shop location">
+          <div
+            ref={mapPanelRef}
+            id="shop-map-panel"
+            tabIndex={-1}
+            className="sticky top-0 overflow-hidden rounded-[24px] shadow-soft focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
+            style={{ height: 760 }}
+          >
+            {hasCoords ? (
+              <Suspense fallback={<div className="h-full w-full bg-slate-100" aria-hidden="true" />}>
+                <ShopPinMap
+                  key={shopId}
+                  lat={shop.latitude}
+                  lng={shop.longitude}
+                  name={shop.name}
+                  className="h-full w-full"
+                  style={{ height: '100%', borderRadius: 0 }}
+                />
+              </Suspense>
+            ) : (
+              <div className="grid h-full place-items-center bg-white p-8">
+                <EmptyState icon={MapPin} title="Location not set for this shop yet">
+                  Directions are unavailable until the shop pins its location.
+                </EmptyState>
+              </div>
+            )}
+            <div className="pointer-events-none absolute inset-0">
+              <div className="pointer-events-auto absolute bottom-6 left-6 w-[min(360px,calc(100%-3rem))]">
+                <ShopMapInfoCard shop={shop} directionsUrl={directionsUrl} telHref={telHref} />
+              </div>
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
   );

@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef } from 'react';
 
-export default function ShopPinMap({ lat, lng, name }) {
+export default function ShopPinMap({ lat, lng, name, className = '', style }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
 
@@ -44,7 +44,9 @@ export default function ShopPinMap({ lat, lng, name }) {
   return (
     <div
       ref={containerRef}
-      style={{ height: '280px', width: '100%', borderRadius: '0.75rem', zIndex: 0 }}
+      className={className}
+      style={{ height: '280px', width: '100%', borderRadius: '0.75rem', zIndex: 0, ...style }}
+      role="region"
       aria-label={`Map showing location of ${name || 'shop'}`}
     />
   );
