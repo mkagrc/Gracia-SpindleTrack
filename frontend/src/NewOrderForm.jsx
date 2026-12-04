@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, Copy, ExternalLink, LoaderCircle, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, Copy, ExternalLink, LoaderCircle, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import api, { apiErrorMessage } from './api.js';
 import { formatPeso } from './formatters.js';
 import { billingUnit, normalizeBillingType, previewOrderTotal, quantityInputRules } from './orderPricing.js';
 import { validatePaymentStep } from './paymentStep.js';
+import Toast from './Toast.jsx';
+import usePaymentSync from './usePaymentSync.js';
 
 export function createClientRequestId(cryptoSource = globalThis.crypto) {
   if (cryptoSource?.randomUUID) return cryptoSource.randomUUID();
@@ -33,8 +35,19 @@ export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
   const [lookupEmail, setLookupEmail] = useState(''); const [attachedEmail, setAttachedEmail] = useState(''); const [candidate, setCandidate] = useState(null); const [lookupBusy, setLookupBusy] = useState(false); const [lookupError, setLookupError] = useState('');
   const [createdOrderResult, setCreatedOrderResult] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [toast, setToast] = useState(null);
   const [step, setStep] = useState(1);
   const requestIdentity = useRef({ fingerprint: '', id: '' });
+  const { syncExpired, refreshPaymentSync } = usePaymentSync({
+    orders: createdOrderResult?.order ? [createdOrderResult.order] : [],
+    syncUrl: (createdOrder) => `/api/shops/orders/${encodeURIComponent(createdOrder.id)}/payments/paypal-sync`,
+    onPaid: () => {
+      setCreatedOrderResult((current) => current?.order
+        ? { ...current, order: { ...current.order, paymentStatus: 'PAID', paymentMethod: 'PAYPAL' } }
+        : current);
+      setToast({ type: 'success', message: 'Payment received.' });
+    },
+  });
   useEffect(() => {
     onDirtyChange?.(Boolean(customerName.trim() || mobile.trim() || serviceId || quantity || actualWeightKg || rows.length || notes.trim() || lookupEmail.trim() || attachedEmail));
   }, [onDirtyChange, customerName, mobile, serviceId, quantity, actualWeightKg, rows, notes, lookupEmail, attachedEmail]);
@@ -100,7 +113,7 @@ export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
     finally { setBusy(false); }
   };
   const resetForAnotherOrder = () => {
-    setCreatedOrderResult(null); setCopiedLink(false); setError('');
+    setCreatedOrderResult(null); setCopiedLink(false); setError(''); setToast(null);
     setStep(1);
     setCustomerName(''); setMobile(''); setServiceId(''); setQuantity(''); setActualWeightKg('');
     setRows([]); setNotes(''); setLookupEmail(''); setAttachedEmail(''); setCandidate(null); setLookupError('');
@@ -128,16 +141,22 @@ export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
   if (createdOrderResult) {
     const created = createdOrderResult.order;
     const approvalUrl = createdOrderResult.approvalUrl;
-    return <section className="mx-auto max-w-2xl rounded-3xl border border-teal-100 bg-white p-6 shadow-soft sm:p-8">
+    const createdPaid = created?.paymentStatus === 'PAID';
+    return <>
+    <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
+    <section className="mx-auto max-w-2xl rounded-3xl border border-teal-100 bg-white p-6 shadow-soft sm:p-8">
       <div className="flex items-center gap-3 text-emerald-700"><BadgeCheck size={26} /><div><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Order created</p><h2 className="text-2xl font-semibold text-ink">{created.orderCode}</h2></div></div>
       <div className="mt-4 grid gap-3 rounded-2xl bg-slate-50 p-4 sm:grid-cols-3">
         <div><p className="text-xs font-semibold uppercase text-slate-400">Customer</p><p className="mt-1 text-sm font-semibold text-ink">{created.customerName}</p></div>
-        <div><p className="text-xs font-semibold uppercase text-slate-400">Payment</p><p className="mt-1 text-sm font-semibold text-ink">Online payment (PayPal)</p></div>
+        <div><p className="text-xs font-semibold uppercase text-slate-400">Payment</p><p className="mt-1 text-sm font-semibold text-ink">{createdPaid ? 'Paid online (PayPal)' : 'Online payment (PayPal)'}</p></div>
         <div><p className="text-xs font-semibold uppercase text-slate-400">Total</p><p className="mt-1 text-sm font-semibold text-ink">{formatPeso(created.totalPrice)}</p></div>
       </div>
-      {approvalUrl ? <div className="mt-5 rounded-2xl border border-sky-200 bg-sky-50/70 p-5">
+      {createdPaid ? <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+        <div className="flex items-center gap-2 text-emerald-800"><BadgeCheck size={20} /><h3 className="text-base font-semibold">Payment received</h3></div>
+        <p className="mt-1 text-sm text-slate-600">PayPal confirmed the payment for this order. It is now marked Paid.</p>
+      </div> : approvalUrl ? <div className="mt-5 rounded-2xl border border-sky-200 bg-sky-50/70 p-5">
         <h3 className="text-base font-semibold text-ink">Share PayPal payment link with customer</h3>
-        <p className="mt-1 text-sm text-slate-600">Ask the customer to scan this QR code or open the link on their own device to pay with PayPal. Once they approve, you can confirm payment from the order page.</p>
+        <p className="mt-1 text-sm text-slate-600">Ask the customer to scan this QR code or open the link on their own device to pay with PayPal. This order updates to Paid automatically once they pay.</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <a href={approvalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand underline">Customer PayPal link <ExternalLink size={14} /></a>
           <button type="button" onClick={() => void copyApprovalUrl(approvalUrl)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
@@ -145,6 +164,7 @@ export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
           </button>
         </div>
         <div className="mt-4 inline-flex rounded-xl border border-slate-200 bg-white p-3"><QRCodeSVG value={approvalUrl} size={160} level="M" /></div>
+        {syncExpired && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500"><span>Automatic payment checks paused.</span><button type="button" onClick={refreshPaymentSync} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 font-semibold text-slate-700 hover:bg-slate-50"><RefreshCw size={13} />Refresh</button></div>}
       </div> : <div role="alert" className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         {createdOrderResult.payPalError || 'PayPal link is not ready yet. Open the order details to share the PayPal payment link.'}
       </div>}
@@ -152,7 +172,8 @@ export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
         <Link to={`/staff/orders/${encodeURIComponent(created.id)}`} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700">View order details <ArrowRight size={16} /></Link>
         <button type="button" onClick={resetForAnotherOrder} className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Create another order</button>
       </div>
-    </section>;
+    </section>
+    </>;
   }
   return <form onSubmit={(event) => { if (step === 4) return submit(event); event.preventDefault(); goNext(); }} className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
     <div className="space-y-5">

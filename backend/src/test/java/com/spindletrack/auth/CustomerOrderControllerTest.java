@@ -78,7 +78,22 @@ class CustomerOrderControllerTest {
                     .andExpect(status().isForbidden());
             mvc.perform(post("/api/me/orders/order-string-1/payments/paypal-capture").with(authentication(auth(role))))
                     .andExpect(status().isForbidden());
+            mvc.perform(post("/api/me/orders/order-string-1/payments/paypal-sync").with(authentication(auth(role))))
+                    .andExpect(status().isForbidden());
         }
+    }
+
+    @Test
+    void customerCanSyncPayPalPaymentForOwnOrder() throws Exception {
+        when(orders.syncCustomerPayPalPayment(any(), eq("order-string-1")))
+                .thenReturn(new ShopOrderService.PaymentSyncResult("order-string-1", "PAID", "COMPLETED"));
+
+        mvc.perform(post("/api/me/orders/order-string-1/payments/paypal-sync")
+                        .with(authentication(auth("CUSTOMER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.paypalStatus").value("COMPLETED"));
+        verify(orders).syncCustomerPayPalPayment(any(), eq("order-string-1"));
     }
 
     @Test

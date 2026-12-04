@@ -79,6 +79,13 @@ public class ShopOrderController {
         return orders.capturePayPalOrder(principal, orderId, request);
     }
 
+    @PostMapping("/{orderId}/payments/paypal-sync")
+    @PreAuthorize("hasAnyRole('OWNER','STAFF')")
+    public ShopOrderService.PaymentSyncResult syncPayPalPayment(@PathVariable String orderId,
+            @AuthenticationPrincipal FirebasePrincipal principal) {
+        return orders.syncShopPayPalPayment(principal, orderId);
+    }
+
     @PostMapping("/{orderId}/payments/cancel-link")
     @PreAuthorize("hasRole('STAFF')")
     public ShopOrderService.OrderSummary cancelPaymentLink(@PathVariable String orderId,
