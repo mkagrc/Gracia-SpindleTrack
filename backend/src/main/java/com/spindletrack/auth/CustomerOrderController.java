@@ -45,4 +45,10 @@ public class CustomerOrderController {
             @AuthenticationPrincipal FirebasePrincipal principal) {
         return orders.captureCustomerPayPalOrder(principal, orderId, request);
     }
+
+    @PostMapping("/{orderId}/payments/paypal-sync")
+    public ShopOrderService.PaymentSyncResult syncPayPalPayment(@PathVariable String orderId,
+            @AuthenticationPrincipal FirebasePrincipal principal) {
+        return orders.syncCustomerPayPalPayment(principal, orderId);
+    }
 }

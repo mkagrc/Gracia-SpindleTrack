@@ -82,7 +82,7 @@ export default function PayPalReturnPage({ mode = 'return' }) {
         if (data?.paymentStatus === 'PAID') {
           setStatus('success');
         } else {
-          setError(`Payment is not completed yet (current status: ${data?.paymentStatus || 'UNPAID'}). Complete approval in PayPal or ask shop staff to confirm.`);
+          setError(`Payment is not completed yet (current status: ${data?.paymentStatus || 'UNPAID'}). Complete approval in PayPal; this order updates to Paid automatically once the payment is captured.`);
           setStatus('incomplete');
         }
         return;
@@ -97,7 +97,7 @@ export default function PayPalReturnPage({ mode = 'return' }) {
       setOrder(data);
       setStatus('success');
     } catch (reason) {
-      setError(apiErrorMessage(reason, 'Could not confirm the PayPal payment yet. Check My orders or ask shop staff to confirm.'));
+      setError(apiErrorMessage(reason, 'Could not confirm the PayPal payment yet. Check My orders or reopen the order; it updates automatically once the payment is captured.'));
       setStatus('error');
     }
   };
@@ -148,7 +148,7 @@ export default function PayPalReturnPage({ mode = 'return' }) {
               <h1 className="text-2xl font-semibold text-ink">Check your payment status</h1>
             </div>
             <p className="mt-3 text-sm leading-6 text-slate-600">
-              Open My orders or Track a walk-in order to check your payment. If you approved on another device or browser, shop staff can also confirm your PayPal payment from the shop order page.
+              Open My orders or Track a walk-in order to check your payment. If you approved on another device or browser, the order updates to Paid automatically once PayPal confirms the payment.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               {session?.role === 'CUSTOMER' && (

@@ -186,6 +186,25 @@ class ShopOrderControllerTest {
     }
 
     @Test
+    void paypalSyncIsAllowedForStaffAndOwnerOnly() throws Exception {
+        when(orders.syncShopPayPalPayment(any(), eq("order-id-a7")))
+                .thenReturn(new ShopOrderService.PaymentSyncResult("order-id-a7", "PENDING_ONLINE", "APPROVED"));
+
+        mvc.perform(post("/api/shops/orders/order-id-a7/payments/paypal-sync").with(authentication(auth("STAFF"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value("order-id-a7"))
+                .andExpect(jsonPath("$.paymentStatus").value("PENDING_ONLINE"))
+                .andExpect(jsonPath("$.paypalStatus").value("APPROVED"));
+        mvc.perform(post("/api/shops/orders/order-id-a7/payments/paypal-sync").with(authentication(auth("OWNER"))))
+                .andExpect(status().isOk());
+        for (String role : List.of("PLATFORM_ADMIN", "CUSTOMER")) {
+            mvc.perform(post("/api/shops/orders/order-id-a7/payments/paypal-sync").with(authentication(auth(role))))
+                    .andExpect(status().isForbidden());
+        }
+        verify(orders, times(2)).syncShopPayPalPayment(any(), eq("order-id-a7"));
+    }
+
+    @Test
     void exactEmailCustomerMatchIsStaffOnlyAndReturnsOnlyName() throws Exception {
         when(orders.findCustomerForOrder(any(), eq("customer@example.com")))
                 .thenReturn(new ShopOrderService.CustomerMatch("Verified Customer"));

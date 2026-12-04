@@ -195,9 +195,50 @@ public class PayPalHttpGateway implements PayPalGateway {
         } catch (ResponseStatusException ex) {
             throw ex;
         } catch (RestClientResponseException ex) {
+            if (isAlreadyCaptured(ex)) throw new AlreadyCapturedException();
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "PayPal could not capture the payment order.");
         } catch (Exception ex) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "PayPal capture failed.");
+        }
+    }
+
+    @Override
+    public OrderSnapshot getOrder(String paypalOrderId) {
+        requireCredentials();
+        String safeId = safeOrderId(paypalOrderId);
+        String token = accessToken();
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> response = restClient.get()
+                    .uri("/v2/checkout/orders/{id}", safeId)
+                    .header("Authorization", "Bearer " + token)
+                    .retrieve()
+                    .body(Map.class);
+            if (response == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "PayPal returned an empty order response.");
+            }
+            Map<String, Object> unit = firstPurchaseUnit(response.get("purchase_units"));
+            Map<String, Object> unitAmount = asMap(unit.get("amount"));
+            Map<String, Object> capture = firstCapture(response.get("purchase_units"));
+            Map<String, Object> captureAmount = asMap(capture.get("amount"));
+            BigDecimal amount = parseAmount(captureAmount.get("value"));
+            if (amount == null) amount = parseAmount(unitAmount.get("value"));
+            String currency = text(captureAmount.get("currency_code"));
+            if (currency.isBlank()) currency = text(unitAmount.get("currency_code"));
+            String reference = text(unit.get("custom_id"));
+            if (reference.isBlank()) reference = text(unit.get("reference_id"));
+            String resolvedId = text(response.get("id")).isBlank() ? safeId : text(response.get("id"));
+            return new OrderSnapshot(resolvedId, text(response.get("status")).toUpperCase(java.util.Locale.ROOT),
+                    amount, currency, reference, text(capture.get("id")));
+        } catch (ResponseStatusException ex) {
+            throw ex;
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode() == HttpStatus.NOT_FOUND || ex.getStatusCode() == HttpStatus.GONE) {
+                return new OrderSnapshot(safeId, "EXPIRED", null, null, null, null);
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "PayPal could not return the payment order.");
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "PayPal could not return the payment order.");
         }
     }
 
@@ -366,6 +407,19 @@ public class PayPalHttpGateway implements PayPalGateway {
             if ("payer-action".equalsIgnoreCase(rel) && !href.isBlank()) fallback = href;
         }
         return fallback;
+    }
+
+    private static boolean isAlreadyCaptured(RestClientResponseException ex) {
+        try {
+            return ex.getResponseBodyAsString().contains("ORDER_ALREADY_CAPTURED");
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static Map<String, Object> firstPurchaseUnit(Object purchaseUnitsRaw) {
+        if (!(purchaseUnitsRaw instanceof List<?> units) || units.isEmpty()) return Map.of();
+        return asMap(units.get(0));
     }
 
     private static Map<String, Object> firstCapture(Object purchaseUnitsRaw) {

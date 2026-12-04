@@ -5,6 +5,8 @@ import api, { apiErrorMessage } from './api.js';
 import { formatDateTime, formatOrderPaymentMethod, formatPaymentMethod, formatPaymentStatus, formatPeso } from './formatters.js';
 import { isPayPalCheckoutEligible, normalizeOrderDetailResponse } from './orderPageData.js';
 import { savePendingPayPalOrder } from './paypalSession.js';
+import Toast from './Toast.jsx';
+import usePaymentSync from './usePaymentSync.js';
 import OrderStatusTracker, { stageDisplayLabel } from './components/OrderStatusTracker.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
 import InvoiceSection from './InvoiceSection.jsx';
@@ -28,6 +30,7 @@ export default function CustomerOrderDetailPage() {
   const [payBusy, setPayBusy] = useState(false);
   const [payError, setPayError] = useState('');
   const [reload, setReload] = useState(0);
+  const [toast, setToast] = useState(null);
   const requestIdRef = useRef('');
   const pollingStoppedRef = useRef(false);
 
@@ -55,6 +58,16 @@ export default function CustomerOrderDetailPage() {
   const payEligible = isPayPalCheckoutEligible(order);
   const payAtClaimWaiting = !paid && order?.paymentMethodPreference === 'ONLINE'
     && order?.paymentTiming === 'PAY_AT_CLAIM' && order?.stage !== 'READY' && order?.stage !== 'CLAIMED';
+
+  const { syncExpired, refreshPaymentSync } = usePaymentSync({
+    orders: order ? [order] : [],
+    syncUrl: () => `/api/me/orders/${encodeURIComponent(orderId)}/payments/paypal-sync`,
+    onPaid: () => {
+      setDetail((current) => current?.order ? { ...current, order: { ...current.order, paymentStatus: 'PAID', paymentMethod: 'PAYPAL' } } : current);
+      setToast({ type: 'success', message: 'Payment received.' });
+      setReload((value) => value + 1);
+    },
+  });
 
   const payWithPayPal = async () => {
     setPayBusy(true);
@@ -89,6 +102,8 @@ export default function CustomerOrderDetailPage() {
   const paymentTone = paid ? 'success' : order?.paymentStatus === 'PENDING' ? 'info' : 'warning';
 
   return (
+    <>
+    <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
     <div className="space-y-5">
       <PageHeader
         eyebrow="Customer"
@@ -215,6 +230,20 @@ export default function CustomerOrderDetailPage() {
                 Online payment (PayPal) will be available once your order is Ready for pickup.
               </p>
             )}
+            {order.paymentStatus === 'PENDING' && order.paymentMethod !== 'PAYMONGO' && (
+              <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+                This order updates to Paid automatically once your PayPal payment is completed.
+              </p>
+            )}
+            {syncExpired && (
+              <button
+                type="button"
+                onClick={refreshPaymentSync}
+                className="mt-2 inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <RefreshCw size={13} />Refresh payment status
+              </button>
+            )}
             <p className="mt-3 text-sm leading-6 text-slate-500">
               For updates about this order, contact {order.shopName || 'the laundry shop'} directly.
             </p>
@@ -226,5 +255,6 @@ export default function CustomerOrderDetailPage() {
         </div>
       )}
     </div>
+    </>
   );
 }
