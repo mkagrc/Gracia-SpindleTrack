@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { KeyRound, Mail, Save, UserRound, X } from 'lucide-react';
 import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
@@ -11,7 +12,7 @@ import {
 } from './passwordAuth.js';
 
 const inputClass =
-  'mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm outline-none transition focus:border-brand focus:ring-4 focus:ring-teal-50';
+  'mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm outline-none transition focus:border-brand focus:ring-4 focus:ring-brand-light/30';
 const prettyRole = (role) =>
   (role || 'Account').replaceAll('_', ' ').replace(/\b\w/g, (l) => l.toUpperCase());
 const displayDate = (value) =>
@@ -177,6 +178,7 @@ function PasswordModal({ firebaseUser, onClose, onSuccess }) {
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function ProfilePage() {
   const { session, firebaseUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({ fullName: '', mobileNumber: '', address: '' });
   const [loading, setLoading] = useState(true);
@@ -184,6 +186,17 @@ export default function ProfilePage() {
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+
+  const changePasswordRequested = searchParams.get('changePassword') === '1';
+
+  useEffect(() => {
+    if (changePasswordRequested) setShowPasswordModal(true);
+  }, [changePasswordRequested]);
+
+  const closePasswordModal = () => {
+    setShowPasswordModal(false);
+    if (changePasswordRequested) setSearchParams({}, { replace: true });
+  };
 
   useEffect(() => {
     let active = true;
@@ -221,7 +234,7 @@ export default function ProfilePage() {
   };
 
   const handlePasswordSuccess = () => {
-    setShowPasswordModal(false);
+    closePasswordModal();
     setToast({ type: 'success', message: 'Your password was updated.' });
   };
 
@@ -251,7 +264,7 @@ export default function ProfilePage() {
         {/* Card header row */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-xl bg-teal-50 text-brand">
+            <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand">
               <UserRound size={21} />
             </span>
             <div>
@@ -305,7 +318,7 @@ export default function ProfilePage() {
       {showPasswordModal && (
         <PasswordModal
           firebaseUser={firebaseUser}
-          onClose={() => setShowPasswordModal(false)}
+          onClose={closePasswordModal}
           onSuccess={handlePasswordSuccess}
         />
       )}

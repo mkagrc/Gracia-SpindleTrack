@@ -168,7 +168,7 @@ function ServicesPanel() {
             </p>
             {s.notes && <p className="mt-1 text-xs text-slate-500">{s.notes}</p>}
           </div>
-          <span className="text-sm font-semibold text-teal-700">
+          <span className="text-sm font-semibold text-brand-700">
             {formatPeso(s.pricePerUnit)} per {s.unit || 'unit'}
           </span>
         </li>
@@ -211,7 +211,7 @@ function AddOnsPanel() {
             <p className="mt-0.5 text-xs text-slate-500">{a.category}</p>
             {a.trackStock && <p className="mt-0.5 text-xs text-slate-400">Stock: {a.stockOnHand ?? 'N/A'}</p>}
           </div>
-          <span className="text-sm font-semibold text-teal-700">
+          <span className="text-sm font-semibold text-brand-700">
             {formatPeso(a.addOnPrice)} per {a.unit || 'unit'}
           </span>
         </li>
@@ -244,7 +244,7 @@ function ShopHeader({ session }) {
         {imageUrl
           ? <img src={imageUrl} alt={name} className="h-16 w-16 rounded-2xl object-cover ring-2 ring-slate-100" />
           : <div aria-hidden="true"
-               className="grid h-16 w-16 place-items-center rounded-2xl bg-teal-50 text-2xl font-bold text-brand ring-2 ring-teal-100">
+               className="grid h-16 w-16 place-items-center rounded-2xl bg-brand-50 text-2xl font-bold text-brand ring-2 ring-brand-100">
               {initials || <Store size={28} />}
             </div>
         }
@@ -261,11 +261,14 @@ function ShopHeader({ session }) {
 
 // ── Main ─────────────────────────────────────────────────────────────────────
 
-export default function StaffDashboard() {
+export default function StaffDashboard({ initialPanel: initialPanelProp }) {
   const { session }  = useAuth();
   const location     = useLocation();
-  const initialPanel = location.state?.openPanel ?? null;
+  const initialPanel = initialPanelProp ?? location.state?.openPanel ?? null;
   const [openPanel, setOpenPanel] = useState(initialPanel);
+  useEffect(() => {
+    if (initialPanelProp !== undefined) setOpenPanel(initialPanelProp);
+  }, [initialPanelProp]);
   const [newOrderDirty, setNewOrderDirty] = useState(false);
   const [discardDialog, setDiscardDialog] = useState(false);
   const [toast, setToast] = useState(
@@ -329,7 +332,7 @@ export default function StaffDashboard() {
       </div>
 
       <div className="mb-7">
-        <button type="button" onClick={() => setOpenPanel('new-order')} className="btn-primary min-h-11 text-sm px-4">
+        <button type="button" onClick={() => setOpenPanel('new-order')} className="btn-accent min-h-11 text-sm px-4">
           <Plus size={16} /> New order
         </button>
       </div>
@@ -344,7 +347,7 @@ export default function StaffDashboard() {
               onClick={() => setOpenPanel(id)}
               className="tile-card flex flex-col items-start gap-3 text-left"
               aria-haspopup="dialog">
-              <span className="grid h-11 w-11 place-items-center rounded-xl bg-teal-50 text-brand">
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand">
                 <Icon size={21} aria-hidden="true" />
               </span>
               <div>

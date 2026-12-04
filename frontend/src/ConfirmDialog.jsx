@@ -142,7 +142,7 @@ export function ConfirmDialog({
           value={reasonValue}
           onChange={onReasonChange}
           placeholder="Explain what needs to be corrected…"
-          className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50"
+          className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand-light/30"
         />
         <p className="mt-1 text-right text-xs text-slate-500">{reasonValue.length}/500</p>
       </div>}
@@ -161,7 +161,7 @@ export function ConfirmDialog({
           type="button"
           disabled={loading || reasonInvalid}
           onClick={confirm}
-          className={`interactive-base inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${tone === 'danger' ? 'bg-rose-600 hover:bg-rose-700 active:scale-[0.97]' : 'bg-brand hover:bg-teal-700 active:scale-[0.97]'}`}
+          className={`interactive-base inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${tone === 'danger' ? 'bg-rose-600 hover:bg-rose-700 active:scale-[0.97]' : 'bg-brand hover:bg-brand-700 active:scale-[0.97]'}`}
         >{loading && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{loading ? 'Please wait…' : confirmLabel}</button>
       </div>
     </section>

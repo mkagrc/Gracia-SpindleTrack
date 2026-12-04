@@ -107,7 +107,7 @@ export default function OrderStatusTracker({ stageHistory, currentStage, showSta
             : 'border-2 border-slate-200 bg-white text-slate-400';
 
           const labelClass = current
-            ? 'font-semibold text-teal-800'
+            ? 'font-semibold text-brand-800'
             : reached
               ? 'text-slate-700'
               : 'text-slate-400';

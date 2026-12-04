@@ -23,7 +23,7 @@ const ShopPinMap = lazy(() => import('./ShopPinMap.jsx'));
 function LoadingSpinner({ label = 'Loading…' }) {
   return (
     <div className="flex items-center justify-center gap-3 py-16 text-sm text-slate-500" role="status">
-      <LoaderCircle size={20} className="animate-spin text-teal-600" aria-hidden="true" />
+      <LoaderCircle size={20} className="animate-spin text-brand-600" aria-hidden="true" />
       {label}
     </div>
   );
@@ -55,16 +55,16 @@ function ShopCard({ shop }) {
   return (
     <Link
       to={`/shops/${shop.shopId}`}
-      className="group flex flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-300 hover:shadow-md"
+      className="group flex flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md"
     >
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-600">
+        <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
           <Store size={19} aria-hidden="true" />
         </span>
         <div className="min-w-0">
-          <h3 className="truncate font-semibold text-slate-900 group-hover:text-teal-700">{shop.name}</h3>
+          <h3 className="truncate font-semibold text-slate-900 group-hover:text-brand-700">{shop.name}</h3>
           {dist && (
-            <p className="mt-0.5 text-xs font-semibold text-teal-600">{dist}</p>
+            <p className="mt-0.5 text-xs font-semibold text-brand-600">{dist}</p>
           )}
           {locationText && (
             <p className="mt-0.5 truncate text-xs text-slate-500">{locationText}</p>
@@ -81,7 +81,7 @@ function ShopCard({ shop }) {
           {shop.contactNumber}
         </p>
       )}
-      <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-teal-600 group-hover:underline">
+      <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-brand-600 group-hover:underline">
         View details <ArrowRight size={13} />
       </span>
     </Link>
@@ -243,7 +243,7 @@ export function ShopListPage() {
       <div className="mx-auto w-full max-w-5xl flex-1 px-5 py-8 sm:px-8">
         {/* Header */}
         <div className="mb-7">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-700">Public directory</p>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">Public directory</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Find a laundry shop</h1>
           <p className="mt-2 text-sm leading-6 text-slate-500">Only active, platform-verified shops are listed. Search by name or address, or use &ldquo;Near me&rdquo; for the closest shops.</p>
         </div>
@@ -257,17 +257,17 @@ export function ShopListPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by shop name or address…"
-              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-50"
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-light/30"
             />
           </label>
-          <button type="submit" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-700">
+          <button type="submit" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700">
             <Search size={16} />Search
           </button>
           <button
             type="button"
             onClick={nearMeActive ? clearNearMe : handleNearMe}
             disabled={geoBusy}
-            className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition disabled:opacity-60 ${nearMeActive ? 'border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
+            className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition disabled:opacity-60 ${nearMeActive ? 'border-brand-300 bg-brand-50 text-brand-800 hover:bg-brand-100' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
           >
             {geoBusy ? <LoaderCircle size={16} className="animate-spin" /> : <Navigation size={16} />}
             {nearMeActive ? 'Clear near me' : 'Near me'}
@@ -276,7 +276,7 @@ export function ShopListPage() {
 
         {/* Geo status & manual municipality fallback */}
         {geoStatus && (
-          <p role="status" className="mb-4 rounded-xl bg-teal-50 px-4 py-2.5 text-sm text-teal-800">
+          <p role="status" className="mb-4 rounded-xl bg-brand-50 px-4 py-2.5 text-sm text-brand-800">
             {geoStatus}
           </p>
         )}
@@ -289,7 +289,7 @@ export function ShopListPage() {
                 aria-label="Select your municipality or city"
                 value={manualMunicipality}
                 onChange={handleMunicipalityChange}
-                className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-50"
+                className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-light/30"
               >
                 <option value="">Select municipality…</option>
                 {CEBU_MUNICIPALITIES.map((name) => (
@@ -340,7 +340,7 @@ export function ShopListPage() {
                 </h2>
                 {nearbyResult.nearbyGroups.map((group) => (
                   <div key={group.municipality} className="space-y-3">
-                    <h3 className="text-sm font-bold uppercase tracking-wide text-teal-700">
+                    <h3 className="text-sm font-bold uppercase tracking-wide text-brand-700">
                       Shops in {group.municipality}
                     </h3>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -363,7 +363,7 @@ export function ShopListPage() {
           <>
             {shops?.length === 0 ? (
               <div className="mt-8 rounded-3xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center">
-                <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 text-teal-600">
+                <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-600">
                   <Store size={22} aria-hidden="true" />
                 </span>
                 <h2 className="mt-4 text-base font-semibold text-slate-900">No shops found</h2>
@@ -436,7 +436,7 @@ function ShopDetailPage() {
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-teal-700 hover:text-teal-800"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-brand-700 hover:text-brand-800"
         >
           <ArrowLeft size={16} />Back to shops
         </button>
@@ -450,11 +450,11 @@ function ShopDetailPage() {
               {/* Shop header */}
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex items-start gap-4">
-                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-teal-50 text-teal-600">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600">
                     <Store size={22} aria-hidden="true" />
                   </span>
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-700">Active shop</p>
+                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">Active shop</p>
                     <h1 className="mt-1 text-2xl font-semibold text-slate-900">{shop.name}</h1>
                   </div>
                 </div>
@@ -463,7 +463,7 @@ function ShopDetailPage() {
                     href={directionsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-700"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700"
                   >
                     <Navigation size={16} />Get directions
                     <ExternalLink size={13} className="opacity-70" />
@@ -526,7 +526,7 @@ function ShopDetailPage() {
                           {svc.capacityKg != null && <p className="mt-1 text-xs text-slate-500">Capacity: up to {svc.capacityKg} kg per load</p>}
                           {svc.notes && <p className="mt-2 text-sm leading-5 text-slate-600">{svc.notes}</p>}
                         </div>
-                        <span className="whitespace-nowrap text-sm font-semibold text-teal-700">{formatPeso(svc.referencePrice)} {svc.billingType === 'FLAT' ? 'flat rate' : `per ${svc.unit}`}</span>
+                        <span className="whitespace-nowrap text-sm font-semibold text-brand-700">{formatPeso(svc.referencePrice)} {svc.billingType === 'FLAT' ? 'flat rate' : `per ${svc.unit}`}</span>
                       </div>
                     </li>
                   ))}
@@ -538,7 +538,7 @@ function ShopDetailPage() {
             </div>
             <div className="mt-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
               <h2 className="font-semibold text-slate-900">Add-ons</h2>
-              {!shop.addOns.length ? <p className="mt-4 text-sm text-slate-500">No active add-ons listed yet.</p> : <ul className="mt-4 grid gap-3 sm:grid-cols-2">{shop.addOns.map((item, idx) => <li key={`${item.name}-${idx}`} className="rounded-xl border border-slate-100 p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-slate-900">{item.name}</p><p className="mt-1 text-xs text-slate-500">{item.category} · per {item.unit}</p></div><span className="whitespace-nowrap text-sm font-semibold text-teal-700">{formatPeso(item.price)}</span></div></li>)}</ul>}
+              {!shop.addOns.length ? <p className="mt-4 text-sm text-slate-500">No active add-ons listed yet.</p> : <ul className="mt-4 grid gap-3 sm:grid-cols-2">{shop.addOns.map((item, idx) => <li key={`${item.name}-${idx}`} className="rounded-xl border border-slate-100 p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-slate-900">{item.name}</p><p className="mt-1 text-xs text-slate-500">{item.category} · per {item.unit}</p></div><span className="whitespace-nowrap text-sm font-semibold text-brand-700">{formatPeso(item.price)}</span></div></li>)}</ul>}
               <p className="mt-4 text-xs text-slate-400">Only active catalog items are shown. Stock information is private to the shop.</p>
             </div>
           </>

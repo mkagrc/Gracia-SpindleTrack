@@ -80,7 +80,7 @@ export default function InvoiceSection({ invoice, order, customerView = false })
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   <span>{service.category || 'Other'}</span>
                   {badge && (
-                    <span className="inline-flex items-center rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800 ring-1 ring-inset ring-teal-200">
+                    <span className="inline-flex items-center rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800 ring-1 ring-inset ring-brand-200">
                       {badge}
                     </span>
                   )}

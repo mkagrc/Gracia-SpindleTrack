@@ -122,7 +122,7 @@ export default function CustomerOrderDetailPage() {
                     <span>{'\u00b7'} Created {formatDateTime(order.createdAt)}</span>
                   </div>
                 </div>
-                <span className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800">
+                <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800">
                   {stageDisplayLabel(order.stage || 'RECEIVED')}
                 </span>
               </div>
@@ -209,7 +209,7 @@ export default function CustomerOrderDetailPage() {
                 type="button"
                 disabled={payBusy}
                 onClick={() => void payWithPayPal()}
-                className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+                className="btn-accent mt-4 min-h-11 w-full"
               >
                 {payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}
                 {payBusy ? 'Opening PayPal…' : 'Pay with PayPal'}
