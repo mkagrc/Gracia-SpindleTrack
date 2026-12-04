@@ -11,7 +11,7 @@ import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import AppShell, { Brand } from './components/AppShell.jsx';
 import WelcomeHero, { WelcomeSteps, WelcomeHeroTitle } from './components/WelcomeHero.jsx';
-import { Card, EmptyState, HeroCard, PageHeader as PageHeading, StatCard } from './components/BentoUI.jsx';
+import { Card, EmptyState, HeroCard, ListRow, PageHeader as PageHeading, StatCard, StatusChip } from './components/BentoUI.jsx';
 import {
   RESEND_COOLDOWN_SECONDS,
   VERIFICATION_SENT_MESSAGE,
@@ -301,10 +301,10 @@ function OwnerStaffPresenceCard() {
     return () => { active = false; };
   }, [shopIsActive, reload]);
   if (!shopIsActive) return null;
-  return <section className="mt-6 rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Staff presence</p><h2 className="mt-1 text-lg font-semibold">Your staff</h2><p className="mt-1 text-sm text-slate-500">Presence is scoped to your shop. Refresh to check the latest status.</p></div><button type="button" disabled={loading} onClick={() => setReload((value) => value + 1)} className="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Refresh</button></div>
-    {error && <div className="mt-4"><ErrorBanner error={error} onRetry={() => setReload((value) => value + 1)} /></div>}
-    {loading ? <LoadingState label="Loading staff presence…" compact /> : error ? null : !staff?.length ? <div className="mt-4"><EmptyState icon={Users} title="No staff accounts yet">Staff presence will appear here after staff accounts are assigned to your shop.</EmptyState></div> : <ul className="mt-4 divide-y divide-slate-100 rounded-2xl border border-slate-100">{staff.map((person, index) => <li key={`${person.name || 'staff'}-${index}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><div className="flex items-center gap-3"><span className={`h-2.5 w-2.5 rounded-full ${person.online ? 'bg-emerald-500' : 'bg-slate-300'}`} aria-hidden="true" /><div><p className="text-sm font-semibold text-ink">{person.name || 'Staff member'}</p><p className="mt-0.5 text-xs text-slate-500">Last seen: {lastSeenLabel(person.lastSeen)}</p></div></div><span role="status" className={`rounded-full px-2.5 py-1 text-xs font-semibold ${person.online ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{person.online ? 'Online' : 'Offline'}</span></li>)}</ul>}
-  </section>;
+  return <Card title="Your staff" className="mt-5" action={<button type="button" disabled={loading} onClick={() => setReload((value) => value + 1)} className="btn-secondary min-h-9 px-3 text-xs">Refresh</button>}>
+    {error && <div className="mb-4"><ErrorBanner error={error} onRetry={() => setReload((value) => value + 1)} /></div>}
+    {loading ? <LoadingState label="Loading staff presence…" compact /> : error ? null : !staff?.length ? <EmptyState icon={Users} title="No staff accounts yet">Staff presence will appear here after staff accounts are assigned to your shop.</EmptyState> : <div className="divide-y divide-line/70">{staff.map((person, index) => <ListRow key={`${person.name || 'staff'}-${index}`} primary={<span className="inline-flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${person.online ? 'bg-emerald-500' : 'bg-slate-300'}`} aria-hidden="true" />{person.name || 'Staff member'}</span>} secondary={`Last seen: ${lastSeenLabel(person.lastSeen)}`} status={<StatusChip tone={person.online ? 'success' : 'neutral'}>{person.online ? 'Online' : 'Offline'}</StatusChip>} />)}</div>}
+  </Card>;
 }
 function OwnerDashboard() {
   const { session } = useAuth(); const [registration, setRegistration] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [reload, setReload] = useState(0);
@@ -533,6 +533,7 @@ function OwnerBentoDashboard() {
         </> : <p className="mt-4 text-sm text-slate-500">No paid income in {year}. <Link to="/owner/reports" className="font-semibold text-brand">Open reports</Link>.</p>}
       </Card>
     </div>
+    <OwnerStaffPresenceCard />
   </>;
 }
 
