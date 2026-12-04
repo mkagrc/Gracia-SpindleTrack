@@ -20,3 +20,6 @@ frontend/.npm-cache/
 *.iml
 .DS_Store
 Thumbs.db
+
+# Temporary tool files
+.manus-*.tmp
