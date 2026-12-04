@@ -290,25 +290,109 @@ button:disabled:active, [aria-disabled="true"]:active {
   .btn-lg { @apply min-h-12 px-6 text-base; }
   .btn-icon { @apply h-9 w-9 shrink-0 p-0; }
 
-  /* Top navigation shell */
-  .top-nav {
-    @apply sticky top-0 z-30 border-b border-slate-200 bg-white;
+  /* Sidebar shell */
+  .app-shell {
+    @apply min-h-[100dvh] bg-canvas;
   }
-  .top-nav-inner {
-    @apply mx-auto flex min-h-[72px] w-full max-w-[1280px] items-center gap-4 px-4 sm:px-6;
+  .app-shell-main-area {
+    @apply flex min-h-[100dvh] flex-col;
   }
-  .top-nav-desktop {
+  .mobile-strip {
+    @apply sticky top-0 z-20 flex min-h-[60px] items-center gap-3 border-b border-line bg-white px-4;
+  }
+  .app-sidebar {
     display: none;
   }
-  .top-nav-burger {
-    display: inline-flex;
-  }
   @media (min-width: 900px) {
-    .top-nav-desktop { display: flex; }
-    .top-nav-burger { display: none !important; }
+    .app-sidebar {
+      position: fixed;
+      inset-block: 0;
+      left: 0;
+      z-index: 30;
+      display: flex;
+      width: 240px;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .app-shell-main-area { margin-left: 240px; }
+    .mobile-strip { display: none; }
   }
-  .top-nav-mobile {
-    @apply border-t border-slate-200 bg-white px-4 py-4 shadow-lg sm:px-6;
+  .sidebar-brand {
+    @apply flex min-h-[76px] shrink-0 items-center border-b border-line px-4;
+  }
+  .sidebar-nav {
+    @apply flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-4;
+  }
+  .sidebar-link {
+    @apply interactive-base flex h-10 shrink-0 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600;
+  }
+  .sidebar-link:hover {
+    @apply bg-slate-100 text-ink;
+  }
+  .sidebar-link.is-active {
+    @apply bg-brand font-semibold text-white;
+  }
+  .sidebar-link.is-active:hover {
+    @apply bg-brand;
+  }
+  .sidebar-link-label { @apply truncate; }
+  .sidebar-badge {
+    @apply ml-auto grid min-h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white;
+  }
+  .sidebar-user {
+    @apply shrink-0 border-t border-line p-3;
+  }
+  .sidebar-user-wrap { @apply relative; }
+  .sidebar-user-button {
+    @apply interactive-base flex w-full items-center gap-3 rounded-xl p-2 text-left;
+  }
+  .sidebar-user-button:hover {
+    @apply bg-slate-100;
+  }
+  .sidebar-avatar {
+    @apply grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand text-xs font-bold text-white;
+  }
+  .sidebar-user-meta { @apply min-w-0 flex-1; }
+  .sidebar-user-chevron { @apply shrink-0; }
+  .user-menu-popover {
+    @apply absolute bottom-full left-0 z-40 mb-2 w-72 overflow-hidden rounded-2xl border border-line bg-white shadow-xl;
+  }
+  @media (min-width: 900px) and (max-width: 1199.98px) {
+    .app-sidebar { width: 72px; }
+    .app-shell-main-area { margin-left: 72px; }
+    .sidebar-brand { justify-content: center; padding-inline: 0; }
+    .app-sidebar .brand-copy { display: none; }
+    .sidebar-nav { padding-inline: 0.75rem; }
+    .sidebar-link { position: relative; justify-content: center; padding-inline: 0; }
+    .sidebar-link-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .sidebar-badge { position: absolute; right: 6px; top: 2px; margin-left: 0; }
+    .sidebar-user { padding-inline: 0.75rem; }
+    .sidebar-user-button { justify-content: center; padding: 0; }
+    .sidebar-user-meta, .sidebar-user-chevron { display: none; }
+    .user-menu-popover {
+      position: fixed;
+      left: 80px;
+      bottom: 16px;
+      margin-bottom: 0;
+    }
+  }
+  .mobile-drawer-panel {
+    @apply absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-white shadow-2xl;
+  }
+  .mobile-drawer .sidebar-link { height: 2.75rem; }
+  .mobile-drawer-link {
+    @apply flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50;
   }
   .nav-pill {
     @apply interactive-base inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium text-slate-600;
@@ -324,15 +408,6 @@ button:disabled:active, [aria-disabled="true"]:active {
   }
   .brand-mark {
     background-image: var(--hero-gradient);
-  }
-  .avatar-button {
-    @apply interactive-base inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-2.5 text-sm font-semibold text-slate-700;
-  }
-  .avatar-button:hover {
-    @apply border-brand-200 bg-brand-50;
-  }
-  .avatar-menu {
-    @apply absolute right-0 top-full z-40 mt-2 w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl;
   }
 
   /* Bento layout primitives */

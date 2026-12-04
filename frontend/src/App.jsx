@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
-import AppShell, { Brand } from './components/AppShell.jsx';
+import AppShell from './components/AppShell.jsx';
+import Brand from './components/Brand.jsx';
 import WelcomeHero, { WelcomeSteps, WelcomeHeroTitle } from './components/WelcomeHero.jsx';
 import { Card, EmptyState, HeroCard, ListRow, PageHeader as PageHeading, StatCard, StatusChip } from './components/BentoUI.jsx';
 import {

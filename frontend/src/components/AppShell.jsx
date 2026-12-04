@@ -1,22 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Building2, ChevronDown, ClipboardList, Droplets, FileCheck2, LayoutDashboard,
-  LogOut, Mail, Menu, PackageCheck, Plus, ShieldCheck, Store, UserRound, Users, Wrench, X,
+  Building2, ClipboardList, FileCheck2, LayoutDashboard, Mail, Menu, PackageCheck,
+  Plus, Store, Users, Wrench,
 } from 'lucide-react';
 import api, { apiErrorMessage } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import ConfirmDialog from '../ConfirmDialog.jsx';
 import Toast from '../Toast.jsx';
 import { customerMenuForInvitations, dismissInvitationPrompt, undismissedInvitations } from '../invitationInbox.js';
+import Brand from './Brand.jsx';
+import Sidebar from './Sidebar.jsx';
+import MobileDrawer from './MobileDrawer.jsx';
 
-const ROLE_LABEL = { PLATFORM_ADMIN: 'Platform Admin', OWNER: 'Owner', STAFF: 'Staff', CUSTOMER: 'Customer' };
-const ROLE_CHIP = {
-  OWNER: 'role-owner',
-  STAFF: 'role-staff',
-  CUSTOMER: 'role-customer',
-  PLATFORM_ADMIN: 'role-admin',
-};
+const ROLE_LABEL = { PLATFORM_ADMIN: 'Platform admin', OWNER: 'Owner', STAFF: 'Staff', CUSTOMER: 'Customer' };
 
 const NAV = {
   CUSTOMER: [
@@ -59,140 +56,6 @@ function initialsFor(name, email) {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function itemIsActive(item, location) {
-  const onPath = location.pathname === item.path || (item.altPaths || []).includes(location.pathname);
-  if (item.hash) return location.pathname === item.path && location.hash === item.hash;
-  if (item.path === '/customer/orders') return location.pathname === item.path && !location.hash;
-  if (item.end) return location.pathname === item.path;
-  return onPath || location.pathname.startsWith(`${item.path}/`);
-}
-
-export function Brand({ compact = false, onDark = false }) {
-  const linkTone = onDark ? 'text-white focus:ring-gold' : 'text-ink focus:ring-brand-light';
-  const markTone = onDark ? 'bg-white text-brand-950 ring-1 ring-gold/70' : 'brand-mark text-white';
-  return (
-    <Link to="/" className={`inline-flex items-center gap-3 rounded-xl focus:outline-none focus:ring-4 ${linkTone}`} aria-label="SpindleTrack home">
-      <span className={`grid h-10 w-10 place-items-center rounded-2xl shadow-sm ${markTone}`}>
-        <Droplets size={22} aria-hidden="true" />
-      </span>
-      <span>
-        <span className="block text-base font-bold tracking-tight">SpindleTrack</span>
-        {!compact && <span className={`block text-[10px] font-semibold uppercase tracking-[0.18em] ${onDark ? 'text-slate-300' : 'text-slate-400'}`}>Laundry operations</span>}
-      </span>
-    </Link>
-  );
-}
-
-function AvatarMenu({ session, firebaseUser, role, onSignOut }) {
-  const location = useLocation();
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef(null);
-  const buttonRef = useRef(null);
-  const menuRef = useRef(null);
-  const name = session?.fullName || session?.name || firebaseUser?.displayName || 'Account';
-  const email = session?.email || firebaseUser?.email || 'Email unavailable';
-  const initials = initialsFor(name, email);
-
-  const close = (focusButton = true) => {
-    setOpen(false);
-    if (focusButton) window.setTimeout(() => buttonRef.current?.focus(), 0);
-  };
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointerDown = (event) => {
-      if (!wrapRef.current?.contains(event.target)) close();
-    };
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        close();
-      }
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    const firstItem = menuRef.current?.querySelector('[role="menuitem"]');
-    firstItem?.focus();
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
-
-  useEffect(() => { setOpen(false); }, [location.pathname, location.search, location.hash]);
-
-  return (
-    <div ref={wrapRef} className="relative">
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-label="Account menu"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); } }}
-        className="avatar-button"
-      >
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-brand text-xs font-bold text-white">{initials}</span>
-        <ChevronDown size={15} aria-hidden="true" className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <div ref={menuRef} role="menu" aria-label="Account menu" className="avatar-menu dropdown-in">
-          <div className="border-b border-slate-100 px-4 py-3">
-            <p className="truncate text-sm font-semibold text-ink">{name}</p>
-            <p className="mt-0.5 truncate text-xs text-slate-500">{email}</p>
-            <span className={`role-badge mt-2 ${ROLE_CHIP[role] || 'role-customer'}`}>{humanRole(role)}</span>
-          </div>
-          <div className="p-2">
-            <Link role="menuitem" to="/profile" onClick={() => close(false)} className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
-              <UserRound size={16} aria-hidden="true" /> View profile
-            </Link>
-            <Link role="menuitem" to="/profile?changePassword=1" onClick={() => close(false)} className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
-              <ShieldCheck size={16} aria-hidden="true" /> Change password
-            </Link>
-            <div className="mx-3 my-2 rounded-xl bg-brand-50 p-3 text-xs leading-5 text-brand-900">
-              <span className="flex items-center gap-1.5 font-semibold"><ShieldCheck size={14} /> Private by design</span>
-              <p className="mt-1 text-brand-800/80">Your access is limited to the role and shop assigned to your account.</p>
-            </div>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={async () => { setOpen(false); await onSignOut(); }}
-              className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-rose-700 hover:bg-rose-50"
-            >
-              <LogOut size={16} aria-hidden="true" /> Sign out
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function NavItems({ menu, location, pendingInvitations, onNavigate, block = false }) {
-  return menu.map((item) => {
-    const Icon = item.icon;
-    const active = itemIsActive(item, location);
-    return (
-      <Link
-        key={item.label}
-        to={item.to}
-        onClick={onNavigate}
-        className={`nav-pill ${block ? 'min-h-11 w-full justify-start' : ''} ${active ? 'is-active' : ''}`}
-        aria-current={active ? 'page' : undefined}
-      >
-        {block && <Icon size={17} aria-hidden="true" />}
-        <span>{item.label}</span>
-        {item.invitationBadge && pendingInvitations.length > 0 && (
-          <span aria-label={`${pendingInvitations.length} pending invitations`} className="grid min-h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white">
-            {pendingInvitations.length > 9 ? '9+' : pendingInvitations.length}
-          </span>
-        )}
-      </Link>
-    );
-  });
-}
-
 export default function AppShell({ children }) {
   const { session, signOut, firebaseUser, syncSession } = useAuth();
   const location = useLocation();
@@ -203,12 +66,17 @@ export default function AppShell({ children }) {
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteToast, setInviteToast] = useState(null);
   const [promptDismissals, setPromptDismissals] = useState(0);
+  const menuButtonRef = useRef(null);
   const role = session?.role || 'CUSTOMER';
   const menu = role === 'CUSTOMER' ? customerMenuForInvitations(NAV.CUSTOMER, pendingInvitations) : NAV[role] || [];
   const currentPrompt = useMemo(() => role === 'CUSTOMER' ? undismissedInvitations(pendingInvitations)[0] : null,
     [role, pendingInvitations, promptDismissals]);
+  const name = session?.fullName || session?.name || firebaseUser?.displayName || 'Account';
+  const email = session?.email || firebaseUser?.email || 'Email unavailable';
+  const initials = initialsFor(name, email);
+  const closeMobile = useCallback(() => setMobileOpen(false), []);
 
-  useEffect(() => setMobileOpen(false), [location.pathname, location.search, location.hash]);
+  useEffect(() => { setMobileOpen(false); }, [location.pathname, location.search, location.hash]);
 
   useEffect(() => {
     if (role !== 'CUSTOMER' || !firebaseUser?.emailVerified) { setPendingInvitations([]); return undefined; }
@@ -263,64 +131,41 @@ export default function AppShell({ children }) {
     } finally { setInviteBusy(false); }
   };
 
+  const user = { name, email, initials, roleLabel: humanRole(role) };
+
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-canvas text-ink">
+    <div className="app-shell">
       <Toast type={inviteToast?.type} message={inviteToast?.message} onDismiss={() => setInviteToast(null)} />
-      <header className="top-nav">
-        <div className="top-nav-inner">
-          <Brand />
-          <nav aria-label="Main navigation" className="top-nav-desktop mx-auto items-center gap-1">
-            <NavItems menu={menu} location={location} pendingInvitations={pendingInvitations} />
-          </nav>
-          <div className="ml-auto flex items-center gap-2">
-            <span className={`role-badge hidden sm:inline-flex ${ROLE_CHIP[role] || 'role-customer'}`}>{humanRole(role)}</span>
-            <AvatarMenu session={session} firebaseUser={firebaseUser} role={role} onSignOut={leave} />
-            <button
-              type="button"
-              aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
-              aria-expanded={mobileOpen}
-              aria-controls="mobile-navigation"
-              onClick={() => setMobileOpen((value) => !value)}
-              className="top-nav-burger grid h-11 w-11 place-items-center rounded-xl text-slate-600 hover:bg-slate-100"
-            >
-              {mobileOpen ? <X size={21} /> : <Menu size={21} />}
-            </button>
-          </div>
-        </div>
-        {mobileOpen && (
-          <div id="mobile-navigation" className="top-nav-mobile">
-            <div className="mb-3 flex items-center justify-between gap-3 px-1">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink">{session?.fullName || 'Signed-in user'}</p>
-                <p className="truncate text-xs text-slate-500">{humanRole(role)}</p>
-              </div>
-              <span className={`role-badge ${ROLE_CHIP[role] || 'role-customer'}`}>{humanRole(role)}</span>
-            </div>
-            <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
-              <NavItems menu={menu} location={location} pendingInvitations={pendingInvitations} onNavigate={() => setMobileOpen(false)} block />
-            </nav>
-            <div className="mt-3 flex flex-col gap-1 border-t border-slate-100 pt-3">
-              <Link to="/profile" onClick={() => setMobileOpen(false)} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
-                <UserRound size={17} /> View profile
-              </Link>
-              <Link to="/profile?changePassword=1" onClick={() => setMobileOpen(false)} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
-                <ShieldCheck size={17} /> Change password
-              </Link>
-              <button type="button" onClick={leave} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-rose-700 hover:bg-rose-50">
-                <LogOut size={17} /> Sign out
-              </button>
-              <p className="px-3 pt-2 text-xs leading-5 text-slate-500">Private by design: your access is limited to your role and shop.</p>
-            </div>
-          </div>
-        )}
-      </header>
-      <main className="app-shell-main page-enter">{children}</main>
-      <footer className="mt-auto border-t border-slate-200 bg-white px-4 py-4 text-xs text-slate-500 sm:px-6">
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-2">
-          <span>SpindleTrack - Multi-shop laundry workspace</span>
-          <span className="inline-flex items-center gap-1.5 text-slate-400"><ShieldCheck size={13} /> Private by design</span>
-        </div>
-      </footer>
+      <Sidebar menu={menu} pendingInvitations={pendingInvitations} {...user} onSignOut={leave} />
+      <div className="app-shell-main-area">
+        <header className="mobile-strip">
+          <button
+            ref={menuButtonRef}
+            type="button"
+            aria-label="Open navigation"
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-navigation"
+            onClick={() => setMobileOpen(true)}
+            className="grid h-11 w-11 place-items-center rounded-xl text-slate-600 hover:bg-slate-100"
+          >
+            <Menu size={21} aria-hidden="true" />
+          </button>
+          <Brand compact />
+        </header>
+        <main className="app-shell-main page-enter">{children}</main>
+        <footer className="mt-auto border-t border-line bg-white px-4 py-4 text-xs text-slate-500 sm:px-6">
+          <div className="mx-auto max-w-[1280px]">SpindleTrack - Multi-shop laundry workspace</div>
+        </footer>
+      </div>
+      <MobileDrawer
+        open={mobileOpen}
+        onClose={closeMobile}
+        returnFocusRef={menuButtonRef}
+        menu={menu}
+        pendingInvitations={pendingInvitations}
+        {...user}
+        onSignOut={leave}
+      />
       {currentPrompt && (
         <div role="dialog" aria-modal="true" aria-labelledby="invitation-prompt-title" className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
           <section className="w-full max-w-lg rounded-[20px] bg-white p-6 shadow-2xl">
