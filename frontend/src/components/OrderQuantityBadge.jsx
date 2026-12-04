@@ -9,7 +9,7 @@ export default function OrderQuantityBadge({ order, showActualWeight = true, cla
   return (
     <span className={`inline-flex flex-wrap items-center gap-1.5 ${className}`}>
       {badge && (
-        <span className="inline-flex items-center rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800 ring-1 ring-inset ring-teal-200">
+        <span className="inline-flex items-center rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800 ring-1 ring-inset ring-brand-200">
           {badge}
         </span>
       )}

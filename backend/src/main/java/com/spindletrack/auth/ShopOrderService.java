@@ -29,6 +29,8 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -36,6 +38,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ShopOrderService {
+    private static final Logger log = LoggerFactory.getLogger(ShopOrderService.class);
     private static final String SHOPS = "shops";
     private static final String SERVICES = "services";
     private static final String ORDERS = "orders";
@@ -47,6 +50,7 @@ public class ShopOrderService {
     private static final BigDecimal MAX_KILOS = new BigDecimal("999.99");
     private static final BigDecimal MAX_PRICE = new BigDecimal("999999.99");
     static final Duration PAYMENT_LOCK_LEASE = Duration.ofSeconds(60);
+    static final Duration PAYMENT_SYNC_MIN_INTERVAL = Duration.ofSeconds(3);
     private final FirebaseAdminTokenVerifier firebase;
     private final PayPalGateway payPal;
     private final UserAccountRepository userAccounts;
@@ -96,6 +100,7 @@ public class ShopOrderService {
     public record PayPalOrderRequest(String clientRequestId) {}
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record PayPalCaptureRequest(String paypalOrderId) {}
+    public record PaymentSyncResult(String orderId, String paymentStatus, String paypalStatus) {}
     public record OrderSummary(String id, String shopId, String orderCode, String customerName, String mobile,
             String customerUserId, String serviceId, String serviceName, BigDecimal kilos, BigDecimal totalPrice,
             String notes, LaundryStage stage, Instant createdAt, String createdBy, String paymentStatus,
@@ -804,6 +809,97 @@ public class ShopOrderService {
         return capturePayPalOrderForTarget(PayPalCallerScope.PUBLIC, null, null, requireId(orderId), request, true);
     }
 
+    public PaymentSyncResult syncShopPayPalPayment(FirebasePrincipal principal, String orderId) {
+        requireRole(principal, "STAFF", "OWNER");
+        String shopId = requireShop(principal.shopId());
+        return syncPayPalPaymentForTarget(PayPalCallerScope.STAFF, shopId, null, requireId(orderId));
+    }
+
+    public PaymentSyncResult syncCustomerPayPalPayment(FirebasePrincipal principal, String orderId) {
+        requireRole(principal, "CUSTOMER");
+        String userId = requireUserId(principal);
+        return syncPayPalPaymentForTarget(PayPalCallerScope.CUSTOMER, null, userId, requireId(orderId));
+    }
+
+    private PaymentSyncResult syncPayPalPaymentForTarget(
+            PayPalCallerScope scope, String expectedShopId, String expectedCustomerUserId, String id) {
+        Firestore db = firebase.firestore();
+        DocumentReference order = db.collection(ORDERS).document(id);
+        DocumentSnapshot before = FirestoreSupport.await(order.get());
+        String resolvedShopId = verifyOrderAccessAndActiveShop(db, before, scope, expectedShopId, expectedCustomerUserId);
+        DocumentReference shop = db.collection(SHOPS).document(resolvedShopId);
+        String storedPaypalId = firstNonBlank(before.getString("paypalOrderId"), before.getString("paymentLinkId"));
+
+        if (isPaid(before)) {
+            return syncResult(before, null);
+        }
+        if (!"PENDING".equals(paymentStatus(before)) || storedPaypalId.isBlank()
+                || "PAYMONGO".equalsIgnoreCase(resolvedPaymentMethod(before))) {
+            return syncResult(before, null);
+        }
+        if (!claimPaymentSyncAttempt(db, order)) {
+            return syncResult(before, null);
+        }
+
+        PayPalGateway.OrderSnapshot snapshot = gateway().getOrder(storedPaypalId);
+        String paypalStatus = snapshot == null || snapshot.status() == null
+                ? "" : snapshot.status().trim().toUpperCase(Locale.ROOT);
+        if ("COMPLETED".equals(paypalStatus)) {
+            if (!matchesPayPalSnapshot(before, storedPaypalId, snapshot)) {
+                log.warn("PayPal sync for order {} ignored a completed payment that does not match the order total, currency, or reference.", id);
+                return syncResult(before, paypalStatus);
+            }
+            OrderSummary paid = commitPayPalCapture(db, shop, order, scope, resolvedShopId, expectedCustomerUserId,
+                    storedPaypalId, capturedOrderFromSnapshot(snapshot, storedPaypalId),
+                    before.getString("paymentRecordId"), Instant.now());
+            return syncResult(paid, paypalStatus);
+        }
+        if ("APPROVED".equals(paypalStatus)) {
+            PayPalGateway.CapturedOrder captured;
+            try {
+                captured = gateway().captureOrder(storedPaypalId);
+            } catch (PayPalGateway.AlreadyCapturedException alreadyCaptured) {
+                PayPalGateway.OrderSnapshot after = gateway().getOrder(storedPaypalId);
+                if (after == null || !"COMPLETED".equalsIgnoreCase(after.status())
+                        || !matchesPayPalSnapshot(before, storedPaypalId, after)) {
+                    log.warn("PayPal sync for order {} found a payment that was already captured but did not match the order.", id);
+                    return syncResult(before, after == null ? paypalStatus : after.status());
+                }
+                captured = capturedOrderFromSnapshot(after, storedPaypalId);
+                paypalStatus = "COMPLETED";
+            }
+            if (!matchesCapturedOrder(before, storedPaypalId, captured)) {
+                log.warn("PayPal sync for order {} rejected a capture that does not match the order total, currency, or reference.", id);
+                return syncResult(before, captured.status());
+            }
+            OrderSummary paid = commitPayPalCapture(db, shop, order, scope, resolvedShopId, expectedCustomerUserId,
+                    storedPaypalId, captured, before.getString("paymentRecordId"), Instant.now());
+            return syncResult(paid, "COMPLETED");
+        }
+        return syncResult(before, paypalStatus.isEmpty() ? null : paypalStatus);
+    }
+
+    private boolean claimPaymentSyncAttempt(Firestore db, DocumentReference order) {
+        Instant now = Instant.now();
+        return FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
+            Instant lastAttempt = instant(current.get("paymentSyncAttemptedAt"));
+            if (lastAttempt != null && lastAttempt.plus(PAYMENT_SYNC_MIN_INTERVAL).isAfter(now)) return false;
+            tx.update(order, Map.of("paymentSyncAttemptedAt", com.google.cloud.firestore.FieldValue.serverTimestamp()));
+            return true;
+        });
+    }
+
+    private static PaymentSyncResult syncResult(OrderSummary order, String paypalStatus) {
+        String status = "PAID".equals(order.paymentStatus())
+                ? "PAID" : ("PENDING".equals(order.paymentStatus()) ? "PENDING_ONLINE" : "UNPAID");
+        return new PaymentSyncResult(order.id(), status, paypalStatus);
+    }
+
+    private static PaymentSyncResult syncResult(DocumentSnapshot order, String paypalStatus) {
+        return syncResult(mapOrder(order), paypalStatus);
+    }
+
     private OrderSummary capturePayPalOrderForTarget(
             PayPalCallerScope scope, String expectedShopId, String expectedCustomerUserId,
             String id, PayPalCaptureRequest request, boolean requireRequestedPaypalOrderId) {
@@ -848,7 +944,20 @@ public class ShopOrderService {
                     "The PayPal order ID does not belong to this order.");
         }
 
-        PayPalGateway.CapturedOrder captured = gateway().captureOrder(storedPaypalId);
+        PayPalGateway.CapturedOrder captured;
+        try {
+            captured = gateway().captureOrder(storedPaypalId);
+        } catch (PayPalGateway.AlreadyCapturedException alreadyCaptured) {
+            PayPalGateway.OrderSnapshot snapshot = gateway().getOrder(storedPaypalId);
+            if (snapshot == null || !"COMPLETED".equalsIgnoreCase(snapshot.status())) {
+                if (scope == PayPalCallerScope.PUBLIC) {
+                    return mapOrder(before);
+                }
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "PayPal already captured this payment. Refresh the order to see its status.");
+            }
+            captured = capturedOrderFromSnapshot(snapshot, storedPaypalId);
+        }
         if (!matchesCapturedOrder(before, storedPaypalId, captured)) {
             if (scope == PayPalCallerScope.PUBLIC) {
                 return mapOrder(before);
@@ -857,8 +966,13 @@ public class ShopOrderService {
                     "PayPal has not completed a payment matching this order's currency and total amount.");
         }
 
-        String paymentRecordId = before.getString("paymentRecordId");
-        Instant paidAt = Instant.now();
+        return commitPayPalCapture(db, shop, order, scope, resolvedShopId, expectedCustomerUserId,
+                storedPaypalId, captured, before.getString("paymentRecordId"), Instant.now());
+    }
+
+    private OrderSummary commitPayPalCapture(Firestore db, DocumentReference shop, DocumentReference order,
+            PayPalCallerScope scope, String resolvedShopId, String expectedCustomerUserId,
+            String storedPaypalId, PayPalGateway.CapturedOrder captured, String paymentRecordId, Instant paidAt) {
         return FirestoreSupport.transact(db, tx -> {
             DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop));
             DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
@@ -1241,6 +1355,29 @@ public class ShopOrderService {
                 order.createdBy(), "UNPAID", null, null, null, null, null, null, null, null, order.unit(),
                 order.paymentMethodPreference(), order.paymentTiming(), order.billingType(), order.actualWeightKg());
     }
+    private static PayPalGateway.CapturedOrder capturedOrderFromSnapshot(
+            PayPalGateway.OrderSnapshot snapshot, String fallbackPaypalOrderId) {
+        String id = snapshot.id() == null || snapshot.id().isBlank() ? fallbackPaypalOrderId : snapshot.id();
+        return new PayPalGateway.CapturedOrder(id, "COMPLETED", snapshot.amount(), snapshot.currency(), snapshot.captureId());
+    }
+
+    private static boolean matchesPayPalSnapshot(DocumentSnapshot order, String expectedPaypalOrderId,
+            PayPalGateway.OrderSnapshot snapshot) {
+        if (snapshot == null) return false;
+        if (snapshot.id() != null && !snapshot.id().isBlank() && !expectedPaypalOrderId.equals(snapshot.id())) return false;
+        String reference = snapshot.reference();
+        if (reference != null && !reference.isBlank()) {
+            String expectedReference = firstNonBlank(order.getString("paymentOrderIdReference"), order.getId());
+            if (!reference.equals(expectedReference) && !reference.equals(order.getId())) return false;
+        }
+        if (snapshot.currency() == null || !"PHP".equalsIgnoreCase(snapshot.currency())) return false;
+        if (snapshot.amount() == null) return false;
+        long orderTotal = Money.toCentavos(orderPrice(order));
+        Long storedCentavos = order.getLong("paymentAmountCentavos");
+        long snapshotCentavos = Money.toCentavos(snapshot.amount());
+        return snapshotCentavos == orderTotal && (storedCentavos == null || storedCentavos.longValue() == snapshotCentavos);
+    }
+
     private static boolean matchesCapturedOrder(DocumentSnapshot order, String expectedPaypalOrderId,
             PayPalGateway.CapturedOrder captured) {
         if (captured == null || !"PENDING".equals(paymentStatus(order))) return false;

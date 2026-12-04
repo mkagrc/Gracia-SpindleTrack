@@ -1,11 +1,13 @@
 package com.spindletrack;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.spindletrack.auth.FirebaseBearerAuthenticationFilter;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -28,9 +30,10 @@ public class SecurityConfig {
     SecurityFilterChain applicationSecurity(
             HttpSecurity http,
             ObjectProvider<FirebaseBearerAuthenticationFilter> firebaseFilterProvider,
-            ObjectMapper objectMapper) throws Exception {
+            ObjectMapper objectMapper,
+            CorsConfigurationSource corsConfigurationSource) throws Exception {
         http
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(csrf -> csrf.disable())
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
@@ -64,9 +67,10 @@ public class SecurityConfig {
     }
 
     @Bean
-    CorsConfigurationSource corsConfigurationSource() {
+    CorsConfigurationSource corsConfigurationSource(
+            @Value("${app.cors.allowed-origins:}") String allowedOrigins) {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("http://localhost:5173", "http://127.0.0.1:5173", "http://192.168.1.5:5173", "https://recorder-symposium-diffs-bet.trycloudflare.com"));
+        configuration.setAllowedOrigins(parseAllowedOrigins(allowedOrigins));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         configuration.setAllowCredentials(false);
@@ -74,5 +78,18 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", configuration);
         return source;
+    }
+
+    private static final List<String> LOCAL_ORIGINS = List.of("http://localhost:5173", "http://127.0.0.1:5173");
+
+    private static List<String> parseAllowedOrigins(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return LOCAL_ORIGINS;
+        }
+        List<String> origins = Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList();
+        return origins.isEmpty() ? LOCAL_ORIGINS : origins;
     }
 }

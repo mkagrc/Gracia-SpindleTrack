@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.math.BigDecimal;
@@ -80,6 +81,59 @@ class PayPalHttpGatewayTest {
         assertEquals(new BigDecimal("360.00"), captured.amount());
         assertEquals("PHP", captured.currency());
         assertEquals("CAP-2", captured.captureId());
+        server.verify();
+    }
+
+    @Test
+    void getOrderParsesCompletedOrderWithReferenceAndCapture() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api-m.sandbox.paypal.com");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+
+        server.expect(requestTo("https://api-m.sandbox.paypal.com/v1/oauth2/token"))
+                .andRespond(withSuccess("{\"access_token\":\"tok-get\",\"expires_in\":32400}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api-m.sandbox.paypal.com/v2/checkout/orders/PP-ORD-3"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", "Bearer tok-get"))
+                .andRespond(withSuccess(
+                        "{\"id\":\"PP-ORD-3\",\"status\":\"COMPLETED\",\"purchase_units\":[{\"custom_id\":\"order-30\","
+                                + "\"amount\":{\"currency_code\":\"PHP\",\"value\":\"360.00\"},"
+                                + "\"payments\":{\"captures\":[{\"id\":\"CAP-3\",\"status\":\"COMPLETED\","
+                                + "\"amount\":{\"currency_code\":\"PHP\",\"value\":\"360.00\"}}]}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        PayPalHttpGateway gateway = new PayPalHttpGateway(
+                "client-id-1", "client-secret-1",
+                "http://localhost:5173/paypal/return", "http://localhost:5173/paypal/cancel",
+                builder.build());
+
+        PayPalGateway.OrderSnapshot snapshot = gateway.getOrder("PP-ORD-3");
+        assertEquals("PP-ORD-3", snapshot.id());
+        assertEquals("COMPLETED", snapshot.status());
+        assertEquals(new BigDecimal("360.00"), snapshot.amount());
+        assertEquals("PHP", snapshot.currency());
+        assertEquals("order-30", snapshot.reference());
+        assertEquals("CAP-3", snapshot.captureId());
+        server.verify();
+    }
+
+    @Test
+    void captureOrderMapsAlreadyCapturedResponseToAlreadyCapturedException() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api-m.sandbox.paypal.com");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+
+        server.expect(requestTo("https://api-m.sandbox.paypal.com/v1/oauth2/token"))
+                .andRespond(withSuccess("{\"access_token\":\"tok-dup\",\"expires_in\":32400}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api-m.sandbox.paypal.com/v2/checkout/orders/PP-ORD-4/capture"))
+                .andRespond(withStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"name\":\"UNPROCESSABLE_ENTITY\",\"details\":[{\"issue\":\"ORDER_ALREADY_CAPTURED\"}]}"));
+
+        PayPalHttpGateway gateway = new PayPalHttpGateway(
+                "client-id-1", "client-secret-1",
+                "http://localhost:5173/paypal/return", "http://localhost:5173/paypal/cancel",
+                builder.build());
+
+        assertThrows(PayPalGateway.AlreadyCapturedException.class, () -> gateway.captureOrder("PP-ORD-4"));
         server.verify();
     }
 

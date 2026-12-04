@@ -1,14 +1,20 @@
-import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Activity, ArrowDown, ArrowLeft, ArrowRight, BadgeCheck, Check, ChevronDown, ChevronLeft,
+  Activity, ArrowDown, ArrowLeft, ArrowRight, BadgeCheck, Check, ChevronLeft,
   ChevronRight, CircleHelp, ClipboardList, Download, Droplets, FileCheck2, FileText,
-  LayoutDashboard, LoaderCircle, LogOut, Menu, Navigation, Package, Search, ShieldCheck,
+  LoaderCircle, Navigation, Package, Search, ShieldCheck,
   ShoppingBag, Store, Upload, UserRound, Users, AlertTriangle, Clock3, MapPin, Phone, Mail,
   Building2, Plus, ImagePlus, Trash2,
 } from 'lucide-react';
 import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
+import AppShell from './components/AppShell.jsx';
+import Brand from './components/Brand.jsx';
+import WelcomeHero, { WelcomeActiveShops, WelcomeFaq, WelcomeOwnerBanner, WelcomeSteps, WelcomeTicker } from './components/WelcomeHero.jsx';
+import { Card, EmptyState, HeroCard, ListRow, PageHeader as PageHeading, StatCard, StatusChip } from './components/BentoUI.jsx';
+import { stageDisplayLabel } from './components/OrderStatusTracker.jsx';
+import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
 import {
   RESEND_COOLDOWN_SECONDS,
   VERIFICATION_SENT_MESSAGE,
@@ -18,17 +24,17 @@ import {
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Toast from './Toast.jsx';
 import { AcceptInvitationPage, CustomerInvitationsPage, OwnerStaffPage } from './Step5BPages.jsx';
-import { CustomerOrdersPage, NewOrderPage, OrderDetailPage, OrdersListPage } from './OrdersPages.jsx';
+import { CustomerOrdersPage, NewOrderPage, OrderDetailPage, OrdersListPage, OwnerOrdersPage, StaffOrdersPage } from './OrdersPages.jsx';
 import CustomerOrderDetailPage from './CustomerOrderDetailPage.jsx';
-import { OwnerServicesAndAddOnsPage } from './OwnerCatalogPages.jsx';
+import { OwnerAddOnsPage, OwnerServicesAndAddOnsPage } from './OwnerCatalogPages.jsx';
 import { OwnerDashboardMetrics, OwnerReportsPage, OwnerUnclaimedPage } from './OwnerOperationsPages.jsx';
 import ProfilePage from './ProfilePage.jsx';
-import StaffDashboard, { FloatingPanel } from './StaffDashboard.jsx';
+import AdminDashboardPage from './AdminDashboardPage.jsx';
+import StaffDashboard, { FloatingPanel, StaffCatalogPage } from './StaffDashboard.jsx';
 import PublicOrderLookupPage from './PublicOrderLookupPage.jsx';
 import PublicShopsPage from './PublicShopsPage.jsx';
 import PayPalReturnPage from './PayPalReturnPage.jsx';
 import { postAuthDestination, rememberInvitationReturn, takeInvitationReturn } from './invitationReturn.js';
-import { nearMeShopTarget, shopSearchTarget } from './welcomeSearch.js';
 import { CEBU_MUNICIPALITIES, DEFAULT_PROVINCE } from './cebuMunicipalities.js';
 
 const ShopLocationPickerLazy = lazy(() => import('./ShopLocationPicker.jsx'));
@@ -39,12 +45,11 @@ function LocationPickerWrapper(props) {
     </Suspense>
   );
 }
-import { customerMenuForInvitations, dismissInvitationPrompt, undismissedInvitations } from './invitationInbox.js';
 import { formatAdminOrderCount } from './adminOrderCounts.js';
 import { roleMayAccess } from './roleAccess.js';
-import { normalizePagedRows } from './orderPageData.js';
+import { normalizePagedRows, normalizeReadyOrderLists } from './orderPageData.js';
 import { publicLayoutMode } from './routeLayout.js';
-import { formatDate, formatDateTime } from './formatters.js';
+import { formatDate, formatDateTime, formatPeso } from './formatters.js';
 import {
   GOOGLE_ONLY_PASSWORD_MESSAGE,
   PASSWORD_RESET_COOLDOWN_SECONDS,
@@ -56,7 +61,7 @@ import {
   validatePasswordResetEmail,
 } from './passwordAuth.js';
 
-const ROLE_HOME = { PLATFORM_ADMIN: '/admin/shops', OWNER: '/owner', STAFF: '/staff', CUSTOMER: '/customer/orders' };
+const ROLE_HOME = { PLATFORM_ADMIN: '/admin', OWNER: '/owner', STAFF: '/staff', CUSTOMER: '/customer/orders' };
 const ROLE_LABEL = { PLATFORM_ADMIN: 'Platform Admin', OWNER: 'Owner', STAFF: 'Staff', CUSTOMER: 'Customer' };
 const FILE_LIMIT = 5 * 1024 * 1024;
 const ACCEPTED_MIME = new Set(['image/jpeg', 'image/png', 'application/pdf']);
@@ -76,21 +81,15 @@ function ErrorBanner({ error, onRetry }) {
   if (!error) return null;
   return <div role="alert" className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{error}</span>{onRetry && <button type="button" onClick={onRetry} className="font-semibold underline underline-offset-2">Try again</button>}</div>;
 }
-function EmptyState({ icon: Icon = ClipboardList, title, children, action }) {
-  return <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center"><span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 text-brand"><Icon size={23} aria-hidden="true" /></span><h3 className="mt-4 text-base font-semibold text-ink">{title}</h3>{children && <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">{children}</p>}{action && <div className="mt-5">{action}</div>}</div>;
-}
-function PageHeading({ eyebrow, title, description, action }) {
-  return <div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-brand">{eyebrow}</p><h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{title}</h1>{description && <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">{description}</p>}</div>{action}</div>;
-}
 function StatusPill({ status }) {
-  const kind = status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : status === 'PENDING' ? 'bg-amber-50 text-amber-800 ring-amber-200' : status === 'REJECTED' || status === 'DEACTIVATED' ? 'bg-rose-50 text-rose-800 ring-rose-200' : 'bg-slate-100 text-slate-700 ring-slate-200';
-  return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${kind}`}>{prettyStatus(status)}</span>;
+  const kind = status === 'ACTIVE' ? 'badge-success' : status === 'PENDING' ? 'badge-warning' : status === 'REJECTED' || status === 'DEACTIVATED' ? 'badge-danger' : 'badge-neutral';
+  return <span className={`badge ${kind}`}>{prettyStatus(status)}</span>;
 }
 function TextField({ label, value, onChange, ...props }) {
-  return <label className="block text-sm font-medium text-slate-700">{label}<input value={value} onChange={onChange} {...props} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50" /></label>;
+  return <label className="field-label">{label}<input value={value} onChange={onChange} {...props} className="field-input mt-1.5" /></label>;
 }
 function TextAreaField({ label, value, onChange, ...props }) {
-  return <label className="block text-sm font-medium text-slate-700">{label}<textarea value={value} onChange={onChange} {...props} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50" /></label>;
+  return <label className="field-label">{label}<textarea value={value} onChange={onChange} {...props} className="field-textarea mt-1.5" /></label>;
 }
 function MunicipalityFields({ municipality, province, onMunicipalityChange, onProvinceChange }) {
   const options = municipality && !CEBU_MUNICIPALITIES.includes(municipality)
@@ -98,12 +97,12 @@ function MunicipalityFields({ municipality, province, onMunicipalityChange, onPr
     : CEBU_MUNICIPALITIES;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="field-label">
         Municipality / City
         <select
           value={municipality}
           onChange={onMunicipalityChange}
-          className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm outline-none transition focus:border-brand focus:ring-4 focus:ring-teal-50"
+          className="field-input mt-1.5"
         >
           <option value="">Select municipality…</option>
           {options.map((name) => <option key={name} value={name}>{name}</option>)}
@@ -120,172 +119,26 @@ function MunicipalityFields({ municipality, province, onMunicipalityChange, onPr
   );
 }
 
-const MENU = {
-  CUSTOMER: [
-    { label: 'My orders', to: '/customer/orders', icon: ClipboardList },
-    { label: 'Invitations', to: '/customer/invitations', icon: Mail, invitationBadge: true },
-    { label: 'Find a shop', to: '/shops', icon: Store },
-    { label: 'Register your shop', to: '/register-shop', icon: Store },
-    { label: 'Profile', to: '/profile', icon: UserRound },
-  ],
-  OWNER: [
-    { label: 'Dashboard', to: '/owner', icon: LayoutDashboard },
-    { label: 'Registration status', to: '/shop-registration', icon: FileCheck2 },
-    { label: 'Reports', to: '/owner/reports', icon: FileCheck2 },
-    { label: 'Profile', to: '/profile', icon: UserRound },
-  ],
-  STAFF: [
-    { label: 'Dashboard', to: '/staff', icon: LayoutDashboard },
-    { label: 'Profile', to: '/profile', icon: UserRound },
-  ],
-  PLATFORM_ADMIN: [
-    { label: 'Shops', to: '/admin/shops', icon: Building2 },
-    { label: 'Users', to: '/admin/users', icon: Users },
-    { label: 'Profile', to: '/profile', icon: UserRound },
-  ],
-};
-
-function Brand({ compact = false }) {
-  return <Link to="/" className={`inline-flex items-center gap-3 rounded-xl text-ink focus:outline-none focus:ring-4 focus:ring-teal-100 ${compact ? '' : 'px-1'}`} aria-label="SpindleTrack home"><span className="grid h-10 w-10 place-items-center rounded-2xl bg-brand text-white shadow-sm"><Droplets size={22} aria-hidden="true" /></span><span><span className="block text-base font-bold tracking-tight">SpindleTrack</span>{!compact && <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Laundry operations</span>}</span></Link>;
-}
-function AppShell({ children }) {
-  const { session, signOut, firebaseUser, syncSession } = useAuth();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [pendingInvitations, setPendingInvitations] = useState([]);
-  const [confirmDecline, setConfirmDecline] = useState(null);
-  const [inviteBusy, setInviteBusy] = useState(false);
-  const [inviteToast, setInviteToast] = useState(null);
-  const [promptDismissals, setPromptDismissals] = useState(0);
-  const role = session?.role || 'CUSTOMER';
-  const menu = role === 'CUSTOMER' ? customerMenuForInvitations(MENU.CUSTOMER, pendingInvitations) : MENU[role] || [];
-  const currentPrompt = useMemo(() => role === 'CUSTOMER' ? undismissedInvitations(pendingInvitations)[0] : null,
-    [role, pendingInvitations, promptDismissals]);
-  useEffect(() => setMobileOpen(false), [location.pathname]);
-  useEffect(() => {
-    if (role !== 'CUSTOMER' || !firebaseUser?.emailVerified) { setPendingInvitations([]); return undefined; }
-    let active = true;
-    const refresh = () => api.get('/api/me/invitations')
-      .then(({ data }) => { if (active) setPendingInvitations(Array.isArray(data) ? data : []); })
-      .catch(() => { /* Keep last-known invitations visible during transient fetch failures. */ });
-    const refreshOnFocus = () => { void refresh(); };
-    const refreshAfterAction = () => { void refresh(); };
-    void refresh();
-    window.addEventListener('focus', refreshOnFocus);
-    window.addEventListener('spindletrack:invitations-changed', refreshAfterAction);
-    return () => {
-      active = false;
-      window.removeEventListener('focus', refreshOnFocus);
-      window.removeEventListener('spindletrack:invitations-changed', refreshAfterAction);
-    };
-  }, [role, session?.email, firebaseUser]);
-  const leave = async () => { await signOut(); navigate('/sign-in', { replace: true }); };
-  const dismissPrompt = (invitation) => {
-    dismissInvitationPrompt(invitation.invitationId);
-    setPromptDismissals((value) => value + 1);
-  };
-  const acceptPrompt = async (invitation) => {
-    setInviteBusy(true);
-    try {
-      const { data } = await api.post(`/api/me/invitations/${encodeURIComponent(invitation.invitationId)}/accept`);
-      await firebaseUser.getIdToken(true);
-      await syncSession(firebaseUser);
-      setPendingInvitations([]);
-      window.dispatchEvent(new Event('spindletrack:invitations-changed'));
-      navigate('/staff', { replace: true, state: { toast: `Welcome to ${data?.shopName || invitation.shopName} as staff.` } });
-    } catch (reason) {
-      setInviteToast({ type: 'error', message: apiErrorMessage(reason, 'The invitation could not be accepted.') });
-    } finally { setInviteBusy(false); }
-  };
-  const declinePrompt = async () => {
-    const invitation = confirmDecline;
-    if (!invitation) return;
-    setInviteBusy(true);
-    try {
-      await api.post(`/api/me/invitations/${encodeURIComponent(invitation.invitationId)}/decline`);
-      setPendingInvitations((current) => current.filter((row) => row.invitationId !== invitation.invitationId));
-      dismissPrompt(invitation);
-      setConfirmDecline(null);
-      setInviteToast({ type: 'success', message: `Invitation to ${invitation.shopName} declined.` });
-      window.dispatchEvent(new Event('spindletrack:invitations-changed'));
-    } catch (reason) {
-      setInviteToast({ type: 'error', message: apiErrorMessage(reason, 'The invitation could not be declined.') });
-      throw new Error(apiErrorMessage(reason, 'The invitation could not be declined.'));
-    } finally { setInviteBusy(false); }
-  };
-  const shopLabel = session?.shop?.name || (role === 'PLATFORM_ADMIN' ? 'Platform workspace' : 'Shop workspace');
-  return <div className="flex min-h-[100dvh] bg-canvas text-ink">
-    <Toast type={inviteToast?.type} message={inviteToast?.message} onDismiss={() => setInviteToast(null)} />
-    {mobileOpen && <button type="button" aria-label="Close navigation" className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden" onClick={() => setMobileOpen(false)} />}
-    <aside className={`fixed inset-y-0 left-0 z-40 flex w-[268px] flex-col border-r border-slate-200 bg-white px-4 py-5 transition-transform lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-      <div className="px-2"><Brand /></div>
-      <Link to="/profile" className="interactive-base mt-8 block rounded-2xl bg-slate-50 p-3 hover:bg-teal-50"><div className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-brand shadow-sm"><UserRound size={19} /></span><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{session?.fullName || 'Signed-in user'}</p><p className="truncate text-xs text-slate-500">{humanRole(role)}</p></div></div><p className="mt-3 truncate border-t border-slate-200 pt-3 text-xs text-slate-500">{shopLabel}</p><span className="mt-2 block text-xs font-semibold text-brand">View profile</span></Link>
-      <p className="mb-2 mt-8 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Workspace</p>
-      <nav aria-label="Main navigation" className="space-y-1">{menu.map((item) => { const Icon = item.icon; return <NavLink key={item.to} to={item.to} end={item.to === '/owner' || item.to === '/staff'} className={({ isActive }) => `interactive-base flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium ${isActive ? 'bg-teal-50 text-teal-800' : 'text-slate-600 hover:bg-slate-50 hover:text-ink'}`}><Icon size={18} aria-hidden="true" /><span className="flex-1">{item.label}</span>{item.invitationBadge && pendingInvitations.length > 0 && <span aria-label={`${pendingInvitations.length} pending invitations`} className="grid min-h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white">{pendingInvitations.length > 9 ? '9+' : pendingInvitations.length}</span>}{item.soon && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-500">Soon</span>}</NavLink>; })}</nav>
-      <div className="mt-auto rounded-2xl border border-teal-100 bg-teal-50/70 p-3 text-xs leading-5 text-teal-900"><div className="flex items-center gap-2 font-semibold"><ShieldCheck size={16} />Private by design</div><p className="mt-1 text-teal-800/80">Your access is limited to the role and shop assigned to your account.</p></div>
-      <button type="button" onClick={leave} className="interactive-base mt-3 flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-slate-600 hover:bg-red-50 hover:text-red-700"><LogOut size={18} />Sign out</button>
-    </aside>
-    <div className="flex min-h-[100dvh] flex-1 flex-col lg:pl-[268px]">
-      <header className="sticky top-0 z-20 flex min-h-[68px] items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-7"><div className="flex items-center gap-3"><button type="button" aria-label="Open navigation" className="grid h-10 w-10 place-items-center rounded-xl text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMobileOpen(true)}><Menu size={21} /></button><div><p className="text-xs text-slate-400">{humanRole(role)} workspace</p><p className="max-w-[55vw] truncate text-sm font-semibold text-ink">{shopLabel}</p></div></div><div className="flex items-center gap-2"><span className="hidden rounded-full bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 sm:inline-flex">{humanRole(role)}</span><button type="button" onClick={leave} className="grid h-10 w-10 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Sign out"><LogOut size={18} /></button></div></header>
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-7 sm:px-7 sm:py-9">{children}</main>
-      <footer className="mt-auto border-t border-slate-200 bg-white px-5 py-4 text-xs text-slate-400 sm:px-7">SpindleTrack - Multi-shop laundry workspace</footer>
-    </div>
-    {currentPrompt && <div role="dialog" aria-modal="true" aria-labelledby="invitation-prompt-title" className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4"><section className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl"><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Staff invitation</p><h2 id="invitation-prompt-title" className="mt-2 text-xl font-semibold text-ink">{currentPrompt.shopName} invited you to join as staff</h2><p className="mt-2 text-sm leading-6 text-slate-600">Accept to join this shop, or decline to remove this invitation from your pending inbox.</p><div className="mt-5 flex flex-wrap gap-2"><button type="button" disabled={inviteBusy} onClick={() => acceptPrompt(currentPrompt)} className="min-h-10 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{inviteBusy ? 'Please wait…' : 'Accept'}</button><button type="button" disabled={inviteBusy} onClick={() => setConfirmDecline(currentPrompt)} className="min-h-10 rounded-xl border border-rose-200 px-4 text-sm font-semibold text-rose-700 disabled:opacity-50">Decline</button><button type="button" disabled={inviteBusy} onClick={() => dismissPrompt(currentPrompt)} className="min-h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600 disabled:opacity-50">Not now</button></div></section></div>}
-    {confirmDecline && <ConfirmDialog title="Decline shop invitation?" message={`Decline the invitation to “${confirmDecline.shopName}”? It will be removed from your pending inbox.`} confirmLabel="Decline invitation" cancelLabel="Cancel" tone="danger" loading={inviteBusy} onConfirm={declinePrompt} onCancel={() => setConfirmDecline(null)} formatError={apiErrorMessage} />}
-  </div>;
-}
-
 function PublicFrame({ children }) {
-  return <div className="flex min-h-[100dvh] flex-col bg-canvas"><header className="border-b border-slate-200 bg-white"><div className="mx-auto flex min-h-[68px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8"><Brand /><Link to="/sign-in" className="inline-flex min-h-10 items-center rounded-xl px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100">Sign in</Link></div></header><div className="flex flex-1 flex-col">{children}</div><footer className="mt-auto border-t border-slate-200 bg-white px-5 py-5 text-center text-xs text-slate-400">SpindleTrack - Multi-shop laundry workspace</footer></div>;
+  return <div className="flex min-h-[100dvh] flex-col bg-canvas"><header className="border-b border-slate-200 bg-white"><div className="mx-auto flex min-h-[68px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8"><Brand /><Link to="/sign-in" className="btn-primary min-h-10 px-4 text-sm">Sign in</Link></div></header><div className="flex flex-1 flex-col">{children}</div><footer className="mt-auto border-t border-slate-200 bg-white px-5 py-5 text-center text-xs text-slate-400">SpindleTrack - Multi-shop laundry workspace</footer></div>;
 }
 function HomePage() {
   const { session } = useAuth();
-  const navigate = useNavigate();
-  const [municipality, setMunicipality] = useState('');
   if (session) return <Navigate to={homeFor(session)} replace />;
-  const findShop = () => navigate(shopSearchTarget(municipality));
-  const search = (event) => { event.preventDefault(); findShop(); };
-  const steps = [
-    { icon: Package, title: '1. Drop off', copy: 'Hand your laundry to a nearby shop.' },
-    { icon: Activity, title: '2. Track every stage', copy: 'Follow progress with your order code.' },
-    { icon: ShoppingBag, title: '3. Pick up', copy: 'Collect when your order is ready.' },
-  ];
-  return <PublicFrame><main className="relative flex-1 overflow-hidden">
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-teal-50 via-teal-50/50 to-canvas" />
-    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 flex justify-center overflow-hidden">
-      <svg className="h-[420px] w-[820px] max-w-none text-teal-200/60" viewBox="0 0 820 420" fill="none"><circle cx="410" cy="60" r="300" stroke="currentColor" strokeWidth="1.5" /><circle cx="410" cy="60" r="220" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 10" /><circle cx="410" cy="60" r="140" stroke="currentColor" strokeWidth="1.5" /></svg>
-    </div>
-    <div className="relative mx-auto w-full max-w-4xl px-5 py-14 text-center sm:px-8 sm:py-20 lg:py-24">
-      <span className="welcome-rise inline-flex items-center gap-2 rounded-full border border-teal-100 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-teal-800 shadow-sm backdrop-blur"><Droplets size={15} aria-hidden="true" />Laundry tracking, made simple</span>
-      <h1 className="welcome-rise welcome-delay-1 mx-auto mt-6 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl lg:text-6xl">Spin it. Track it. <span className="text-brand">Wear it.</span></h1>
-      <p className="welcome-rise welcome-delay-2 mx-auto mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">Find a laundry shop near you and follow your order from drop-off to pickup.</p>
-      <form onSubmit={search} className="welcome-rise welcome-delay-3 mx-auto mt-9 flex w-full max-w-2xl flex-col gap-3 sm:flex-row">
-        <label htmlFor="welcome-municipality" className="sr-only">Municipality or city</label>
-        <select id="welcome-municipality" value={municipality} onChange={(event) => setMunicipality(event.target.value)} className="min-h-12 flex-1 rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50">
-          <option value="">Select your municipality / city</option>
-          {CEBU_MUNICIPALITIES.map((name) => <option key={name} value={name}>{name}</option>)}
-        </select>
-        <button type="button" onClick={() => navigate(nearMeShopTarget())} className="btn-secondary min-h-12 shrink-0 px-4"><Navigation size={17} aria-hidden="true" />Use my location</button>
-      </form>
-      <div className="welcome-rise welcome-delay-4 mx-auto mt-4 flex w-full max-w-2xl flex-col justify-center gap-3 sm:flex-row">
-        <button type="button" onClick={findShop} className="btn-primary min-h-12 px-6"><Search size={17} aria-hidden="true" />Find a shop</button>
-        <Link to="/track-order" className="btn-secondary min-h-12 px-6"><Package size={17} aria-hidden="true" />Track my order</Link>
+  return (
+    <PublicFrame>
+      <div className="welcome-page flex-1">
+        <WelcomeHero />
+        <WelcomeTicker />
+        <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8">
+          <WelcomeSteps />
+          <WelcomeActiveShops />
+          <WelcomeFaq />
+          <WelcomeOwnerBanner />
+        </div>
       </div>
-      <p className="welcome-rise welcome-delay-4 mt-3 text-xs leading-5 text-slate-500">Track with your order code, no account needed.</p>
-    </div>
-    <section aria-label="How SpindleTrack works" className="relative mx-auto w-full max-w-5xl px-5 pb-14 sm:px-8 sm:pb-20">
-      <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
-        {steps.map((step, index) => {
-          const Icon = step.icon;
-          return <div key={step.title} className={`tile-card welcome-rise welcome-delay-${index + 5} flex cursor-default items-start gap-3 p-4 text-left sm:flex-col sm:p-5`}>
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-brand"><Icon size={19} aria-hidden="true" /></span>
-            <div><h2 className="text-sm font-semibold text-ink">{step.title}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{step.copy}</p></div>
-          </div>;
-        })}
-      </div>
-    </section>
-  </main></PublicFrame>;
+    </PublicFrame>
+  );
 }
 function SignInPage() {
   const navigate = useNavigate(); const location = useLocation();
@@ -367,7 +220,7 @@ function SignInPage() {
       }
     } finally { setBusy(false); }
   };
-  return <PublicFrame><main className="mx-auto flex w-full max-w-xl flex-1 items-center px-5 py-10"><section className="w-full rounded-3xl border border-slate-100 bg-white p-7 shadow-soft sm:p-10"><div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-teal-50 text-brand"><Droplets size={28} /></div><h1 className="mt-5 text-center text-2xl font-semibold text-ink">{mode === 'create' ? 'Create your account' : 'Welcome back'}</h1><p className="mt-2 text-center text-sm leading-6 text-slate-500">Sign in to your secure shop workspace. Email/password accounts must verify their email.</p><ErrorBanner error={error || sessionError} />{needsVerification && mode === 'signin' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5"><span className="text-xs text-amber-900">Need another verification link?</span><button type="button" disabled={verifyBusy || busy || cooldownLeft > 0} onClick={resendVerification} className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50">{verifyBusy ? 'Sending\u2026' : cooldownLeft > 0 ? `Resend verification email (${cooldownLeft}s)` : 'Resend verification email'}</button></div>}{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<button type="button" onClick={doGoogle} disabled={busy} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">{busy ? <LoaderCircle size={18} className="animate-spin" /> : <span className="font-bold text-blue-600">G</span>}Continue with Google</button><div className="my-6 flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-400"><span className="h-px flex-1 bg-slate-200" />or email and password<span className="h-px flex-1 bg-slate-200" /></div><form className="space-y-4" onSubmit={doSubmit}><TextField label="Email address" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /><TextField label="Password" type="password" required minLength={6} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} />{mode === 'create' && <TextField label="Confirm password" type="password" required minLength={6} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}<button disabled={busy} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-teal-700 disabled:opacity-60">{busy ? 'Please wait\u2026' : mode === 'create' ? 'Create account and verify email' : 'Sign in'}</button></form>{mode === 'signin' && <Link to="/forgot-password" className="mt-4 block text-center text-sm font-semibold text-brand">Forgot password?</Link>}<p className="mt-5 text-center text-sm text-slate-600">{mode === 'create' ? 'Already have an account?' : 'New to SpindleTrack?'} <button type="button" onClick={() => { setMode(mode === 'create' ? 'signin' : 'create'); setError(''); setNotice(''); setNeedsVerification(false); }} className="font-semibold text-brand">{mode === 'create' ? 'Sign in' : 'Create an account'}</button></p><p className="mt-3 text-center text-xs leading-5 text-slate-400">New accounts start as customers. A verified email is required to continue.</p></section></main></PublicFrame>;
+  return <PublicFrame><main className="mx-auto flex w-full max-w-[440px] flex-1 items-center px-5 py-10"><section className="bento-card w-full"><div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand"><Droplets size={28} /></div><h1 className="mt-5 text-center text-2xl font-semibold text-ink">{mode === 'create' ? 'Create your account' : 'Welcome back'}</h1><p className="mt-2 text-center text-sm leading-6 text-slate-500">Sign in to your secure shop workspace. Email/password accounts must verify their email.</p><ErrorBanner error={error || sessionError} />{needsVerification && mode === 'signin' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5"><span className="text-xs text-amber-900">Need another verification link?</span><button type="button" disabled={verifyBusy || busy || cooldownLeft > 0} onClick={resendVerification} className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50">{verifyBusy ? 'Sending\u2026' : cooldownLeft > 0 ? `Resend verification email (${cooldownLeft}s)` : 'Resend verification email'}</button></div>}{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<button type="button" onClick={doGoogle} disabled={busy} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">{busy ? <LoaderCircle size={18} className="animate-spin" /> : <span className="font-bold text-blue-600">G</span>}Continue with Google</button><div className="my-6 flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-400"><span className="h-px flex-1 bg-slate-200" />or email and password<span className="h-px flex-1 bg-slate-200" /></div><form className="space-y-4" onSubmit={doSubmit}><TextField label="Email address" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /><TextField label="Password" type="password" required minLength={6} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} />{mode === 'create' && <TextField label="Confirm password" type="password" required minLength={6} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}<button disabled={busy} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Please wait\u2026' : mode === 'create' ? 'Create account and verify email' : 'Sign in'}</button></form>{mode === 'signin' && <Link to="/forgot-password" className="mt-4 block text-center text-sm font-semibold text-brand">Forgot password?</Link>}<p className="mt-5 text-center text-sm text-slate-600">{mode === 'create' ? 'Already have an account?' : 'New to SpindleTrack?'} <button type="button" onClick={() => { setMode(mode === 'create' ? 'signin' : 'create'); setError(''); setNotice(''); setNeedsVerification(false); }} className="font-semibold text-brand">{mode === 'create' ? 'Sign in' : 'Create an account'}</button></p><p className="mt-3 text-center text-xs leading-5 text-slate-400">New accounts start as customers. A verified email is required to continue.</p></section></main></PublicFrame>;
 }
 
 function ForgotPasswordPage() {
@@ -403,7 +256,7 @@ function ForgotPasswordPage() {
     } finally { setBusy(false); }
   };
 
-  return <PublicFrame><main className="mx-auto flex w-full max-w-xl flex-1 items-center px-5 py-10"><section className="w-full rounded-3xl border border-slate-100 bg-white p-7 shadow-soft sm:p-10"><h1 className="text-2xl font-semibold text-ink">Forgot password?</h1><p className="mt-2 text-sm leading-6 text-slate-500">Enter your email and we’ll send a password reset link.</p><div className="mt-5"><ErrorBanner error={error} /></div>{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm leading-6 text-emerald-800">{notice}</p>}<form className="mt-5 space-y-4" onSubmit={submit}><TextField label="Email address" type="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); setError(''); }} aria-invalid={Boolean(error)} /><button type="submit" disabled={busy || cooldownLeft > 0} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-teal-700 disabled:opacity-60">{busy ? 'Sending…' : cooldownLeft > 0 ? `Send reset link (${cooldownLeft}s)` : 'Send reset link'}</button></form><button type="button" onClick={() => navigate('/sign-in')} className="mt-5 w-full text-center text-sm font-semibold text-brand">Back to sign in</button></section></main></PublicFrame>;
+  return <PublicFrame><main className="mx-auto flex w-full max-w-[440px] flex-1 items-center px-5 py-10"><section className="bento-card w-full"><h1 className="text-2xl font-semibold text-ink">Forgot password?</h1><p className="mt-2 text-sm leading-6 text-slate-500">Enter your email and we’ll send a password reset link.</p><div className="mt-5"><ErrorBanner error={error} /></div>{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm leading-6 text-emerald-800">{notice}</p>}<form className="mt-5 space-y-4" onSubmit={submit}><TextField label="Email address" type="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); setError(''); }} aria-invalid={Boolean(error)} /><button type="submit" disabled={busy || cooldownLeft > 0} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Sending…' : cooldownLeft > 0 ? `Send reset link (${cooldownLeft}s)` : 'Send reset link'}</button></form><button type="button" onClick={() => navigate('/sign-in')} className="mt-5 w-full text-center text-sm font-semibold text-brand">Back to sign in</button></section></main></PublicFrame>;
 }
 
 function AccountSecurityPage() {
@@ -431,7 +284,7 @@ function AccountSecurityPage() {
     } finally { setBusy(false); }
   };
 
-  return <><PageHeading eyebrow="Account" title="Account security" description="Update the password used to sign in to SpindleTrack." />{!passwordUser ? <section className="max-w-2xl rounded-3xl border border-sky-100 bg-sky-50 p-6 text-sm leading-6 text-sky-900"><p className="font-semibold">Password sign-in is not enabled</p><p className="mt-2">{GOOGLE_ONLY_PASSWORD_MESSAGE}</p></section> : <section className="max-w-2xl rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8"><ErrorBanner error={error} />{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<form className="mt-5 space-y-4" onSubmit={submit}><TextField label="Current password" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /><TextField label="New password" type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /><p className="-mt-2 text-xs text-slate-500">At least 8 characters with one letter and one number.</p><TextField label="Confirm new password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /><button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60">{busy ? 'Updating…' : 'Change password'}</button></form></section>}</>;
+  return <><PageHeading eyebrow="Account" title="Account security" description="Update the password used to sign in to SpindleTrack." />{!passwordUser ? <section className="max-w-2xl rounded-3xl border border-sky-100 bg-sky-50 p-6 text-sm leading-6 text-sky-900"><p className="font-semibold">Password sign-in is not enabled</p><p className="mt-2">{GOOGLE_ONLY_PASSWORD_MESSAGE}</p></section> : <section className="max-w-2xl rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8"><ErrorBanner error={error} />{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<form className="mt-5 space-y-4" onSubmit={submit}><TextField label="Current password" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /><TextField label="New password" type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /><p className="-mt-2 text-xs text-slate-500">At least 8 characters with one letter and one number.</p><TextField label="Confirm new password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /><button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Updating…' : 'Change password'}</button></form></section>}</>;
 }
 
 function RoleGuard({ roles, children }) {
@@ -458,10 +311,10 @@ function OwnerStaffPresenceCard() {
     return () => { active = false; };
   }, [shopIsActive, reload]);
   if (!shopIsActive) return null;
-  return <section className="mt-6 rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Staff presence</p><h2 className="mt-1 text-lg font-semibold">Your staff</h2><p className="mt-1 text-sm text-slate-500">Presence is scoped to your shop. Refresh to check the latest status.</p></div><button type="button" disabled={loading} onClick={() => setReload((value) => value + 1)} className="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Refresh</button></div>
-    {error && <div className="mt-4"><ErrorBanner error={error} onRetry={() => setReload((value) => value + 1)} /></div>}
-    {loading ? <LoadingState label="Loading staff presence…" compact /> : error ? null : !staff?.length ? <div className="mt-4"><EmptyState icon={Users} title="No staff accounts yet">Staff presence will appear here after staff accounts are assigned to your shop.</EmptyState></div> : <ul className="mt-4 divide-y divide-slate-100 rounded-2xl border border-slate-100">{staff.map((person, index) => <li key={`${person.name || 'staff'}-${index}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><div className="flex items-center gap-3"><span className={`h-2.5 w-2.5 rounded-full ${person.online ? 'bg-emerald-500' : 'bg-slate-300'}`} aria-hidden="true" /><div><p className="text-sm font-semibold text-ink">{person.name || 'Staff member'}</p><p className="mt-0.5 text-xs text-slate-500">Last seen: {lastSeenLabel(person.lastSeen)}</p></div></div><span role="status" className={`rounded-full px-2.5 py-1 text-xs font-semibold ${person.online ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{person.online ? 'Online' : 'Offline'}</span></li>)}</ul>}
-  </section>;
+  return <Card title="Your staff" className="mt-5" action={<button type="button" disabled={loading} onClick={() => setReload((value) => value + 1)} className="btn-secondary min-h-9 px-3 text-xs">Refresh</button>}>
+    {error && <div className="mb-4"><ErrorBanner error={error} onRetry={() => setReload((value) => value + 1)} /></div>}
+    {loading ? <LoadingState label="Loading staff presence…" compact /> : error ? null : !staff?.length ? <EmptyState icon={Users} title="No staff accounts yet">Staff presence will appear here after staff accounts are assigned to your shop.</EmptyState> : <div className="divide-y divide-line/70">{staff.map((person, index) => <ListRow key={`${person.name || 'staff'}-${index}`} primary={<span className="inline-flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${person.online ? 'bg-emerald-500' : 'bg-slate-300'}`} aria-hidden="true" />{person.name || 'Staff member'}</span>} secondary={`Last seen: ${lastSeenLabel(person.lastSeen)}`} status={<StatusChip tone={person.online ? 'success' : 'neutral'}>{person.online ? 'Online' : 'Offline'}</StatusChip>} />)}</div>}
+  </Card>;
 }
 function OwnerDashboard() {
   const { session } = useAuth(); const [registration, setRegistration] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [reload, setReload] = useState(0);
@@ -476,7 +329,7 @@ function OwnerDashboard() {
     DEACTIVATED: ['Shop deactivated', 'Your shop is deactivated. Shop operations are blocked; contact the platform administrator for assistance.'],
     ACTIVE: ['Shop is active', 'Your shop profile is ready. Manage services, staff, and shop orders from the sidebar.'],
   }[status] || ['Shop status', 'Your current shop status is shown below.'];
-  return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" description={registration.shopName} /><section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8"><div className="flex flex-wrap items-start justify-between gap-4"><div className="flex items-start gap-4"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 text-brand"><Store size={23} /></span><div><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Shop status</p><h2 className="mt-1 text-xl font-semibold">{registration.shopName}</h2></div></div><StatusPill status={status} /></div><div className={`mt-6 rounded-2xl p-5 ${status === 'PENDING' ? 'bg-amber-50' : status === 'REJECTED' || status === 'DEACTIVATED' ? 'bg-rose-50' : 'bg-emerald-50'}`}><h3 className="font-semibold text-ink">{copy[0]}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{copy[1]}</p></div>{status === 'REJECTED' && <div className="mt-5"><Link to="/shop-registration" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-teal-700">Edit and resubmit <ArrowRight size={16} /></Link></div>}{status === 'ACTIVE' && <p className="mt-5 text-sm text-slate-500">Shop profile is available in the sidebar. Services, staff, and orders are available for an active shop.</p>}</section></>;
+  return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" description={registration.shopName} /><section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8"><div className="flex flex-wrap items-start justify-between gap-4"><div className="flex items-start gap-4"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand"><Store size={23} /></span><div><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Shop status</p><h2 className="mt-1 text-xl font-semibold">{registration.shopName}</h2></div></div><StatusPill status={status} /></div><div className={`mt-6 rounded-2xl p-5 ${status === 'PENDING' ? 'bg-amber-50' : status === 'REJECTED' || status === 'DEACTIVATED' ? 'bg-rose-50' : 'bg-emerald-50'}`}><h3 className="font-semibold text-ink">{copy[0]}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{copy[1]}</p></div>{status === 'REJECTED' && <div className="mt-5"><Link to="/shop-registration" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-700">Edit and resubmit <ArrowRight size={16} /></Link></div>}{status === 'ACTIVE' && <p className="mt-5 text-sm text-slate-500">Shop profile is available in the sidebar. Services, staff, and orders are available for an active shop.</p>}</section></>;
 }
 
 const OWNER_DASHBOARD_TILES = [
@@ -487,14 +340,17 @@ const OWNER_DASHBOARD_TILES = [
   { id: 'profile', label: 'Shop Profile', icon: Store, summary: 'Edit shop details and location.' },
 ];
 
-function OwnerWorkspaceDashboard() {
+function OwnerWorkspaceDashboard({ initialPanel }) {
   const { session } = useAuth();
   const location = useLocation();
   const [registration, setRegistration] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
-  const [openPanel, setOpenPanel] = useState(location.state?.openPanel || null);
+  const [openPanel, setOpenPanel] = useState(initialPanel ?? location.state?.openPanel ?? null);
+  useEffect(() => {
+    if (initialPanel !== undefined) setOpenPanel(initialPanel);
+  }, [initialPanel]);
 
   useEffect(() => {
     let active = true;
@@ -531,15 +387,158 @@ function OwnerWorkspaceDashboard() {
   return <>
     <PageHeading eyebrow="Owner workspace" title="Shop dashboard" description="Manage your active laundry operation from one focused workspace." />
     <section className="rounded-3xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5" aria-label="Shop status">
-      <div className="flex flex-wrap items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-2xl bg-teal-50 text-brand"><Store size={21} /></span><div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Shop status</p><h2 className="truncate text-lg font-semibold text-ink">{registration.shopName}</h2></div><StatusPill status={status} /></div>
-      <div className={`mt-4 rounded-2xl px-4 py-3 ${status === 'PENDING' ? 'bg-amber-50' : status === 'REJECTED' || status === 'DEACTIVATED' ? 'bg-rose-50' : 'bg-emerald-50'}`}><p className="font-semibold text-ink">{statusCopy[0]}</p><p className="mt-1 text-sm leading-5 text-slate-600">{statusCopy[1]}</p>{status === 'REJECTED' && <Link to="/shop-registration" className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-teal-700">Edit and resubmit <ArrowRight size={14} /></Link>}</div>
+      <div className="flex flex-wrap items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-2xl bg-brand-50 text-brand"><Store size={21} /></span><div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Shop status</p><h2 className="truncate text-lg font-semibold text-ink">{registration.shopName}</h2></div><StatusPill status={status} /></div>
+      <div className={`mt-4 rounded-2xl px-4 py-3 ${status === 'PENDING' ? 'bg-amber-50' : status === 'REJECTED' || status === 'DEACTIVATED' ? 'bg-rose-50' : 'bg-emerald-50'}`}><p className="font-semibold text-ink">{statusCopy[0]}</p><p className="mt-1 text-sm leading-5 text-slate-600">{statusCopy[1]}</p>{status === 'REJECTED' && <Link to="/shop-registration" className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-700">Edit and resubmit <ArrowRight size={14} /></Link>}</div>
     </section>
-    {active && <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="list" aria-label="Owner workspace actions">{OWNER_DASHBOARD_TILES.map(({ id, label, icon: Icon, summary }) => <button key={id} type="button" role="listitem" onClick={() => setOpenPanel(id)} className="tile-card flex min-h-[170px] flex-col items-start gap-3 text-left" aria-haspopup="dialog"><span className="grid h-11 w-11 place-items-center rounded-xl bg-teal-50 text-brand"><Icon size={21} aria-hidden="true" /></span><div><p className="text-base font-semibold text-ink">{label}</p><p className="mt-1 max-w-xs text-xs leading-5 text-slate-500">{summary}</p></div><span className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-brand">Open <ArrowRight size={12} /></span></button>)}</div>}
+    {active && <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="list" aria-label="Owner workspace actions">{OWNER_DASHBOARD_TILES.map(({ id, label, icon: Icon, summary }) => <button key={id} type="button" role="listitem" onClick={() => setOpenPanel(id)} className="tile-card flex min-h-[170px] flex-col items-start gap-3 text-left" aria-haspopup="dialog"><span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand"><Icon size={21} aria-hidden="true" /></span><div><p className="text-base font-semibold text-ink">{label}</p><p className="mt-1 max-w-xs text-xs leading-5 text-slate-500">{summary}</p></div><span className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-brand">Open <ArrowRight size={12} /></span></button>)}</div>}
     <OwnerDashboardMetrics />
     <OwnerStaffPresenceCard />
     {active && openPanel && <FloatingPanel id={openPanel} title={panelTitles[openPanel]} description={panelDescriptions[openPanel]} onClose={() => setOpenPanel(null)}>{renderPanel()}</FloatingPanel>}
   </>;
 }
+const DASHBOARD_TIMEZONE = 'Asia/Manila';
+function dashboardDay(offset = 0) {
+  const value = new Date();
+  value.setDate(value.getDate() + offset);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: DASHBOARD_TIMEZONE }).format(value);
+}
+const dashboardIncome = (row) => Number(row?.income ?? row?.sales ?? row?.amount ?? 0);
+function dashboardDailySeries(rows, days = 14) {
+  const source = Array.isArray(rows) ? rows : [];
+  const byDate = new Map(source.map((row) => [String(row.date || row.day || row.period), dashboardIncome(row)]));
+  return Array.from({ length: days }, (_, index) => {
+    const date = dashboardDay(index - days + 1);
+    return { date, income: byDate.get(date) || 0 };
+  });
+}
+const dashboardOrderCount = (value) => { const count = Number(value || 0); return `${count} order${count === 1 ? '' : 's'}`; };
+
+function DashboardSparkline({ values }) {
+  const max = Math.max(...values, 1);
+  const points = values.map((value, index) => `${10 + (index / Math.max(values.length - 1, 1)) * 280},${70 - (value / max) * 55}`).join(' ');
+  return <svg viewBox="0 0 300 80" className="mt-4 h-16 w-full" role="img" aria-label="Paid income trend for the last seven days"><polyline points={points} fill="none" stroke="#FACC15" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+function ownerOrderChips(order) {
+  const stageTone = order.stage === 'CLAIMED' ? 'success' : order.stage === 'READY' ? 'info' : 'brand';
+  const paymentTone = order.paymentStatus === 'PAID' ? 'success' : order.paymentStatus === 'PENDING' ? 'info' : 'warning';
+  const paymentText = order.paymentStatus === 'PAID' ? 'Paid' : order.paymentStatus === 'PENDING' ? 'Pending online' : 'Unpaid';
+  return <><StatusChip tone={stageTone}>{stageDisplayLabel(order.stage)}</StatusChip><StatusChip tone={paymentTone}>{paymentText}</StatusChip></>;
+}
+
+function OwnerBentoDashboard() {
+  const [registration, setRegistration] = useState(null);
+  const [counts, setCounts] = useState({ services: 0, addOns: 0, orders: 0, staff: 0, pickup: 0 });
+  const [recentOrders, setRecentOrders] = useState([]);
+  const [metrics, setMetrics] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [metricsError, setMetricsError] = useState('');
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError(''); setMetricsError('');
+    const to = dashboardDay();
+    const params = { from: dashboardDay(-13), to, year: Number(to.slice(0, 4)), timezone: DASHBOARD_TIMEZONE };
+    Promise.allSettled([
+      api.get('/api/shops/mine/registration'),
+      api.get('/api/shops/services'),
+      api.get('/api/shops/add-ons'),
+      api.get('/api/shops/orders', { params: { page: 0 } }),
+      api.get('/api/shops/mine/staff'),
+      api.get('/api/shops/mine/ready-orders'),
+      api.get('/api/shops/mine/reports', { params }),
+    ]).then(([registrationResult, servicesResult, addOnsResult, ordersResult, staffResult, readyResult, reportsResult]) => {
+      if (!active) return;
+      if (registrationResult.status === 'rejected') {
+        setError(apiErrorMessage(registrationResult.reason)); setLoading(false); return;
+      }
+      const list = (result) => (result.status === 'fulfilled' && Array.isArray(result.value.data) ? result.value.data : []);
+      const paged = ordersResult.status === 'fulfilled' ? normalizePagedRows(ordersResult.value.data) : null;
+      const ready = readyResult.status === 'fulfilled' ? normalizeReadyOrderLists(readyResult.value.data) : null;
+      setRegistration(registrationResult.value.data);
+      setCounts({
+        services: list(servicesResult).filter((row) => row.active !== false).length,
+        addOns: list(addOnsResult).filter((row) => row.active !== false).length,
+        orders: paged?.totalElements ?? 0,
+        staff: list(staffResult).length,
+        pickup: ready?.unclaimed?.length ?? 0,
+      });
+      setRecentOrders((paged?.content || []).slice(0, 5));
+      if (reportsResult.status === 'fulfilled') setMetrics(reportsResult.value.data || {});
+      else setMetricsError(apiErrorMessage(reportsResult.reason, 'Shop metrics could not be loaded.'));
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [reload]);
+
+  if (loading && !registration) return <LoadingState label="Loading your shop dashboard…" />;
+  if (error && !registration) return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" description="Manage your active shop's operations from one focused workspace." /><ErrorBanner error={error} onRetry={() => setReload((value) => value + 1)} /></>;
+  if (!registration) return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" /><EmptyState title="No shop registration found">Ask the platform administrator to check the shop linked to your account.</EmptyState></>;
+
+  const status = registration.status;
+  const statusCopy = {
+    PENDING: ['Waiting for approval', 'Your registration has been received. Shop operations become available after platform review.'],
+    REJECTED: ['Changes requested', registration.rejectionReason || 'Review the administrator’s note, update your details or documents, and resubmit.'],
+    DEACTIVATED: ['Shop deactivated', 'Your shop is deactivated. Shop operations are blocked; contact the platform administrator for assistance.'],
+    ACTIVE: ['Shop is active', 'Your shop profile is ready. Manage services, staff, and shop orders from the dashboard.'],
+  }[status] || ['Shop status', 'Your current shop status is shown below.'];
+  const statusAlertTone = status === 'PENDING' ? 'border-amber-200 bg-amber-50' : status === 'REJECTED' || status === 'DEACTIVATED' ? 'border-rose-200 bg-rose-50' : 'border-emerald-200 bg-emerald-50';
+  const daily = dashboardDailySeries(metrics?.daily || metrics?.dailySales || metrics?.days, 14);
+  const hasDaily = daily.some((row) => row.income > 0);
+  const refresh = () => setReload((value) => value + 1);
+
+  return <>
+    <PageHeading
+      eyebrow="Owner workspace"
+      title="Shop dashboard"
+      description="Manage your active shop's operations from one focused workspace."
+      action={<Link to="/shop-registration" className="inline-flex items-center gap-2 text-xs font-semibold text-brand hover:text-brand-700"><StatusPill status={status} /><span className="hidden sm:inline">Registration status</span></Link>}
+    />
+    {status !== 'ACTIVE' && (
+      <div role="status" className={`mb-5 rounded-2xl border px-4 py-3 ${statusAlertTone}`}>
+        <p className="font-semibold text-ink">{statusCopy[0]}</p>
+        <p className="mt-1 text-sm leading-5 text-slate-600">{statusCopy[1]}</p>
+        {status === 'REJECTED' && <Link to="/shop-registration" className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-700">Edit and resubmit <ArrowRight size={14} /></Link>}
+      </div>
+    )}
+    {metricsError && <p role="alert" className="mb-5 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{metricsError}</p>}
+    <div className="bento-grid">
+      <HeroCard eyebrow="Income today" value={metrics ? formatPeso(metrics.today?.income ?? 0) : '—'} description={metrics ? `${dashboardOrderCount(metrics.today?.orderCount)} created today.` : 'Loading today’s income…'}>
+        {hasDaily ? <DashboardSparkline values={daily.slice(-7).map((row) => row.income)} /> : <p className="mt-4 text-xs text-brand-100">Paid income recorded today will appear as a trend here.</p>}
+        <p className="mt-2 text-xs text-brand-100">{metrics ? `${formatPeso(metrics.thisMonth?.income ?? 0)} paid this month · based on recorded PAID payments.` : 'Income is based on recorded PAID payments.'}</p>
+      </HeroCard>
+      <StatCard label="Orders" value={counts.orders} caption="Shop orders" to="/owner/orders" />
+      <StatCard label="Services and Add-ons" value={counts.services + counts.addOns} caption={`${counts.services} services · ${counts.addOns} add-ons`} to="/owner/services" />
+      <StatCard label="Staff" value={counts.staff} caption="Assigned to your shop" to="/owner/staff" />
+      <StatCard label="Pickup Queue" value={counts.pickup} caption="Awaiting customer pickup" to="/owner/unclaimed" />
+      <Card
+        title="Recent orders"
+        className="bento-col-4"
+        action={<div className="flex items-center gap-3"><button type="button" onClick={refresh} disabled={loading} className="btn-secondary min-h-9 px-3 text-xs">Refresh</button><Link to="/owner/orders" className="inline-flex items-center gap-1 text-xs font-semibold text-brand">View all <ArrowRight size={13} /></Link></div>}
+      >
+        {!recentOrders.length ? <EmptyState icon={ClipboardList} title="No orders yet">New shop orders will appear here.</EmptyState> : (
+          <div className="divide-y divide-line/70">
+            {recentOrders.map((order) => (
+              <ListRow
+                key={order.id}
+                to={`/owner/orders/${encodeURIComponent(order.id)}`}
+                primary={`${order.orderCode} · ${order.customerName || 'Customer'}`}
+                secondary={`${order.serviceName || 'Laundry service'} · ${order.createdAt ? new Date(order.createdAt).toLocaleString() : ''}`}
+                meta={<OrderQuantityBadge order={order} />}
+                status={ownerOrderChips(order)}
+                amount={formatPeso(order.totalPrice)}
+              />
+            ))}
+          </div>
+        )}
+      </Card>
+    </div>
+    <OwnerStaffPresenceCard />
+  </>;
+}
+
 function validateFiles(files, currentCount = 0) {
   if (files.length < 1) return 'Choose at least one JPG, PNG, or PDF file.';
   if (currentCount + files.length > 5) return 'A registration can have no more than five documents total.';
@@ -561,7 +560,7 @@ function ShopRegistrationPage() {
   const updateMunicipality = (e) => setForm((prev) => ({ ...prev, municipality: e.target.value, province: prev.province || DEFAULT_PROVINCE }));
   const selectFiles = (e) => { const list = Array.from(e.target.files || []); const problem = list.length > 5 ? 'Choose no more than five documents.' : validateFiles(list); if (problem) { setError(problem); setFiles([]); e.target.value = ''; return; } setError(''); setFiles(list); };
   const submit = async (e) => { e.preventDefault(); setBusy(true); setError(''); setNotice(''); try { const problem = validateFiles(files); if (problem) throw new Error(problem); const payload = new FormData(); payload.append('shop', new Blob([JSON.stringify(form)], { type: 'application/json' })); files.forEach((file) => payload.append('documents', file)); await api.post('/api/shops/register', payload); const next = await syncSession(firebaseUser); setNotice('Your shop registration was submitted for review.'); navigate(homeFor(next), { replace: true }); } catch (reason) { setError(apiErrorMessage(reason, 'Shop registration could not be submitted.')); } finally { setBusy(false); } };
-  return <><PageHeading eyebrow="Customer" title="Register your shop" description="Submit your shop profile and verification documents for platform review." /><section className="max-w-3xl rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8"><div className="mb-6 flex items-start gap-3 rounded-2xl bg-teal-50 p-4 text-sm leading-6 text-teal-900"><ShieldCheck size={19} className="mt-0.5 shrink-0" /><p>One registration per eligible customer account. Once submitted, your account becomes the shop owner account.</p></div><ErrorBanner error={error} />{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<form onSubmit={submit} className="mt-6 space-y-5"><TextField label="Shop name" required maxLength={160} autoComplete="organization" placeholder="e.g. Fresh Fold Laundry" value={form.shopName} onChange={update('shopName')} /><TextAreaField label="Shop address" required maxLength={500} rows={3} autoComplete="street-address" placeholder="Street, barangay, city, and province" value={form.address} onChange={update('address')} /><MunicipalityFields municipality={form.municipality} province={form.province} onMunicipalityChange={updateMunicipality} onProvinceChange={update('province')} /><TextField label="Contact number" required type="tel" minLength={7} maxLength={32} autoComplete="tel" placeholder="e.g. +63 917 000 0000" value={form.contactNumber} onChange={update('contactNumber')} /><DocumentUploader files={files} onChange={selectFiles} /><button disabled={busy} className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white hover:bg-teal-700 disabled:opacity-60">{busy ? <><LoaderCircle size={18} className="animate-spin" />Submitting…</> : <>Submit for review <ArrowRight size={17} /></>}</button></form></section></>;
+  return <><PageHeading eyebrow="Customer" title="Register your shop" description="Submit your shop profile and verification documents for platform review." /><Card className="max-w-3xl"><div className="mb-6 flex items-start gap-3 rounded-2xl bg-brand-50 p-4 text-sm leading-6 text-brand-900"><ShieldCheck size={19} className="mt-0.5 shrink-0" /><p>One registration per eligible customer account. Once submitted, your account becomes the shop owner account.</p></div><ErrorBanner error={error} />{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<form onSubmit={submit} className="mt-6 space-y-5"><TextField label="Shop name" required maxLength={160} autoComplete="organization" placeholder="e.g. Fresh Fold Laundry" value={form.shopName} onChange={update('shopName')} /><TextAreaField label="Shop address" required maxLength={500} rows={3} autoComplete="street-address" placeholder="Street, barangay, city, and province" value={form.address} onChange={update('address')} /><MunicipalityFields municipality={form.municipality} province={form.province} onMunicipalityChange={updateMunicipality} onProvinceChange={update('province')} /><TextField label="Contact number" required type="tel" minLength={7} maxLength={32} autoComplete="tel" placeholder="e.g. +63 917 000 0000" value={form.contactNumber} onChange={update('contactNumber')} /><DocumentUploader files={files} onChange={selectFiles} /><button disabled={busy} className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60">{busy ? <><LoaderCircle size={18} className="animate-spin" />Submitting…</> : <>Submit for review <ArrowRight size={17} /></>}</button></form></Card></>;
 }
 async function openPrivateDocument(document) {
   const { data } = await api.get(`/api/shops/documents/${document.id}`, { responseType: 'blob' });
@@ -592,9 +591,9 @@ function RegistrationStatusPage() {
   };
   const resubmit = async (e) => { e.preventDefault(); setBusy(true); setError(''); setNotice(''); try { if (existing.length + files.length < 1) throw new Error('A resubmission must retain or include at least one verification document.'); if (existing.length + files.length > 5) throw new Error('A registration can have no more than five documents total.'); const payload = new FormData(); payload.append('shop', new Blob([JSON.stringify(form)], { type: 'application/json' })); files.forEach((file) => payload.append('documents', file)); await api.put('/api/shops/mine/registration', payload); setFiles([]); setNotice('Your updated registration has been resubmitted for review.'); setReload((v) => v + 1); } catch (e2) { setError(apiErrorMessage(e2, 'The registration could not be resubmitted.')); } finally { setBusy(false); } };
   if (loading) return <LoadingState label="Loading registration status…" />;
-  return <><Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} /><PageHeading eyebrow="Owner workspace" title="Shop registration" description="Review your status, documents, and any requested changes." /><ErrorBanner error={error} onRetry={() => setReload((v) => v + 1)} />{notice && <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}{!registration ? <EmptyState title="Registration not found" icon={Store}>No shop registration is attached to this owner account.</EmptyState> : <div className="grid gap-6 xl:grid-cols-[.9fr_1.1fr]"><section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-soft"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Current status</p><h2 className="mt-2 text-xl font-semibold">{registration.shopName}</h2></div><StatusPill status={registration.status} /></div><div className={`mt-5 rounded-2xl p-4 text-sm leading-6 ${registration.status === 'PENDING' ? 'bg-amber-50 text-amber-900' : registration.status === 'REJECTED' || registration.status === 'DEACTIVATED' ? 'bg-rose-50 text-rose-900' : 'bg-emerald-50 text-emerald-900'}`}>{registration.status === 'PENDING' ? 'Your registration is waiting for platform review.' : registration.status === 'REJECTED' ? registration.rejectionReason || 'Please update your registration and resubmit.' : registration.status === 'DEACTIVATED' ? 'This shop is deactivated. Shop operations are blocked; contact the platform administrator.' : 'Your shop registration is active.'}</div><dl className="mt-5 space-y-4 text-sm"><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Address</dt><dd className="mt-1 text-slate-700">{registration.address}</dd></div>{(registration.municipality || registration.province) && <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Municipality / Province</dt><dd className="mt-1 text-slate-700">{[registration.municipality, registration.province].filter(Boolean).join(', ')}</dd></div>}<div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Contact</dt><dd className="mt-1 text-slate-700">{registration.contactNumber}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Registered</dt><dd className="mt-1 text-slate-700">{dateLabel(registration.registeredAt)}</dd></div></dl></section><section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-soft"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Private files</p><h2 className="mt-1 text-lg font-semibold">Verification documents</h2></div><span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">{existing.length}/5</span></div>{existing.length === 0 ? <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No documents are attached.</p> : <ul className="mt-4 divide-y divide-slate-100 rounded-2xl border border-slate-100">{existing.map((doc) => <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 p-3"><div className="flex min-w-0 items-center gap-3"><FileText size={18} className="shrink-0 text-brand" /><div className="min-w-0"><p className="truncate text-sm font-medium">{doc.originalFilename}</p><p className="text-xs text-slate-500">{doc.contentType} · {(doc.sizeBytes / (1024 * 1024)).toFixed(2)} MB</p></div></div><div className="flex gap-1"><button type="button" onClick={() => download(doc)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-teal-50"><Download size={14} />Open</button>{registration.status === 'REJECTED' && <button type="button" disabled={busy} onClick={() => setPendingRemoval(doc)} className="min-h-9 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Remove</button>}</div></li>)}</ul>}
+  return <><Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} /><PageHeading eyebrow="Owner workspace" title="Shop registration" description="Review your status, documents, and any requested changes." /><ErrorBanner error={error} onRetry={() => setReload((v) => v + 1)} />{notice && <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}{!registration ? <EmptyState title="Registration not found" icon={Store}>No shop registration is attached to this owner account.</EmptyState> : <div className="grid gap-6 xl:grid-cols-[.9fr_1.1fr]"><section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-soft"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Current status</p><h2 className="mt-2 text-xl font-semibold">{registration.shopName}</h2></div><StatusPill status={registration.status} /></div><div className={`mt-5 rounded-2xl p-4 text-sm leading-6 ${registration.status === 'PENDING' ? 'bg-amber-50 text-amber-900' : registration.status === 'REJECTED' || registration.status === 'DEACTIVATED' ? 'bg-rose-50 text-rose-900' : 'bg-emerald-50 text-emerald-900'}`}>{registration.status === 'PENDING' ? 'Your registration is waiting for platform review.' : registration.status === 'REJECTED' ? registration.rejectionReason || 'Please update your registration and resubmit.' : registration.status === 'DEACTIVATED' ? 'This shop is deactivated. Shop operations are blocked; contact the platform administrator.' : 'Your shop registration is active.'}</div><dl className="mt-5 space-y-4 text-sm"><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Address</dt><dd className="mt-1 text-slate-700">{registration.address}</dd></div>{(registration.municipality || registration.province) && <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Municipality / Province</dt><dd className="mt-1 text-slate-700">{[registration.municipality, registration.province].filter(Boolean).join(', ')}</dd></div>}<div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Contact</dt><dd className="mt-1 text-slate-700">{registration.contactNumber}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Registered</dt><dd className="mt-1 text-slate-700">{dateLabel(registration.registeredAt)}</dd></div></dl></section><section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-soft"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Private files</p><h2 className="mt-1 text-lg font-semibold">Verification documents</h2></div><span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">{existing.length}/5</span></div>{existing.length === 0 ? <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No documents are attached.</p> : <ul className="mt-4 divide-y divide-slate-100 rounded-2xl border border-slate-100">{existing.map((doc) => <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 p-3"><div className="flex min-w-0 items-center gap-3"><FileText size={18} className="shrink-0 text-brand" /><div className="min-w-0"><p className="truncate text-sm font-medium">{doc.originalFilename}</p><p className="text-xs text-slate-500">{doc.contentType} · {(doc.sizeBytes / (1024 * 1024)).toFixed(2)} MB</p></div></div><div className="flex gap-1"><button type="button" onClick={() => download(doc)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-brand-50"><Download size={14} />Open</button>{registration.status === 'REJECTED' && <button type="button" disabled={busy} onClick={() => setPendingRemoval(doc)} className="min-h-9 rounded-lg px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Remove</button>}</div></li>)}</ul>}
     <p className="mt-3 text-xs leading-5 text-slate-400">Documents are downloaded through the authenticated API; no public file URL is used.</p>
-    {registration.status === 'REJECTED' && <form onSubmit={resubmit} className="mt-6 space-y-4 border-t border-slate-100 pt-5"><div><h3 className="font-semibold">Edit and resubmit</h3><p className="mt-1 text-xs leading-5 text-slate-500">Update the shop details and/or documents requested by the administrator.</p></div><TextField label="Shop name" required maxLength={160} value={form.shopName} onChange={update('shopName')} /><TextAreaField label="Shop address" required maxLength={500} rows={3} value={form.address} onChange={update('address')} /><MunicipalityFields municipality={form.municipality} province={form.province} onMunicipalityChange={updateMunicipality} onProvinceChange={update('province')} /><TextField label="Contact number" required type="tel" minLength={7} maxLength={32} value={form.contactNumber} onChange={update('contactNumber')} /><DocumentUploader files={files} onChange={selectFiles} existingCount={existing.length} title="Add verification documents" /><button disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60">{busy ? 'Resubmitting…' : 'Resubmit for review'}</button></form>}</section></div>}{pendingRemoval && <ConfirmDialog
+    {registration.status === 'REJECTED' && <form onSubmit={resubmit} className="mt-6 space-y-4 border-t border-slate-100 pt-5"><div><h3 className="font-semibold">Edit and resubmit</h3><p className="mt-1 text-xs leading-5 text-slate-500">Update the shop details and/or documents requested by the administrator.</p></div><TextField label="Shop name" required maxLength={160} value={form.shopName} onChange={update('shopName')} /><TextAreaField label="Shop address" required maxLength={500} rows={3} value={form.address} onChange={update('address')} /><MunicipalityFields municipality={form.municipality} province={form.province} onMunicipalityChange={updateMunicipality} onProvinceChange={update('province')} /><TextField label="Contact number" required type="tel" minLength={7} maxLength={32} value={form.contactNumber} onChange={update('contactNumber')} /><DocumentUploader files={files} onChange={selectFiles} existingCount={existing.length} title="Add verification documents" /><button disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Resubmitting…' : 'Resubmit for review'}</button></form>}</section></div>}{pendingRemoval && <ConfirmDialog
     title="Remove verification document?"
     message={`Remove "${pendingRemoval.originalFilename}" from ${registration.shopName}? This cannot be undone.`}
     confirmLabel="Remove"
@@ -770,7 +769,7 @@ function ShopProfilePage({ embedded = false }) {
     {error && <ErrorBanner error={error} onRetry={() => setReload((v) => v + 1)} />}
     {!profile ? !error && <EmptyState icon={Store} title="Shop profile unavailable">No profile is available for this account.</EmptyState> : <div className="mx-auto max-w-5xl">
       <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-5"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-teal-50 text-brand"><Store size={21} /></span><div><h2 className="font-semibold">Shop profile</h2><p className="text-xs text-slate-500">Changes are limited to your assigned shop.</p></div></div><StatusPill status={profile.status} /></div>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-5"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand"><Store size={21} /></span><div><h2 className="font-semibold">Shop profile</h2><p className="text-xs text-slate-500">Changes are limited to your assigned shop.</p></div></div><StatusPill status={profile.status} /></div>
         <section aria-label="Shop image" className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-slate-100 bg-slate-50 p-4">
           <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-white text-brand">
             {imagePreview ? <img src={imagePreview} alt={`${profile.name || 'Shop'} profile`} className="h-full w-full object-cover" /> : <Store size={30} aria-hidden="true" />}
@@ -794,7 +793,7 @@ function ShopProfilePage({ embedded = false }) {
             <section className="rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="mb-4"><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Shop identity</p><p className="mt-1 text-xs text-slate-500">The public name and contact number customers will see.</p></div><div className="space-y-4"><TextField label="Shop name" required maxLength={160} value={form.name} onChange={update('name')} /><TextField label="Contact number" required type="tel" minLength={7} maxLength={32} value={form.contactNumber} onChange={update('contactNumber')} /></div></section>
             <section className="rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="mb-4"><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Address</p><p className="mt-1 text-xs text-slate-500">Use the address and municipality where the shop operates.</p></div><div className="space-y-4"><TextAreaField label="Shop address" required maxLength={500} rows={3} value={form.address} onChange={update('address')} /><MunicipalityFields municipality={form.municipality} province={form.province} onMunicipalityChange={updateMunicipality} onProvinceChange={update('province')} /></div></section>
           </div>
-          <section className="mt-5 rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Map location</p><p className="mt-1 text-xs text-slate-500">Optional location used for the public directory and distance search.</p>{profile.latitude != null && <p className="mt-2 text-xs text-slate-500">Saved coordinates: {Number(profile.latitude).toFixed(5)}, {Number(profile.longitude).toFixed(5)}</p>}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={useMyLocation} className="btn-secondary min-h-9 px-3 text-xs"><MapPin size={14} className="text-brand" />Use my location</button><button type="button" onClick={() => setShowMap((v) => !v)} className="min-h-9 rounded-xl border border-teal-200 px-3 text-xs font-semibold text-teal-800 hover:bg-teal-50">{showMap ? 'Hide map' : 'Pick on map'}</button>{(form.latitude || form.longitude) && <button type="button" onClick={clearCoords} className="btn-danger min-h-9 px-3 text-xs">Clear</button>}</div></div>{geoStatus && <p className="mt-2 text-xs text-slate-500" role="status">{geoStatus}</p>}<div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="block text-xs font-medium text-slate-700">Latitude <span className="font-normal text-slate-400">(-90 to 90)</span><input type="number" step="any" min="-90" max="90" value={form.latitude} onChange={update('latitude')} placeholder="e.g. 10.3772" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-teal-50" /></label><label className="block text-xs font-medium text-slate-700">Longitude <span className="font-normal text-slate-400">(-180 to 180)</span><input type="number" step="any" min="-180" max="180" value={form.longitude} onChange={update('longitude')} placeholder="e.g. 123.9578" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-teal-50" /></label></div>{showMap && <div className="mt-4"><p className="mb-2 text-xs text-slate-500">Click anywhere on the map or drag the pin to set your shop's location.</p><LocationPickerWrapper lat={coordsValid ? previewLat : null} lng={coordsValid ? previewLng : null} onChange={handleMapChange} /></div>}</section>
+          <section className="mt-5 rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Map location</p><p className="mt-1 text-xs text-slate-500">Optional location used for the public directory and distance search.</p>{profile.latitude != null && <p className="mt-2 text-xs text-slate-500">Saved coordinates: {Number(profile.latitude).toFixed(5)}, {Number(profile.longitude).toFixed(5)}</p>}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={useMyLocation} className="btn-secondary min-h-9 px-3 text-xs"><MapPin size={14} className="text-brand" />Use my location</button><button type="button" onClick={() => setShowMap((v) => !v)} className="min-h-9 rounded-xl border border-brand-200 px-3 text-xs font-semibold text-brand-800 hover:bg-brand-50">{showMap ? 'Hide map' : 'Pick on map'}</button>{(form.latitude || form.longitude) && <button type="button" onClick={clearCoords} className="btn-danger min-h-9 px-3 text-xs">Clear</button>}</div></div>{geoStatus && <p className="mt-2 text-xs text-slate-500" role="status">{geoStatus}</p>}<div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="block text-xs font-medium text-slate-700">Latitude <span className="font-normal text-slate-400">(-90 to 90)</span><input type="number" step="any" min="-90" max="90" value={form.latitude} onChange={update('latitude')} placeholder="e.g. 10.3772" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand-light/30" /></label><label className="block text-xs font-medium text-slate-700">Longitude <span className="font-normal text-slate-400">(-180 to 180)</span><input type="number" step="any" min="-180" max="180" value={form.longitude} onChange={update('longitude')} placeholder="e.g. 123.9578" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand-light/30" /></label></div>{showMap && <div className="mt-4"><p className="mb-2 text-xs text-slate-500">Click anywhere on the map or drag the pin to set your shop's location.</p><LocationPickerWrapper lat={coordsValid ? previewLat : null} lng={coordsValid ? previewLng : null} onChange={handleMapChange} /></div>}</section>
           <footer className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5"><p className="text-xs text-slate-400">Changes apply to your assigned shop.</p><button disabled={busy} className="btn-primary min-h-11 px-5">{busy ? 'Saving…' : 'Save changes'}</button></footer>
         </form>
       </section>
@@ -803,11 +802,75 @@ function ShopProfilePage({ embedded = false }) {
 }
 
 function AdminShopsPage() {
-  const [statusFilter, setStatusFilter] = useState(''); const [query, setQuery] = useState(''); const [submittedQuery, setSubmittedQuery] = useState(''); const [page, setPage] = useState(0); const [data, setData] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [reload, setReload] = useState(0);
+  const [searchParams] = useSearchParams();
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '');
+  const [query, setQuery] = useState('');
+  const [submittedQuery, setSubmittedQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
   useEffect(() => { let active = true; setLoading(true); setError(''); api.get('/api/admin/shops', { params: { ...(statusFilter ? { status: statusFilter } : {}), ...(submittedQuery ? { search: submittedQuery } : {}), page } }).then(({ data: result }) => { if (active) setData(result); }).catch((e) => { if (active) setError(apiErrorMessage(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [statusFilter, submittedQuery, page, reload]);
   const doSearch = (e) => { e.preventDefault(); setPage(0); setSubmittedQuery(query.trim()); };
   const rows = data?.content || []; const size = data?.size || 20; const total = data?.totalElements || 0; const pages = Math.max(1, Math.ceil(total / size));
-  return <><PageHeading eyebrow="Platform administration" title="Shops" description="Review shop profiles, owners, staff, documents, and aggregate counts." /><section className="rounded-3xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5"><form onSubmit={doSearch} className="grid gap-3 sm:grid-cols-[minmax(220px,1fr)_190px_auto]"><label className="relative block"><span className="sr-only">Search shops</span><Search size={17} className="absolute left-3 top-3.5 text-slate-400" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search shop, owner, or email" className="min-h-11 w-full rounded-xl border border-slate-200 pl-10 pr-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-teal-50" /></label><label><span className="sr-only">Filter by status</span><select value={statusFilter} onChange={(e) => { setPage(0); setStatusFilter(e.target.value); }} className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-brand focus:ring-4 focus:ring-teal-50"><option value="">All statuses · Pending first</option>{['PENDING', 'ACTIVE', 'REJECTED', 'DEACTIVATED'].map((s) => <option key={s} value={s}>{prettyStatus(s)}</option>)}</select></label><button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-teal-700"><Search size={16} />Search</button></form></section><div className="mt-5">{error && <ErrorBanner error={error} onRetry={() => setReload((v) => v + 1)} />}{loading ? <LoadingState label="Loading shops…" /> : !rows.length ? <div className="mt-4"><EmptyState icon={Store} title="No shops found">Try changing the search or status filter.</EmptyState></div> : <><div className="mt-4 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-soft"><div className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><div><h2 className="font-semibold">Shop registrations</h2><p className="mt-0.5 text-xs text-slate-500">{total} total</p></div><span className="text-xs text-slate-500">Page {page + 1} of {pages}</span></div><div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-slate-50 text-[10px] uppercase tracking-[.13em] text-slate-400"><tr><th className="px-5 py-3 font-bold">Shop</th><th className="px-4 py-3 font-bold">Owner</th><th className="px-4 py-3 font-bold">Email</th><th className="px-4 py-3 font-bold">Registered</th><th className="px-4 py-3 font-bold">Status</th><th className="px-4 py-3 text-right font-bold">Staff</th><th className="px-4 py-3 text-right font-bold">Orders</th><th className="px-5 py-3" /></tr></thead><tbody className="divide-y divide-slate-100">{rows.map((shop) => <tr key={shop.id} className="hover:bg-slate-50/70"><td className="px-5 py-4"><Link className="font-semibold text-ink hover:text-brand" to={`/admin/shops/${shop.id}`}>{shop.name}</Link><p className="mt-1 text-xs text-slate-400">ID {shop.id}</p></td><td className="px-4 py-4 text-slate-700">{shop.ownerName || '—'}</td><td className="px-4 py-4 text-slate-500">{shop.ownerEmail || '—'}</td><td className="px-4 py-4 whitespace-nowrap text-slate-500">{dateLabel(shop.registrationDate)}</td><td className="px-4 py-4"><StatusPill status={shop.status} /></td><td className="px-4 py-4 text-right tabular-nums">{shop.staffCount}</td><td className="px-4 py-4 text-right tabular-nums">{orderCountLabel(shop.orderCount)}</td><td className="px-5 py-4"><Link to={`/admin/shops/${shop.id}`} className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-brand">Details <ArrowRight size={14} /></Link></td></tr>)}</tbody></table></div><div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3"><p className="text-xs text-slate-500">Showing {rows.length} of {total}</p><div className="flex gap-2"><button type="button" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-40"><ChevronLeft size={15} />Previous</button><button type="button" disabled={page + 1 >= pages} onClick={() => setPage((p) => Math.min(pages - 1, p + 1))} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-40">Next<ChevronRight size={15} /></button></div></div></div></>}</div></>;
+  return <>
+    <PageHeading eyebrow="Platform administration" title="Shops" description="Review shop profiles, owners, staff, documents and aggregate counts." />
+    <Card>
+      <form onSubmit={doSearch} className="grid gap-3 sm:grid-cols-[minmax(220px,1fr)_190px_auto]">
+        <label className="relative block">
+          <span className="sr-only">Search shops</span>
+          <Search size={17} className="absolute left-3 top-3.5 text-slate-400" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search shop name, owner or email" className="field-input pl-10" />
+        </label>
+        <label>
+          <span className="sr-only">Filter by status</span>
+          <select value={statusFilter} onChange={(e) => { setPage(0); setStatusFilter(e.target.value); }} className="field-input">
+            <option value="">All statuses · Pending first</option>
+            {['PENDING', 'ACTIVE', 'REJECTED', 'DEACTIVATED'].map((s) => <option key={s} value={s}>{prettyStatus(s)}</option>)}
+          </select>
+        </label>
+        <button className="btn-primary min-h-11 px-4 text-sm"><Search size={16} />Search</button>
+      </form>
+    </Card>
+    <div className="mt-5">
+      {error && <ErrorBanner error={error} onRetry={() => setReload((v) => v + 1)} />}
+      {loading ? <LoadingState label="Loading shops…" /> : error ? null : !rows.length ? <div className="mt-4"><EmptyState icon={Store} title="No shops found">Try changing the search or status filter.</EmptyState></div> : <>
+        <section className="mt-4 overflow-hidden rounded-[26px] border border-line bg-surface shadow-soft">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
+            <div><h2 className="card-title">Shop registrations</h2><p className="mt-0.5 text-xs text-slate-500">{total} total</p></div>
+            <span className="text-xs text-slate-500">Page {page + 1} of {pages}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[850px] text-left text-sm">
+              <thead className="bg-slate-50 text-[10px] uppercase tracking-[.13em] text-slate-400">
+                <tr><th className="px-5 py-3 font-bold">Shop</th><th className="px-4 py-3 font-bold">Owner</th><th className="px-4 py-3 font-bold">Email</th><th className="px-4 py-3 font-bold">Registered</th><th className="px-4 py-3 font-bold">Status</th><th className="px-4 py-3 text-right font-bold">Staff</th><th className="px-4 py-3 text-right font-bold">Orders</th><th className="px-5 py-3" /></tr>
+              </thead>
+              <tbody className="divide-y divide-line/70">
+                {rows.map((shop) => <tr key={shop.id} className="hover:bg-slate-50/70">
+                  <td className="px-5 py-4"><Link className="font-semibold text-ink hover:text-brand" to={`/admin/shops/${shop.id}`}>{shop.name}</Link><p className="mt-1 max-w-[260px] truncate text-xs text-slate-400">{shop.address || `ID ${shop.id}`}</p></td>
+                  <td className="px-4 py-4 text-slate-700">{shop.ownerName || '—'}</td>
+                  <td className="px-4 py-4 text-slate-500">{shop.ownerEmail || '—'}</td>
+                  <td className="whitespace-nowrap px-4 py-4 text-slate-500">{dateLabel(shop.registrationDate)}</td>
+                  <td className="px-4 py-4"><StatusPill status={shop.status} /></td>
+                  <td className="px-4 py-4 text-right tabular-nums">{shop.staffCount}</td>
+                  <td className="px-4 py-4 text-right tabular-nums">{orderCountLabel(shop.orderCount)}</td>
+                  <td className="px-5 py-4"><Link to={`/admin/shops/${shop.id}`} className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-brand">Details <ArrowRight size={14} /></Link></td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
+            <p className="text-xs text-slate-500">Showing {rows.length} of {total}</p>
+            <div className="flex gap-2">
+              <button type="button" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))} className="btn-secondary min-h-9 px-3 text-xs"><ChevronLeft size={15} />Previous</button>
+              <button type="button" disabled={page + 1 >= pages} onClick={() => setPage((p) => Math.min(pages - 1, p + 1))} className="btn-secondary min-h-9 px-3 text-xs">Next<ChevronRight size={15} /></button>
+            </div>
+          </div>
+        </section>
+      </>}
+    </div>
+  </>;
 }
 function AdminShopDetailPage() {
   const { id } = useParams();
@@ -849,23 +912,32 @@ function AdminShopDetailPage() {
   if (!shop) return <><Link to="/admin/shops" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-brand"><ArrowLeft size={16} />Back to shops</Link><ErrorBanner error={error || 'Shop details are unavailable.'} onRetry={() => setReload((value) => value + 1)} /></>;
   return <>
     <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
-    <Link to="/admin/shops" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-brand hover:text-teal-800"><ArrowLeft size={16} />Back to shops</Link>
+    <Link to="/admin/shops" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-brand hover:text-brand-800"><ArrowLeft size={16} />Back to shops</Link>
     <PageHeading eyebrow={`Shop ID ${shop.id}`} title={shop.name} description="Administrative shop profile and verification details." action={<StatusPill status={shop.status} />} />
     {error && <div className="mb-5"><ErrorBanner error={error} onRetry={() => setReload((value) => value + 1)} /></div>}
-    <div className="mb-6 flex flex-wrap gap-2">
-      {shop.status === 'PENDING' && <>
-        <button disabled={busy} onClick={() => beginAction('approve')} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"><BadgeCheck size={16} />Approve</button>
-        <button disabled={busy} onClick={() => beginAction('reject')} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-200 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Reject</button>
-      </>}
-      {shop.status === 'ACTIVE' && <button disabled={busy} onClick={() => beginAction('deactivate')} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-200 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"><AlertTriangle size={16} />Deactivate</button>}
-      {shop.status === 'DEACTIVATED' && <button disabled={busy} onClick={() => beginAction('activate')} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"><BadgeCheck size={16} />Activate</button>}
-    </div>
+    <Card className="mb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="card-title">Shop actions</h2>
+          <p className="mt-1 text-sm text-slate-500">Approve, reject, or change this shop's platform status.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {shop.status === 'PENDING' && <>
+            <button disabled={busy} onClick={() => beginAction('approve')} className="btn-primary min-h-10 px-4 text-sm"><BadgeCheck size={16} />Approve</button>
+            <button disabled={busy} onClick={() => beginAction('reject')} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-200 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Reject</button>
+          </>}
+          {shop.status === 'ACTIVE' && <button disabled={busy} onClick={() => beginAction('deactivate')} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-200 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"><AlertTriangle size={16} />Deactivate</button>}
+          {shop.status === 'DEACTIVATED' && <button disabled={busy} onClick={() => beginAction('activate')} className="btn-primary min-h-10 px-4 text-sm"><BadgeCheck size={16} />Activate</button>}
+          {!['PENDING', 'ACTIVE', 'DEACTIVATED'].includes(shop.status) && <p className="text-sm text-slate-500">No status actions available for this shop.</p>}
+        </div>
+      </div>
+    </Card>
     <div className="grid gap-5 xl:grid-cols-3">
-      <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft xl:col-span-2"><div className="flex items-center gap-2"><Store size={18} className="text-brand" /><h2 className="font-semibold">Shop profile</h2></div><dl className="mt-5 grid gap-5 sm:grid-cols-2"><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Name</dt><dd className="mt-1 text-sm font-medium">{shop.name}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Registered</dt><dd className="mt-1 text-sm">{dateLabel(shop.registrationDate)}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Address</dt><dd className="mt-1 flex items-start gap-2 text-sm text-slate-700"><MapPin size={15} className="mt-0.5 shrink-0 text-slate-400" />{shop.address}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Contact</dt><dd className="mt-1 flex items-center gap-2 text-sm text-slate-700"><Phone size={15} className="text-slate-400" />{shop.contactNumber}</dd></div></dl>{shop.rejectionReason && <div className="mt-5 rounded-2xl bg-rose-50 p-4"><p className="text-xs font-bold uppercase tracking-wide text-rose-700">Rejection reason</p><p className="mt-1 text-sm leading-6 text-rose-900">{shop.rejectionReason}</p></div>}</section>
-      <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft"><h2 className="font-semibold">Shop counts</h2><div className="mt-4 grid grid-cols-2 gap-3"><div className="rounded-2xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Staff</p><p className="mt-1 text-2xl font-semibold">{shop.staffCount}</p></div><div className="rounded-2xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Orders</p><p className="mt-1 text-2xl font-semibold">{orderCountLabel(shop.orderCount)}</p></div></div><p className="mt-3 text-xs leading-5 text-slate-400">Counts only; no customer or order details are displayed.</p></section>
-      <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft"><div className="flex items-center gap-2"><UserRound size={18} className="text-brand" /><h2 className="font-semibold">Owner</h2></div>{shop.owner ? <div className="mt-4 space-y-3"><p className="text-sm font-semibold">{shop.owner.name}</p><p className="flex items-center gap-2 break-all text-sm text-slate-500"><Mail size={15} className="shrink-0" />{shop.owner.email}</p></div> : <p className="mt-4 text-sm text-slate-500">No owner record is attached.</p>}</section>
-      <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><Users size={18} className="text-brand" /><h2 className="font-semibold">Staff</h2></div><span className="text-xs text-slate-400">{shop.staff?.length || 0}</span></div>{!shop.staff?.length ? <p className="mt-4 text-sm text-slate-500">No staff accounts.</p> : <ul className="mt-3 divide-y divide-slate-100">{shop.staff.map((person) => <li key={person.id} className="py-3"><div className="flex items-center justify-between gap-2"><p className="text-sm font-medium">{person.name}</p><StatusPill status={person.status} /></div><p className="mt-1 break-all text-xs text-slate-500">{person.email}</p></li>)}</ul>}</section>
-      <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft xl:col-span-1"><div className="flex items-center gap-2"><FileCheck2 size={18} className="text-brand" /><h2 className="font-semibold">Documents</h2></div>{!shop.documents?.length ? <p className="mt-4 text-sm text-slate-500">No verification documents attached.</p> : <ul className="mt-3 divide-y divide-slate-100">{shop.documents.map((doc) => <li key={doc.id} className="flex items-center justify-between gap-2 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{doc.originalFilename}</p><p className="text-xs text-slate-500">{doc.contentType} · {(doc.sizeBytes / (1024 * 1024)).toFixed(2)} MB</p></div><button type="button" onClick={() => download(doc)} aria-label={`Open ${doc.originalFilename} through authenticated API`} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-brand hover:bg-teal-50"><Download size={16} /></button></li>)}</ul>}<p className="mt-3 text-xs leading-5 text-slate-400">Opened via authenticated API; no public URLs.</p></section>
+      <Card className="xl:col-span-2"><div className="flex items-center gap-2"><Store size={18} className="text-brand" /><h2 className="card-title">Shop profile</h2></div><dl className="mt-5 grid gap-5 sm:grid-cols-2"><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Name</dt><dd className="mt-1 text-sm font-medium">{shop.name}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Registered</dt><dd className="mt-1 text-sm">{dateLabel(shop.registrationDate)}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Address</dt><dd className="mt-1 flex items-start gap-2 text-sm text-slate-700"><MapPin size={15} className="mt-0.5 shrink-0 text-slate-400" />{shop.address}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Contact</dt><dd className="mt-1 flex items-center gap-2 text-sm text-slate-700"><Phone size={15} className="text-slate-400" />{shop.contactNumber}</dd></div></dl>{shop.rejectionReason && <div className="mt-5 rounded-2xl bg-rose-50 p-4"><p className="text-xs font-bold uppercase tracking-wide text-rose-700">Rejection reason</p><p className="mt-1 text-sm leading-6 text-rose-900">{shop.rejectionReason}</p></div>}</Card>
+      <Card><h2 className="card-title">Shop counts</h2><div className="mt-4 grid grid-cols-2 gap-3"><div className="rounded-2xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Staff</p><p className="mt-1 text-2xl font-semibold">{shop.staffCount}</p></div><div className="rounded-2xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Orders</p><p className="mt-1 text-2xl font-semibold">{orderCountLabel(shop.orderCount)}</p></div></div><p className="mt-3 text-xs leading-5 text-slate-400">Counts only; no customer or order details are displayed.</p></Card>
+      <Card><div className="flex items-center gap-2"><UserRound size={18} className="text-brand" /><h2 className="card-title">Owner</h2></div>{shop.owner ? <div className="mt-4 space-y-3"><p className="text-sm font-semibold">{shop.owner.name}</p><p className="flex items-center gap-2 break-all text-sm text-slate-500"><Mail size={15} className="shrink-0" />{shop.owner.email}</p></div> : <p className="mt-4 text-sm text-slate-500">No owner record is attached.</p>}</Card>
+      <Card><div className="flex items-center justify-between"><div className="flex items-center gap-2"><Users size={18} className="text-brand" /><h2 className="card-title">Staff</h2></div><span className="text-xs text-slate-400">{shop.staff?.length || 0}</span></div>{!shop.staff?.length ? <p className="mt-4 text-sm text-slate-500">No staff accounts.</p> : <ul className="mt-3 divide-y divide-line/70">{shop.staff.map((person) => <li key={person.id} className="py-3"><div className="flex items-center justify-between gap-2"><p className="text-sm font-medium">{person.name}</p><StatusPill status={person.status} /></div><p className="mt-1 break-all text-xs text-slate-500">{person.email}</p></li>)}</ul>}</Card>
+      <Card><div className="flex items-center gap-2"><FileCheck2 size={18} className="text-brand" /><h2 className="card-title">Documents</h2></div>{!shop.documents?.length ? <p className="mt-4 text-sm text-slate-500">No verification documents attached.</p> : <ul className="mt-3 divide-y divide-line/70">{shop.documents.map((doc) => <li key={doc.id} className="flex items-center justify-between gap-2 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{doc.originalFilename}</p><p className="text-xs text-slate-500">{doc.contentType} · {(doc.sizeBytes / (1024 * 1024)).toFixed(2)} MB</p></div><button type="button" onClick={() => download(doc)} aria-label={`Open ${doc.originalFilename} through authenticated API`} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-brand hover:bg-brand-50"><Download size={16} /></button></li>)}</ul>}<p className="mt-3 text-xs leading-5 text-slate-400">Opened via authenticated API; no public URLs.</p></Card>
     </div>
     {dialog && <ConfirmDialog
       title={dialog.title}
@@ -894,7 +966,44 @@ function AdminUsersPage() {
     return () => { active = false; };
   }, [role, page, reload]);
   const rows = Array.isArray(data?.content) ? data.content : []; const size = data?.size || 20; const total = data?.totalElements || 0; const pages = Math.max(1, Math.ceil(total / size));
-  return <><PageHeading eyebrow="Platform administration" title="Users" description="Review account roles and current presence. Customer email addresses are not included." /><section className="rounded-3xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5"><label className="block max-w-sm text-sm font-medium text-slate-700">Filter by role<select value={role} onChange={(event) => { setRole(event.target.value); setPage(0); }} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-teal-50"><option value="">All roles</option>{['PLATFORM_ADMIN', 'OWNER', 'STAFF', 'CUSTOMER'].map((value) => <option key={value} value={value}>{humanRole(value)}</option>)}</select></label></section><div className="mt-5">{error && <ErrorBanner error={error} onRetry={() => setReload((value) => value + 1)} />}{loading ? <LoadingState label="Loading users…" /> : error ? null : !rows.length ? <EmptyState icon={Users} title="No users found">No accounts match this role filter.</EmptyState> : <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-soft"><div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4"><div><h2 className="font-semibold">Account directory</h2><p className="mt-0.5 text-xs text-slate-500">{total} total accounts · {size} per page</p></div><span className="text-xs text-slate-500">Page {page + 1} of {pages}</span></div><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-[10px] uppercase tracking-[.13em] text-slate-400"><tr><th className="px-5 py-3 font-bold">Name</th><th className="px-4 py-3 font-bold">Email</th><th className="px-4 py-3 font-bold">Role</th><th className="px-4 py-3 font-bold">Presence</th><th className="px-5 py-3 font-bold">Last seen</th></tr></thead><tbody className="divide-y divide-slate-100">{rows.map((user, index) => <tr key={`${user.role}-${user.name || 'user'}-${index}`}><td className="px-5 py-4 font-medium text-ink">{user.name || '—'}</td><td className="px-4 py-4 text-slate-500">{user.email || (user.role === 'CUSTOMER' ? 'Not displayed' : '—')}</td><td className="px-4 py-4"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{humanRole(user.role)}</span></td><td className="px-4 py-4"><span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-semibold ${user.online ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}><span className={`h-2 w-2 rounded-full ${user.online ? 'bg-emerald-500' : 'bg-slate-400'}`} aria-hidden="true" />{user.online ? 'Online' : 'Offline'}</span></td><td className="px-5 py-4 text-xs text-slate-500">{lastSeenLabel(user.lastSeen)}</td></tr>)}</tbody></table></div><div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3"><p className="text-xs text-slate-500">Showing {rows.length} of {total}</p><div className="flex gap-2"><button type="button" disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-40"><ChevronLeft size={15} />Previous</button><button type="button" disabled={page + 1 >= pages} onClick={() => setPage((value) => Math.min(pages - 1, value + 1))} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-40">Next<ChevronRight size={15} /></button></div></div></div>}</div></>;
+  return <>
+    <PageHeading eyebrow="Platform administration" title="Users" description="Review account roles and current presence. Customer email addresses are not included." />
+    <Card>
+      <label className="block max-w-sm text-sm font-medium text-slate-700">Filter by role<select value={role} onChange={(event) => { setRole(event.target.value); setPage(0); }} className="field-input mt-1.5"><option value="">All roles</option>{['PLATFORM_ADMIN', 'OWNER', 'STAFF', 'CUSTOMER'].map((value) => <option key={value} value={value}>{humanRole(value)}</option>)}</select></label>
+    </Card>
+    <div className="mt-5">
+      {error && <ErrorBanner error={error} onRetry={() => setReload((value) => value + 1)} />}
+      {loading ? <LoadingState label="Loading users…" /> : error ? null : !rows.length ? <EmptyState icon={Users} title="No users found">No accounts match this role filter.</EmptyState> : <section className="overflow-hidden rounded-[26px] border border-line bg-surface shadow-soft">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
+          <div><h2 className="card-title">Account directory</h2><p className="mt-0.5 text-xs text-slate-500">{total} total accounts · {size} per page</p></div>
+          <span className="text-xs text-slate-500">Page {page + 1} of {pages}</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] text-left text-sm">
+            <thead className="bg-slate-50 text-[10px] uppercase tracking-[.13em] text-slate-400">
+              <tr><th className="px-5 py-3 font-bold">Name</th><th className="px-4 py-3 font-bold">Email</th><th className="px-4 py-3 font-bold">Role</th><th className="px-4 py-3 font-bold">Presence</th><th className="px-5 py-3 font-bold">Last seen</th></tr>
+            </thead>
+            <tbody className="divide-y divide-line/70">
+              {rows.map((user, index) => <tr key={`${user.role}-${user.name || 'user'}-${index}`}>
+                <td className="px-5 py-4 font-medium text-ink">{user.name || '—'}</td>
+                <td className="px-4 py-4 text-slate-500">{user.email || (user.role === 'CUSTOMER' ? 'Not displayed' : '—')}</td>
+                <td className="px-4 py-4"><span className="badge badge-neutral">{humanRole(user.role)}</span></td>
+                <td className="px-4 py-4"><span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-semibold ${user.online ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}><span className={`h-2 w-2 rounded-full ${user.online ? 'bg-emerald-500' : 'bg-slate-400'}`} aria-hidden="true" />{user.online ? 'Online' : 'Offline'}</span></td>
+                <td className="px-5 py-4 text-xs text-slate-500">{lastSeenLabel(user.lastSeen)}</td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
+          <p className="text-xs text-slate-500">Showing {rows.length} of {total}</p>
+          <div className="flex gap-2">
+            <button type="button" disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))} className="btn-secondary min-h-9 px-3 text-xs"><ChevronLeft size={15} />Previous</button>
+            <button type="button" disabled={page + 1 >= pages} onClick={() => setPage((value) => Math.min(pages - 1, value + 1))} className="btn-secondary min-h-9 px-3 text-xs">Next<ChevronRight size={15} /></button>
+          </div>
+        </div>
+      </section>}
+    </div>
+  </>;
 }
 
 class AppErrorBoundary extends Component {
@@ -926,26 +1035,28 @@ function AppRoutes() {
     <Route path="/customer/orders/:orderId" element={<RoleGuard roles={['CUSTOMER']}><CustomerOrderDetailPage /></RoleGuard>} />
     <Route path="/customer/invitations" element={<RoleGuard roles={['CUSTOMER']}><CustomerInvitationsPage /></RoleGuard>} />
     <Route path="/profile" element={<RoleGuard roles={['CUSTOMER', 'OWNER', 'STAFF', 'PLATFORM_ADMIN']}><ProfilePage /></RoleGuard>} />
-    <Route path="/account/security" element={<Navigate to="/profile" replace />} />
+    <Route path="/account/security" element={<Navigate to="/profile?changePassword=1" replace />} />
     <Route path="/register-shop" element={<RoleGuard roles={['CUSTOMER']}><ShopRegistrationPage /></RoleGuard>} />
-    <Route path="/owner" element={<RoleGuard roles={['OWNER']}><OwnerWorkspaceDashboard /></RoleGuard>} />
+    <Route path="/owner" element={<RoleGuard roles={['OWNER']}><OwnerBentoDashboard /></RoleGuard>} />
     <Route path="/shop-status" element={<Navigate to="/owner" replace />} />
-    <Route path="/owner/profile" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'profile' }} replace /></RoleGuard>} />
+    <Route path="/owner/profile" element={<RoleGuard roles={['OWNER']}><ShopProfilePage /></RoleGuard>} />
     <Route path="/shop-registration" element={<RoleGuard roles={['OWNER']}><RegistrationStatusPage /></RoleGuard>} />
-    <Route path="/owner/orders" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'orders' }} replace /></RoleGuard>} />
+    <Route path="/owner/orders" element={<RoleGuard roles={['OWNER']}><OwnerOrdersPage /></RoleGuard>} />
     <Route path="/owner/orders/:orderId" element={<RoleGuard roles={['OWNER']}><OrderDetailPage readOnly /></RoleGuard>} />
-    <Route path="/owner/services" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'services' }} replace /></RoleGuard>} />
-    <Route path="/owner/add-ons" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'services' }} replace /></RoleGuard>} />
-    <Route path="/owner/staff" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'staff' }} replace /></RoleGuard>} />
-    <Route path="/owner/unclaimed" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'pickup' }} replace /></RoleGuard>} />
+    <Route path="/owner/services" element={<RoleGuard roles={['OWNER']}><OwnerServicesAndAddOnsPage /></RoleGuard>} />
+    <Route path="/owner/add-ons" element={<RoleGuard roles={['OWNER']}><OwnerAddOnsPage /></RoleGuard>} />
+    <Route path="/owner/staff" element={<RoleGuard roles={['OWNER']}><OwnerStaffPage /></RoleGuard>} />
+    <Route path="/owner/unclaimed" element={<RoleGuard roles={['OWNER']}><OwnerUnclaimedPage /></RoleGuard>} />
     <Route path="/owner/reports" element={<RoleGuard roles={['OWNER']}><OwnerReportsPage /></RoleGuard>} />
     <Route path="/staff" element={<RoleGuard roles={['STAFF']}><StaffDashboard /></RoleGuard>} />
-    <Route path="/staff/new-order" element={<RoleGuard roles={['STAFF']}><Navigate to="/staff" state={{ openPanel: 'new-order' }} replace /></RoleGuard>} />
-    <Route path="/staff/orders" element={<RoleGuard roles={['STAFF']}><Navigate to="/staff" state={{ openPanel: 'orders' }} replace /></RoleGuard>} />
+    <Route path="/staff/new-order" element={<RoleGuard roles={['STAFF']}><StaffDashboard initialPanel="new-order" /></RoleGuard>} />
+    <Route path="/staff/orders" element={<RoleGuard roles={['STAFF']}><StaffOrdersPage /></RoleGuard>} />
     <Route path="/staff/orders/:orderId" element={<RoleGuard roles={['STAFF']}><OrderDetailPage /></RoleGuard>} />
-    <Route path="/staff/unclaimed" element={<RoleGuard roles={['STAFF']}><Navigate to="/staff" state={{ openPanel: 'pickup' }} replace /></RoleGuard>} />
+    <Route path="/staff/services" element={<RoleGuard roles={['STAFF']}><StaffCatalogPage /></RoleGuard>} />
+    <Route path="/staff/unclaimed" element={<RoleGuard roles={['STAFF']}><OwnerUnclaimedPage staff /></RoleGuard>} />
     <Route path="/paypal/return" element={<RoleGuard roles={['CUSTOMER', 'STAFF']}><PayPalReturnPage mode="return" /></RoleGuard>} />
     <Route path="/paypal/cancel" element={<RoleGuard roles={['CUSTOMER', 'STAFF']}><PayPalReturnPage mode="cancel" /></RoleGuard>} />
+    <Route path="/admin" element={<RoleGuard roles={['PLATFORM_ADMIN']}><AdminDashboardPage /></RoleGuard>} />
     <Route path="/admin/shops" element={<RoleGuard roles={['PLATFORM_ADMIN']}><AdminShopsPage /></RoleGuard>} />
     <Route path="/admin/shops/:id" element={<RoleGuard roles={['PLATFORM_ADMIN']}><AdminShopDetailPage /></RoleGuard>} />
     <Route path="/admin/users" element={<RoleGuard roles={['PLATFORM_ADMIN']}><AdminUsersPage /></RoleGuard>} />
