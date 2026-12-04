@@ -3,6 +3,7 @@ package com.spindletrack.auth;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Locale;
@@ -12,6 +13,7 @@ import java.util.Optional;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.Timestamp;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
 import org.springframework.web.server.ResponseStatusException;
@@ -28,6 +30,24 @@ public class UserAccountRepository {
     public UserAccountRepository(FirebaseAdminTokenVerifier firebase) { this.firebase = firebase; }
     public Optional<UserAccount> findByFirebaseUid(String uid) { return findByLookup("uid", uid); }
     public Optional<UserAccount> findByEmail(String email) { return findByLookup("email", normalizeEmail(email)); }
+    public Optional<UserAccount> findById(String userId) {
+        if (userId == null || userId.isBlank()) return Optional.empty();
+        Firestore db = firebase.firestore();
+        DocumentSnapshot user = FirestoreSupport.await(db.collection(USERS).document(userId).get());
+        return user.exists() ? Optional.of(mapAccount(db, user)) : Optional.empty();
+    }
+
+    public UserAccount updateProfile(String userId, String fullName, String mobileNumber, String address) {
+        Firestore db = firebase.firestore();
+        DocumentReference user = db.collection(USERS).document(userId);
+        Map<String, Object> update = new HashMap<>();
+        update.put("displayName", fullName.trim());
+        update.put("mobileNumber", blankToNull(mobileNumber));
+        update.put("address", blankToNull(address));
+        update.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+        FirestoreSupport.await(user.update(update));
+        return findById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in before continuing."));
+    }
 
     public Optional<UserAccount> findVerifiedCustomerByEmail(String email) {
         String normalized = normalizeEmail(email);
@@ -186,10 +206,14 @@ public class UserAccountRepository {
             DocumentSnapshot shop = FirestoreSupport.await(db.collection(SHOPS).document(shopId).get());
             if (shop.exists()) shopStatus = shop.getString("status");
         }
+        Instant createdAt = null;
+        Object createdValue = snapshot.get("createdAt");
+        if (createdValue instanceof Timestamp timestamp) createdAt = timestamp.toDate().toInstant();
         return new UserAccount(snapshot.getId(), snapshot.getString("firebaseUid"),
                 firstNonBlank(snapshot.getString("displayName"), snapshot.getString("fullName")),
                 firstNonBlank(snapshot.getString("email"), snapshot.getString("normalizedEmail")),
-                snapshot.getString("role"), Boolean.TRUE.equals(snapshot.getBoolean("active")), shopId, shopStatus);
+                snapshot.getString("role"), Boolean.TRUE.equals(snapshot.getBoolean("active")), shopId, shopStatus,
+                snapshot.getString("mobileNumber"), snapshot.getString("address"), createdAt);
     }
 
     private DocumentReference lookup(String kind, String value) { return firebase.firestore().collection(LOOKUPS).document(hash(kind + ":" + value)); }
@@ -208,6 +232,7 @@ public class UserAccountRepository {
     }
     static String normalizeEmail(String email) { return email == null ? "" : email.trim().toLowerCase(Locale.ROOT); }
     private static String firstNonBlank(String first, String fallback) { return first == null || first.isBlank() ? fallback : first; }
+    private static String blankToNull(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     private static String hash(String value) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }
         catch (NoSuchAlgorithmException exception) { throw new IllegalStateException("SHA-256 is unavailable.", exception); }

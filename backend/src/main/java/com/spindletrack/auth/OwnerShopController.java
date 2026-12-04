@@ -1,27 +1,91 @@
 package com.spindletrack.auth;
 
 import jakarta.validation.Valid;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/shops/mine")
 @PreAuthorize("hasRole('OWNER')")
 public class OwnerShopController {
     private final OwnerShopService shops;
+
     public OwnerShopController(OwnerShopService shops) { this.shops = shops; }
+
+    // ── Shop profile ──────────────────────────────────────────────────────────
+
     @GetMapping
     public OwnerShopService.ShopProfile get(@AuthenticationPrincipal FirebasePrincipal principal) {
         return shops.getMine(principal.shopId());
     }
+
     @PutMapping
-    public OwnerShopService.ShopProfile update(@Valid @RequestBody OwnerShopService.UpdateRequest request,
+    public OwnerShopService.ShopProfile update(
+            @Valid @RequestBody OwnerShopService.UpdateRequest request,
             @AuthenticationPrincipal FirebasePrincipal principal) {
         return shops.updateMine(principal.shopId(), request);
+    }
+
+    // ── Profile image (upload / delete) ─────────────────────────────────────
+
+    /**
+     * POST /api/shops/mine/profile-image
+     * Replaces (or sets) the shop's profile image. Accepts multipart/form-data
+     * with a part named "image". Validates via magic bytes: JPG, PNG, or WebP only;
+     * max 2 MB. Returns the updated ShopProfile.
+     */
+    @PostMapping(value = "/profile-image", consumes = "multipart/form-data")
+    public OwnerShopService.ShopProfile uploadProfileImage(
+            @RequestPart("image") MultipartFile image,
+            @AuthenticationPrincipal FirebasePrincipal principal) {
+        return shops.uploadProfileImage(principal.shopId(), image);
+    }
+
+    /**
+     * DELETE /api/shops/mine/profile-image
+     * Removes the shop's profile image. Returns the updated ShopProfile
+     * (profileImageUrl will be null).
+     */
+    @DeleteMapping("/profile-image")
+    public OwnerShopService.ShopProfile removeProfileImage(
+            @AuthenticationPrincipal FirebasePrincipal principal) {
+        return shops.removeProfileImage(principal.shopId());
+    }
+}
+
+/**
+ * Serves the profile image for any shop. Permit-all in SecurityConfig so it
+ * works for public pages (customer shop listings) without authentication.
+ * Returns 404 when the shop has no profile image.
+ */
+@RestController
+@RequestMapping("/api/shops/profile-image")
+class ShopProfileImageController {
+    private final OwnerShopService shops;
+
+    ShopProfileImageController(OwnerShopService shops) { this.shops = shops; }
+
+    @GetMapping("/{shopId}")
+    public ResponseEntity<InputStreamResource> serve(@PathVariable String shopId) {
+        ShopDocumentDownload image = shops.openProfileImage(shopId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(image.contentType()))
+                .cacheControl(CacheControl.noCache())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(new InputStreamResource(image.content()));
     }
 }

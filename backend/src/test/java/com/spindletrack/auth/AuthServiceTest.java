@@ -92,6 +92,37 @@ class AuthServiceTest {
         verifyNoInteractions(users);
     }
 
+    @Test
+    void profileReadReturnsOnlySafeCurrentUserFields() {
+        UserAccount account = new UserAccount("user-20", "uid-20", "Profile User", "profile@example.com",
+                "CUSTOMER", true, null, null, "09171234567", "Cebu City", java.time.Instant.parse("2026-01-02T03:04:05Z"));
+        when(users.findById("user-20")).thenReturn(Optional.of(account));
+        ProfileResponse response = new AuthService(users, "").getProfile(
+                new FirebasePrincipal("uid-20", account.email(), account.fullName(), "user-20", account.role(), null, null));
+        assertEquals("Profile User", response.fullName());
+        assertEquals("profile@example.com", response.email());
+        assertEquals("09171234567", response.mobileNumber());
+        assertEquals("Cebu City", response.address());
+        assertEquals("CUSTOMER", response.role());
+        assertEquals(java.time.Instant.parse("2026-01-02T03:04:05Z"), response.createdAt());
+    }
+
+    @Test
+    void profileUpdateUsesAuthoritativeCurrentUserAndDoesNotAcceptEmail() {
+        UserAccount current = new UserAccount("user-21", "uid-21", "Old Name", "old@example.com",
+                "OWNER", true, "shop-21", "ACTIVE");
+        UserAccount updated = new UserAccount("user-21", "uid-21", "New Name", "old@example.com",
+                "OWNER", true, "shop-21", "ACTIVE", "09990001111", "New address", null);
+        when(users.findById("user-21")).thenReturn(Optional.of(current));
+        when(users.updateProfile("user-21", "New Name", "09990001111", "New address")).thenReturn(updated);
+        ProfileResponse response = new AuthService(users, "").updateProfile(
+                new FirebasePrincipal("uid-21", current.email(), current.fullName(), "user-21", current.role(), "shop-21", "ACTIVE"),
+                new ProfileUpdateRequest("New Name", "09990001111", "New address"));
+        verify(users).updateProfile("user-21", "New Name", "09990001111", "New address");
+        assertEquals("old@example.com", response.email());
+        assertEquals("New Name", response.fullName());
+    }
+
     private static UserAccount account(String uid, String email, String role, String shopId) {
         return new UserAccount("user-9", uid, "Account", email, role, true, shopId, null);
     }

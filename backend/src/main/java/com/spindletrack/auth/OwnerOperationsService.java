@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.cloud.Timestamp;
@@ -69,8 +71,12 @@ public class OwnerOperationsService {
     public record ReadyAndClaimedResult(List<ReadyOrder> unclaimed, List<ClaimedOrder> claimed) {}
     public record DailyMetric(String date, int orderCount, BigDecimal income) {}
     public record MonthlyMetric(String month, int orderCount, BigDecimal income) {}
-    public record OwnerReport(DailyMetric today, MonthlyMetric thisMonth, List<DailyMetric> busiestDays) {}
-
+    public record OwnerReport(DailyMetric today, MonthlyMetric thisMonth, List<DailyMetric> busiestDays,
+            List<DailyMetric> daily, List<MonthlyMetric> monthly, String from, String to, int year, String timezone) {
+        public OwnerReport(DailyMetric today, MonthlyMetric thisMonth, List<DailyMetric> busiestDays) {
+            this(today, thisMonth, busiestDays, List.of(), List.of(), null, null, 0, "Asia/Manila");
+        }
+    }
     public List<UnclaimedOrder> unclaimed(FirebasePrincipal principal) {
         String shopId = unclaimedShop(principal);
         Firestore db = firebase.firestore();
@@ -163,25 +169,41 @@ public class OwnerOperationsService {
         return new ReadyAndClaimedResult(List.copyOf(unclaimed), List.copyOf(claimed));
     }
 
-    public OwnerReport report(FirebasePrincipal principal) {        String shopId = ownerShop(principal);
+        public OwnerReport report(FirebasePrincipal principal) {
+        return report(principal, null, null, null, null);
+    }
+
+    public OwnerReport report(FirebasePrincipal principal, LocalDate from, LocalDate to, Integer year, String timezone) {
+        String shopId = ownerShop(principal);
+        ZoneId zone;
+        try {
+            zone = ZoneId.of(timezone == null || timezone.isBlank() ? "Asia/Manila" : timezone);
+        } catch (RuntimeException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown timezone.");
+        }
+        LocalDate today = LocalDate.now(zone);
+        LocalDate rangeTo = to == null ? today : to;
+        LocalDate rangeFrom = from == null ? rangeTo.minusDays(29) : from;
+        if (rangeFrom.isAfter(rangeTo)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The start date must not be after the end date.");
+        if (ChronoUnit.DAYS.between(rangeFrom, rangeTo) > 366) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The date range may not exceed 367 days.");
+        int reportYear = year == null ? today.getYear() : year;
+        if (reportYear < 2000 || reportYear > 2100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Year is out of range.");
+
         Firestore db = firebase.firestore();
         requireActive(db, shopId);
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        LocalDateTime startDay = today.atStartOfDay();
-        LocalDateTime startMonth = today.withDayOfMonth(1).atStartOfDay();
-        LocalDateTime monthAfter = YearMonth.from(today).plusMonths(1).atDay(1).atStartOfDay();
-        Map<LocalDate, Integer> dailyOrders = new HashMap<>();
-        int todayOrders = 0, monthOrders = 0;
+        Map<LocalDate, Integer> ordersByDay = new HashMap<>();
+        Map<LocalDate, BigDecimal> incomeByDay = new HashMap<>();
+        Map<YearMonth, Integer> ordersByMonth = new HashMap<>();
+        Map<YearMonth, BigDecimal> incomeByMonth = new HashMap<>();
+
         QuerySnapshot orders = FirestoreSupport.await(db.collection(ORDERS).whereEqualTo("shopId", shopId).get());
         for (DocumentSnapshot order : orders.getDocuments()) {
             LocalDateTime created = FirestoreSupport.dateTime(order.get("createdAt"));
             if (created == null) continue;
-            LocalDate date = created.toLocalDate();
-            if (!date.isBefore(today.minusDays(29)) && !date.isAfter(today)) dailyOrders.merge(date, 1, Integer::sum);
-            if (date.equals(today)) todayOrders++;
-            if (!created.isBefore(startMonth) && created.isBefore(monthAfter)) monthOrders++;
+            LocalDate date = localDate(created, zone);
+            ordersByDay.merge(date, 1, Integer::sum);
+            ordersByMonth.merge(YearMonth.from(date), 1, Integer::sum);
         }
-        BigDecimal todayIncome = BigDecimal.ZERO, monthIncome = BigDecimal.ZERO;
         QuerySnapshot payments = FirestoreSupport.await(db.collection("payments").whereEqualTo("shopId", shopId).get());
         for (DocumentSnapshot payment : payments.getDocuments()) {
             if (!"PAID".equals(payment.getString("status"))) continue;
@@ -190,14 +212,36 @@ public class OwnerOperationsService {
             if (paidAt == null) paidAt = FirestoreSupport.dateTime(payment.get("createdAt"));
             if (paidAt == null) continue;
             BigDecimal amount = Money.fromFirestore(payment.get("amountCentavos"), payment.get("amount"));
-            if (paidAt.toLocalDate().equals(today)) todayIncome = todayIncome.add(amount);
-            if (!paidAt.isBefore(startMonth) && paidAt.isBefore(monthAfter)) monthIncome = monthIncome.add(amount);
+            LocalDate date = localDate(paidAt, zone);
+            incomeByDay.merge(date, amount, BigDecimal::add);
+            incomeByMonth.merge(YearMonth.from(date), amount, BigDecimal::add);
         }
-        List<DailyMetric> busiest = dailyOrders.entrySet().stream().map(entry -> new DailyMetric(entry.getKey().toString(), entry.getValue(), BigDecimal.ZERO))
-                .sorted(Comparator.comparingInt(DailyMetric::orderCount).reversed().thenComparing(DailyMetric::date))
-                .limit(5).toList();
-        return new OwnerReport(new DailyMetric(today.toString(), todayOrders, todayIncome),
-                new MonthlyMetric(YearMonth.from(today).toString(), monthOrders, monthIncome), busiest);
+
+        List<DailyMetric> daily = new ArrayList<>();
+        for (LocalDate d = rangeFrom; !d.isAfter(rangeTo); d = d.plusDays(1)) {
+            daily.add(new DailyMetric(d.toString(), ordersByDay.getOrDefault(d, 0), incomeByDay.getOrDefault(d, BigDecimal.ZERO)));
+        }
+        List<MonthlyMetric> monthly = new ArrayList<>();
+        for (int month = 1; month <= 12; month++) {
+            YearMonth ym = YearMonth.of(reportYear, month);
+            monthly.add(new MonthlyMetric(ym.toString(), ordersByMonth.getOrDefault(ym, 0), incomeByMonth.getOrDefault(ym, BigDecimal.ZERO)));
+        }
+        List<DailyMetric> busiest = new ArrayList<>();
+        for (LocalDate d = today.minusDays(29); !d.isAfter(today); d = d.plusDays(1)) {
+            int count = ordersByDay.getOrDefault(d, 0);
+            if (count > 0) busiest.add(new DailyMetric(d.toString(), count, incomeByDay.getOrDefault(d, BigDecimal.ZERO)));
+        }
+        busiest.sort(Comparator.comparingInt(DailyMetric::orderCount).reversed().thenComparing(DailyMetric::date));
+        YearMonth thisMonth = YearMonth.from(today);
+        return new OwnerReport(
+                new DailyMetric(today.toString(), ordersByDay.getOrDefault(today, 0), incomeByDay.getOrDefault(today, BigDecimal.ZERO)),
+                new MonthlyMetric(thisMonth.toString(), ordersByMonth.getOrDefault(thisMonth, 0), incomeByMonth.getOrDefault(thisMonth, BigDecimal.ZERO)),
+                List.copyOf(busiest.stream().limit(5).toList()), List.copyOf(daily), List.copyOf(monthly),
+                rangeFrom.toString(), rangeTo.toString(), reportYear, zone.getId());
+    }
+
+    private static LocalDate localDate(LocalDateTime utcDateTime, ZoneId zone) {
+        return utcDateTime.atZone(ZoneOffset.UTC).withZoneSameInstant(zone).toLocalDate();
     }
 
     @Scheduled(cron = "${spindletrack.unclaimed.cron:0 10 0 * * *}", zone = "UTC")

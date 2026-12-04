@@ -1,10 +1,11 @@
-import { Component, lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, BadgeCheck, Check, ChevronDown, ChevronLeft,
   ChevronRight, CircleHelp, ClipboardList, Download, Droplets, FileCheck2, FileText,
-  LayoutDashboard, LoaderCircle, LogOut, Menu, Search, ShieldCheck, Store, Upload,
-  UserRound, Users, AlertTriangle, Clock3, MapPin, Phone, Mail, Building2, Plus,
+  LayoutDashboard, LoaderCircle, LogOut, Menu, Navigation, Package, Search, ShieldCheck,
+  ShoppingBag, Store, Upload, UserRound, Users, AlertTriangle, Clock3, MapPin, Phone, Mail,
+  Building2, Plus, ImagePlus, Trash2,
 } from 'lucide-react';
 import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
@@ -16,15 +17,18 @@ import {
 } from './emailVerificationAuth.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Toast from './Toast.jsx';
-import { AcceptInvitationPage, CustomerInvitationsPage, OwnerStaffPage, StaffServicesPanel } from './Step5BPages.jsx';
+import { AcceptInvitationPage, CustomerInvitationsPage, OwnerStaffPage } from './Step5BPages.jsx';
 import { CustomerOrdersPage, NewOrderPage, OrderDetailPage, OrdersListPage } from './OrdersPages.jsx';
 import CustomerOrderDetailPage from './CustomerOrderDetailPage.jsx';
-import { OwnerAddOnsPage, OwnerServicesPage } from './OwnerCatalogPages.jsx';
+import { OwnerServicesAndAddOnsPage } from './OwnerCatalogPages.jsx';
 import { OwnerDashboardMetrics, OwnerReportsPage, OwnerUnclaimedPage } from './OwnerOperationsPages.jsx';
+import ProfilePage from './ProfilePage.jsx';
+import StaffDashboard, { FloatingPanel } from './StaffDashboard.jsx';
 import PublicOrderLookupPage from './PublicOrderLookupPage.jsx';
 import PublicShopsPage from './PublicShopsPage.jsx';
 import PayPalReturnPage from './PayPalReturnPage.jsx';
 import { postAuthDestination, rememberInvitationReturn, takeInvitationReturn } from './invitationReturn.js';
+import { nearMeShopTarget, shopSearchTarget } from './welcomeSearch.js';
 import { CEBU_MUNICIPALITIES, DEFAULT_PROVINCE } from './cebuMunicipalities.js';
 
 const ShopLocationPickerLazy = lazy(() => import('./ShopLocationPicker.jsx'));
@@ -122,31 +126,22 @@ const MENU = {
     { label: 'Invitations', to: '/customer/invitations', icon: Mail, invitationBadge: true },
     { label: 'Find a shop', to: '/shops', icon: Store },
     { label: 'Register your shop', to: '/register-shop', icon: Store },
-    { label: 'Account security', to: '/account/security', icon: ShieldCheck },
+    { label: 'Profile', to: '/profile', icon: UserRound },
   ],
   OWNER: [
     { label: 'Dashboard', to: '/owner', icon: LayoutDashboard },
     { label: 'Registration status', to: '/shop-registration', icon: FileCheck2 },
-    { label: 'Orders', to: '/owner/orders', icon: ClipboardList },
-    { label: 'Services', to: '/owner/services', icon: Activity },
-    { label: 'Add-ons', to: '/owner/add-ons', icon: Plus },
-    { label: 'Staff', to: '/owner/staff', icon: Users },
-    { label: 'Unclaimed', to: '/owner/unclaimed', icon: CircleHelp },
     { label: 'Reports', to: '/owner/reports', icon: FileCheck2 },
-    { label: 'Shop profile', to: '/owner/profile', icon: Store },
-    { label: 'Account security', to: '/account/security', icon: ShieldCheck },
+    { label: 'Profile', to: '/profile', icon: UserRound },
   ],
   STAFF: [
     { label: 'Dashboard', to: '/staff', icon: LayoutDashboard },
-    { label: 'New order', to: '/staff/new-order', icon: Plus },
-    { label: 'Orders', to: '/staff/orders', icon: ClipboardList },
-    { label: 'Unclaimed', to: '/staff/unclaimed', icon: CircleHelp },
-    { label: 'Account security', to: '/account/security', icon: ShieldCheck },
+    { label: 'Profile', to: '/profile', icon: UserRound },
   ],
   PLATFORM_ADMIN: [
     { label: 'Shops', to: '/admin/shops', icon: Building2 },
     { label: 'Users', to: '/admin/users', icon: Users },
-    { label: 'Account security', to: '/account/security', icon: ShieldCheck },
+    { label: 'Profile', to: '/profile', icon: UserRound },
   ],
 };
 
@@ -225,11 +220,11 @@ function AppShell({ children }) {
     {mobileOpen && <button type="button" aria-label="Close navigation" className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden" onClick={() => setMobileOpen(false)} />}
     <aside className={`fixed inset-y-0 left-0 z-40 flex w-[268px] flex-col border-r border-slate-200 bg-white px-4 py-5 transition-transform lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}>
       <div className="px-2"><Brand /></div>
-      <div className="mt-8 rounded-2xl bg-slate-50 p-3"><div className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-brand shadow-sm"><UserRound size={19} /></span><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{session?.fullName || 'Signed-in user'}</p><p className="truncate text-xs text-slate-500">{humanRole(role)}</p></div></div><p className="mt-3 truncate border-t border-slate-200 pt-3 text-xs text-slate-500">{shopLabel}</p></div>
+      <Link to="/profile" className="interactive-base mt-8 block rounded-2xl bg-slate-50 p-3 hover:bg-teal-50"><div className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-brand shadow-sm"><UserRound size={19} /></span><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{session?.fullName || 'Signed-in user'}</p><p className="truncate text-xs text-slate-500">{humanRole(role)}</p></div></div><p className="mt-3 truncate border-t border-slate-200 pt-3 text-xs text-slate-500">{shopLabel}</p><span className="mt-2 block text-xs font-semibold text-brand">View profile</span></Link>
       <p className="mb-2 mt-8 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Workspace</p>
-      <nav aria-label="Main navigation" className="space-y-1">{menu.map((item) => { const Icon = item.icon; return <NavLink key={item.to} to={item.to} end={item.to === '/owner' || item.to === '/staff'} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition ${isActive ? 'bg-teal-50 text-teal-800' : 'text-slate-600 hover:bg-slate-50 hover:text-ink'}`}><Icon size={18} aria-hidden="true" /><span className="flex-1">{item.label}</span>{item.invitationBadge && pendingInvitations.length > 0 && <span aria-label={`${pendingInvitations.length} pending invitations`} className="grid min-h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white">{pendingInvitations.length > 9 ? '9+' : pendingInvitations.length}</span>}{item.soon && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-500">Soon</span>}</NavLink>; })}</nav>
+      <nav aria-label="Main navigation" className="space-y-1">{menu.map((item) => { const Icon = item.icon; return <NavLink key={item.to} to={item.to} end={item.to === '/owner' || item.to === '/staff'} className={({ isActive }) => `interactive-base flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium ${isActive ? 'bg-teal-50 text-teal-800' : 'text-slate-600 hover:bg-slate-50 hover:text-ink'}`}><Icon size={18} aria-hidden="true" /><span className="flex-1">{item.label}</span>{item.invitationBadge && pendingInvitations.length > 0 && <span aria-label={`${pendingInvitations.length} pending invitations`} className="grid min-h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white">{pendingInvitations.length > 9 ? '9+' : pendingInvitations.length}</span>}{item.soon && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-500">Soon</span>}</NavLink>; })}</nav>
       <div className="mt-auto rounded-2xl border border-teal-100 bg-teal-50/70 p-3 text-xs leading-5 text-teal-900"><div className="flex items-center gap-2 font-semibold"><ShieldCheck size={16} />Private by design</div><p className="mt-1 text-teal-800/80">Your access is limited to the role and shop assigned to your account.</p></div>
-      <button type="button" onClick={leave} className="mt-3 flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-slate-600 transition hover:bg-red-50 hover:text-red-700"><LogOut size={18} />Sign out</button>
+      <button type="button" onClick={leave} className="interactive-base mt-3 flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-slate-600 hover:bg-red-50 hover:text-red-700"><LogOut size={18} />Sign out</button>
     </aside>
     <div className="flex min-h-[100dvh] flex-1 flex-col lg:pl-[268px]">
       <header className="sticky top-0 z-20 flex min-h-[68px] items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-7"><div className="flex items-center gap-3"><button type="button" aria-label="Open navigation" className="grid h-10 w-10 place-items-center rounded-xl text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMobileOpen(true)}><Menu size={21} /></button><div><p className="text-xs text-slate-400">{humanRole(role)} workspace</p><p className="max-w-[55vw] truncate text-sm font-semibold text-ink">{shopLabel}</p></div></div><div className="flex items-center gap-2"><span className="hidden rounded-full bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 sm:inline-flex">{humanRole(role)}</span><button type="button" onClick={leave} className="grid h-10 w-10 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Sign out"><LogOut size={18} /></button></div></header>
@@ -246,8 +241,51 @@ function PublicFrame({ children }) {
 }
 function HomePage() {
   const { session } = useAuth();
+  const navigate = useNavigate();
+  const [municipality, setMunicipality] = useState('');
   if (session) return <Navigate to={homeFor(session)} replace />;
-  return <PublicFrame><main className="mx-auto grid w-full max-w-7xl flex-1 items-center gap-12 px-5 py-12 sm:px-8 lg:grid-cols-[1.08fr_.92fr] lg:py-20"><section><span className="inline-flex items-center gap-2 rounded-full border border-teal-100 bg-white px-3 py-1.5 text-xs font-semibold text-teal-800"><Droplets size={15} />Laundry operations, made simpler</span><h1 className="mt-6 max-w-3xl text-4xl font-semibold leading-tight tracking-tight text-ink sm:text-5xl lg:text-6xl">A calmer way to run your <span className="text-brand">laundry shop.</span></h1><p className="mt-5 max-w-xl text-base leading-7 text-slate-600">SpindleTrack gives each shop a secure workspace, with platform review before operations begin.</p><div className="mt-8 flex flex-wrap gap-3"><Link to="/sign-in" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white shadow-sm hover:bg-teal-700">Get started <ArrowRight size={17} /></Link><Link to="/track-order" className="inline-flex min-h-12 items-center rounded-xl border border-slate-200 bg-white px-5 font-semibold text-slate-700 hover:bg-slate-50">Track an order</Link><Link to="/shops" className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-teal-100 bg-teal-50 px-5 font-semibold text-teal-800 hover:bg-teal-100"><Store size={17} aria-hidden="true" />Find a shop</Link></div></section><section className="rounded-3xl border border-slate-100 bg-white p-7 shadow-soft sm:p-9"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 text-brand"><Store size={23} /></div><p className="mt-6 text-xs font-bold uppercase tracking-[.16em] text-slate-400">Getting started</p><h2 className="mt-2 text-2xl font-semibold">Verified accounts. Reviewed shops.</h2><ul className="mt-6 space-y-4 text-sm text-slate-600">{['Sign in securely with Google or email.', 'Submit your shop profile and documents.', 'Start using shop tools after approval.'].map((line) => <li key={line} className="flex items-start gap-3"><Check size={17} className="mt-0.5 shrink-0 text-emerald-600" />{line}</li>)}</ul><div className="mt-7 rounded-2xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">One owner account is linked to one shop. Each workspace is scoped to its shop.</div></section></main></PublicFrame>;
+  const findShop = () => navigate(shopSearchTarget(municipality));
+  const search = (event) => { event.preventDefault(); findShop(); };
+  const steps = [
+    { icon: Package, title: '1. Drop off', copy: 'Hand your laundry to a nearby shop.' },
+    { icon: Activity, title: '2. Track every stage', copy: 'Follow progress with your order code.' },
+    { icon: ShoppingBag, title: '3. Pick up', copy: 'Collect when your order is ready.' },
+  ];
+  return <PublicFrame><main className="relative flex-1 overflow-hidden">
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-teal-50 via-teal-50/50 to-canvas" />
+    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 flex justify-center overflow-hidden">
+      <svg className="h-[420px] w-[820px] max-w-none text-teal-200/60" viewBox="0 0 820 420" fill="none"><circle cx="410" cy="60" r="300" stroke="currentColor" strokeWidth="1.5" /><circle cx="410" cy="60" r="220" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 10" /><circle cx="410" cy="60" r="140" stroke="currentColor" strokeWidth="1.5" /></svg>
+    </div>
+    <div className="relative mx-auto w-full max-w-4xl px-5 py-14 text-center sm:px-8 sm:py-20 lg:py-24">
+      <span className="welcome-rise inline-flex items-center gap-2 rounded-full border border-teal-100 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-teal-800 shadow-sm backdrop-blur"><Droplets size={15} aria-hidden="true" />Laundry tracking, made simple</span>
+      <h1 className="welcome-rise welcome-delay-1 mx-auto mt-6 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl lg:text-6xl">Spin it. Track it. <span className="text-brand">Wear it.</span></h1>
+      <p className="welcome-rise welcome-delay-2 mx-auto mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">Find a laundry shop near you and follow your order from drop-off to pickup.</p>
+      <form onSubmit={search} className="welcome-rise welcome-delay-3 mx-auto mt-9 flex w-full max-w-2xl flex-col gap-3 sm:flex-row">
+        <label htmlFor="welcome-municipality" className="sr-only">Municipality or city</label>
+        <select id="welcome-municipality" value={municipality} onChange={(event) => setMunicipality(event.target.value)} className="min-h-12 flex-1 rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50">
+          <option value="">Select your municipality / city</option>
+          {CEBU_MUNICIPALITIES.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+        <button type="button" onClick={() => navigate(nearMeShopTarget())} className="btn-secondary min-h-12 shrink-0 px-4"><Navigation size={17} aria-hidden="true" />Use my location</button>
+      </form>
+      <div className="welcome-rise welcome-delay-4 mx-auto mt-4 flex w-full max-w-2xl flex-col justify-center gap-3 sm:flex-row">
+        <button type="button" onClick={findShop} className="btn-primary min-h-12 px-6"><Search size={17} aria-hidden="true" />Find a shop</button>
+        <Link to="/track-order" className="btn-secondary min-h-12 px-6"><Package size={17} aria-hidden="true" />Track my order</Link>
+      </div>
+      <p className="welcome-rise welcome-delay-4 mt-3 text-xs leading-5 text-slate-500">Track with your order code, no account needed.</p>
+    </div>
+    <section aria-label="How SpindleTrack works" className="relative mx-auto w-full max-w-5xl px-5 pb-14 sm:px-8 sm:pb-20">
+      <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
+        {steps.map((step, index) => {
+          const Icon = step.icon;
+          return <div key={step.title} className={`tile-card welcome-rise welcome-delay-${index + 5} flex cursor-default items-start gap-3 p-4 text-left sm:flex-col sm:p-5`}>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-brand"><Icon size={19} aria-hidden="true" /></span>
+            <div><h2 className="text-sm font-semibold text-ink">{step.title}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{step.copy}</p></div>
+          </div>;
+        })}
+      </div>
+    </section>
+  </main></PublicFrame>;
 }
 function SignInPage() {
   const navigate = useNavigate(); const location = useLocation();
@@ -406,11 +444,7 @@ function RoleGuard({ roles, children }) {
 function SoonPage({ title }) {
   return <><PageHeading eyebrow="Coming soon" title={title} description="This feature is not available yet. SpindleTrack will show it here when the supporting backend workflow is ready." /><EmptyState icon={Clock3} title={`${title} is not built yet`}>No placeholder records are displayed. For now, use the available shop status and profile features.</EmptyState></>;
 }
-function StaffDashboard() {
-  const { session } = useAuth();
-  const location = useLocation(); const [toast, setToast] = useState(location.state?.toast ? { type: 'success', message: location.state.toast } : null);
-  return <><Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} /><PageHeading eyebrow="Staff workspace" title={`Welcome${session?.fullName ? `, ${session.fullName}` : ''}`} description="Your shop workspace is ready." /><section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8"><div className="flex flex-wrap items-start gap-4"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 text-brand"><Store size={23} /></span><div><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Assigned shop</p><h2 className="mt-1 text-xl font-semibold">{session?.shop?.name || 'Shop name unavailable'}</h2><div className="mt-2 flex items-center gap-2"><StatusPill status={session?.shop?.status || session?.shopStatus} /></div></div></div><p className="mt-6 max-w-2xl text-sm leading-6 text-slate-500">Create orders for customers and advance each one through the shop’s laundry stages. Service and order data stays within this shop.</p></section></>;
-}
+// StaffDashboard is now in StaffDashboard.jsx — imported above.
 function OwnerStaffPresenceCard() {
   const { session } = useAuth();
   const [staff, setStaff] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [reload, setReload] = useState(0);
@@ -443,6 +477,68 @@ function OwnerDashboard() {
     ACTIVE: ['Shop is active', 'Your shop profile is ready. Manage services, staff, and shop orders from the sidebar.'],
   }[status] || ['Shop status', 'Your current shop status is shown below.'];
   return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" description={registration.shopName} /><section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8"><div className="flex flex-wrap items-start justify-between gap-4"><div className="flex items-start gap-4"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 text-brand"><Store size={23} /></span><div><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Shop status</p><h2 className="mt-1 text-xl font-semibold">{registration.shopName}</h2></div></div><StatusPill status={status} /></div><div className={`mt-6 rounded-2xl p-5 ${status === 'PENDING' ? 'bg-amber-50' : status === 'REJECTED' || status === 'DEACTIVATED' ? 'bg-rose-50' : 'bg-emerald-50'}`}><h3 className="font-semibold text-ink">{copy[0]}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{copy[1]}</p></div>{status === 'REJECTED' && <div className="mt-5"><Link to="/shop-registration" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-teal-700">Edit and resubmit <ArrowRight size={16} /></Link></div>}{status === 'ACTIVE' && <p className="mt-5 text-sm text-slate-500">Shop profile is available in the sidebar. Services, staff, and orders are available for an active shop.</p>}</section></>;
+}
+
+const OWNER_DASHBOARD_TILES = [
+  { id: 'orders', label: 'Orders', icon: ClipboardList, summary: 'Review and manage shop orders.' },
+  { id: 'services', label: 'Services', icon: Activity, summary: 'Manage services and pricing.' },
+  { id: 'staff', label: 'Staff', icon: Users, summary: 'Invite and manage shop staff.' },
+  { id: 'pickup', label: 'Pickup Queue', icon: CircleHelp, summary: 'Track finished orders awaiting pickup.' },
+  { id: 'profile', label: 'Shop Profile', icon: Store, summary: 'Edit shop details and location.' },
+];
+
+function OwnerWorkspaceDashboard() {
+  const { session } = useAuth();
+  const location = useLocation();
+  const [registration, setRegistration] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [openPanel, setOpenPanel] = useState(location.state?.openPanel || null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError('');
+    api.get('/api/shops/mine/registration')
+      .then(({ data }) => { if (active) setRegistration(data); })
+      .catch((reason) => { if (active) setError(apiErrorMessage(reason)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reload]);
+
+  if (loading) return <LoadingState label="Loading your shop status…" />;
+  if (error) return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" /><ErrorBanner error={error} onRetry={() => setReload((value) => value + 1)} /></>;
+  if (!registration) return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" /><EmptyState title="No shop registration found">Ask the platform administrator to check the shop linked to your account.</EmptyState></>;
+
+  const status = registration.status;
+  const active = status === 'ACTIVE' || session?.shopStatus === 'ACTIVE' || session?.shop?.status === 'ACTIVE';
+  const statusCopy = {
+    PENDING: ['Waiting for approval', 'Your registration has been received. Shop operations become available after platform review.'],
+    REJECTED: ['Changes requested', registration.rejectionReason || 'Review the administrator’s note, update your details or documents, and resubmit.'],
+    DEACTIVATED: ['Shop deactivated', 'Your shop is deactivated. Shop operations are blocked; contact the platform administrator for assistance.'],
+    ACTIVE: ['Shop is active', 'Your shop profile is ready. Manage services, staff, and shop orders from the dashboard.'],
+  }[status] || ['Shop status', 'Your current shop status is shown below.'];
+  const panelTitles = { orders: 'Orders', services: 'Services', staff: 'Staff', pickup: 'Pickup Queue', profile: 'Shop Profile' };
+  const panelDescriptions = { orders: 'Review and manage orders for your shop.', services: 'Manage services and pricing for your shop.', staff: 'Invite and manage staff assigned to your shop.', pickup: 'Finished orders awaiting customer pickup.', profile: 'Manage your shop profile and location.' };
+  const renderPanel = () => {
+    if (openPanel === 'orders') return <OrdersListPage readOnly embedded />;
+    if (openPanel === 'services') return <OwnerServicesAndAddOnsPage embedded />;
+    if (openPanel === 'staff') return <OwnerStaffPage embedded />;
+    if (openPanel === 'pickup') return <OwnerUnclaimedPage embedded />;
+    if (openPanel === 'profile') return <ShopProfilePage embedded />;
+    return null;
+  };
+  return <>
+    <PageHeading eyebrow="Owner workspace" title="Shop dashboard" description="Manage your active laundry operation from one focused workspace." />
+    <section className="rounded-3xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5" aria-label="Shop status">
+      <div className="flex flex-wrap items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-2xl bg-teal-50 text-brand"><Store size={21} /></span><div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">Shop status</p><h2 className="truncate text-lg font-semibold text-ink">{registration.shopName}</h2></div><StatusPill status={status} /></div>
+      <div className={`mt-4 rounded-2xl px-4 py-3 ${status === 'PENDING' ? 'bg-amber-50' : status === 'REJECTED' || status === 'DEACTIVATED' ? 'bg-rose-50' : 'bg-emerald-50'}`}><p className="font-semibold text-ink">{statusCopy[0]}</p><p className="mt-1 text-sm leading-5 text-slate-600">{statusCopy[1]}</p>{status === 'REJECTED' && <Link to="/shop-registration" className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-teal-700">Edit and resubmit <ArrowRight size={14} /></Link>}</div>
+    </section>
+    {active && <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="list" aria-label="Owner workspace actions">{OWNER_DASHBOARD_TILES.map(({ id, label, icon: Icon, summary }) => <button key={id} type="button" role="listitem" onClick={() => setOpenPanel(id)} className="tile-card flex min-h-[170px] flex-col items-start gap-3 text-left" aria-haspopup="dialog"><span className="grid h-11 w-11 place-items-center rounded-xl bg-teal-50 text-brand"><Icon size={21} aria-hidden="true" /></span><div><p className="text-base font-semibold text-ink">{label}</p><p className="mt-1 max-w-xs text-xs leading-5 text-slate-500">{summary}</p></div><span className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-brand">Open <ArrowRight size={12} /></span></button>)}</div>}
+    <OwnerDashboardMetrics />
+    <OwnerStaffPresenceCard />
+    {active && openPanel && <FloatingPanel id={openPanel} title={panelTitles[openPanel]} description={panelDescriptions[openPanel]} onClose={() => setOpenPanel(null)}>{renderPanel()}</FloatingPanel>}
+  </>;
 }
 function validateFiles(files, currentCount = 0) {
   if (files.length < 1) return 'Choose at least one JPG, PNG, or PDF file.';
@@ -510,9 +606,12 @@ function RegistrationStatusPage() {
     formatError={apiErrorMessage}
   />}</>;
 }
-function ShopProfilePage() {
+function ShopProfilePage({ embedded = false }) {
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({ name: '', address: '', municipality: '', province: DEFAULT_PROVINCE, contactNumber: '', latitude: '', longitude: '' });
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState('');
+  const imageInputRef = useRef(null);
   const [showMap, setShowMap] = useState(false);
   const [geoStatus, setGeoStatus] = useState('');
   const [loading, setLoading] = useState(true);
@@ -540,8 +639,70 @@ function ShopProfilePage() {
     return () => { active = false; };
   }, [reload]);
 
+  useEffect(() => {
+    if (!imageFile) {
+      const storedImage = profile?.profileImageUrl
+        ? new URL(profile.profileImageUrl, api.defaults.baseURL || window.location.origin).toString()
+        : '';
+      setImagePreview(storedImage);
+      return undefined;
+    }
+    const objectUrl = URL.createObjectURL(imageFile);
+    setImagePreview(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [imageFile, profile?.profileImageUrl]);
+
   const update = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
   const updateMunicipality = (e) => setForm((prev) => ({ ...prev, municipality: e.target.value, province: prev.province || DEFAULT_PROVINCE }));
+
+  const selectProfileImage = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const supportedType = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    const supportedName = /\.(jpe?g|png|webp)$/i.test(file.name);
+    if (file.size > 2 * 1024 * 1024) {
+      setError('The shop image must be 2 MB or smaller.');
+      event.target.value = '';
+      return;
+    }
+    if (!supportedName || (file.type && !supportedType.has(file.type))) {
+      setError('Choose a JPG, PNG, or WebP image.');
+      event.target.value = '';
+      return;
+    }
+    setError('');
+    setNotice('');
+    setImageFile(file);
+  };
+
+  const uploadProfileImage = async () => {
+    if (!imageFile) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const payload = new FormData();
+      payload.append('image', imageFile);
+      const { data } = await api.post('/api/shops/mine/profile-image', payload);
+      setProfile(data);
+      setImageFile(null);
+      if (imageInputRef.current) imageInputRef.current.value = '';
+      setNotice('Shop image updated.');
+    } catch (reason) {
+      setError(apiErrorMessage(reason, 'The shop image could not be uploaded.'));
+    } finally { setBusy(false); }
+  };
+
+  const removeProfileImage = async () => {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const { data } = await api.delete('/api/shops/mine/profile-image');
+      setProfile(data);
+      setImageFile(null);
+      if (imageInputRef.current) imageInputRef.current.value = '';
+      setNotice('Shop image removed.');
+    } catch (reason) {
+      setError(apiErrorMessage(reason, 'The shop image could not be removed.'));
+    } finally { setBusy(false); }
+  };
 
   const useMyLocation = () => {
     if (!navigator.geolocation) { setGeoStatus('Your browser does not support location access.'); return; }
@@ -604,86 +765,40 @@ function ShopProfilePage() {
 
   if (loading) return <LoadingState label="Loading shop profile…" />;
   return <>
-    <PageHeading eyebrow="Owner workspace" title="Shop profile" description="Edit the name, address, contact number, and optional map location for your shop." />
+    {!embedded && <PageHeading eyebrow="Owner workspace" title="Shop profile" description="Edit the name, address, contact number, and optional map location for your shop." />}
+    {embedded && <p className="mb-5 text-sm text-slate-500">Edit the name, address, contact number, and optional map location for your shop.</p>}
     {error && <ErrorBanner error={error} onRetry={() => setReload((v) => v + 1)} />}
-    {!profile ? !error && <EmptyState icon={Store} title="Shop profile unavailable">No profile is available for this account.</EmptyState> : (
-      <section className="max-w-3xl rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-xl bg-teal-50 text-brand"><Store size={21} /></span>
-            <div><h2 className="font-semibold">Profile details</h2><p className="text-xs text-slate-500">Changes are limited to your assigned shop.</p></div>
+    {!profile ? !error && <EmptyState icon={Store} title="Shop profile unavailable">No profile is available for this account.</EmptyState> : <div className="mx-auto max-w-5xl">
+      <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-5"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-teal-50 text-brand"><Store size={21} /></span><div><h2 className="font-semibold">Shop profile</h2><p className="text-xs text-slate-500">Changes are limited to your assigned shop.</p></div></div><StatusPill status={profile.status} /></div>
+        <section aria-label="Shop image" className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-slate-100 bg-slate-50 p-4">
+          <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-white text-brand">
+            {imagePreview ? <img src={imagePreview} alt={`${profile.name || 'Shop'} profile`} className="h-full w-full object-cover" /> : <Store size={30} aria-hidden="true" />}
           </div>
-          <StatusPill status={profile.status} />
-        </div>
-        {notice && <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
-        {(!profile.municipality || profile.latitude == null || profile.longitude == null) && (
-          <div role="note" className="mb-4 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <AlertTriangle size={18} className="mt-0.5 shrink-0" />
-            <p>Set your shop&rsquo;s municipality and map pin below so customers can find you in &ldquo;Near me&rdquo; searches with accurate distances.</p>
-          </div>
-        )}
-        <form onSubmit={save} className="space-y-5">
-          <TextField label="Shop name" required maxLength={160} value={form.name} onChange={update('name')} />
-          <TextAreaField label="Shop address" required maxLength={500} rows={3} value={form.address} onChange={update('address')} />
-          <MunicipalityFields municipality={form.municipality} province={form.province} onMunicipalityChange={updateMunicipality} onProvinceChange={update('province')} />
-          <TextField label="Contact number" required type="tel" minLength={7} maxLength={32} value={form.contactNumber} onChange={update('contactNumber')} />
-
-          {/* Location section */}
-          <div className="rounded-2xl border border-slate-200 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-medium text-slate-700">Shop location <span className="text-xs font-normal text-slate-400">(optional — shown in the public directory)</span></p>
-                {profile.latitude != null && (
-                  <p className="mt-1 text-xs text-slate-500">Currently: {profile.latitude.toFixed(5)}, {profile.longitude.toFixed(5)}</p>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={useMyLocation} className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                  <MapPin size={14} className="text-brand" />Use my current location
-                </button>
-                <button type="button" onClick={() => setShowMap((v) => !v)} className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-teal-200 px-3 text-xs font-semibold text-teal-800 hover:bg-teal-50">
-                  {showMap ? 'Hide map' : 'Pick on map'}
-                </button>
-                {(form.latitude || form.longitude) && (
-                  <button type="button" onClick={clearCoords} className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50">
-                    Clear location
-                  </button>
-                )}
-              </div>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-semibold text-slate-800">Shop image</h3>
+            <p className="mt-1 text-xs leading-5 text-slate-500">Upload a JPG, PNG, or WebP image up to 2 MB. A selected image is previewed before upload.</p>
+            <input ref={imageInputRef} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={selectProfileImage} className="sr-only" aria-label="Choose a shop image" />
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" disabled={busy} onClick={() => imageInputRef.current?.click()} className="btn-secondary min-h-10 px-3 text-xs"><ImagePlus size={15} className="text-brand" />{profile.profileImageUrl ? 'Replace image' : 'Choose image'}</button>
+              {imageFile && <button type="button" disabled={busy} onClick={uploadProfileImage} className="btn-primary min-h-10 px-3 text-xs">{busy ? 'Uploading…' : 'Upload image'}</button>}
+              {profile.profileImageUrl && <button type="button" disabled={busy} onClick={removeProfileImage} className="btn-danger min-h-10 px-3 text-xs"><Trash2 size={14} />Remove image</button>}
             </div>
-            {geoStatus && <p className="mt-2 text-xs text-slate-500" role="status">{geoStatus}</p>}
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <label className="block text-xs font-medium text-slate-700">
-                Latitude <span className="font-normal text-slate-400">(-90 to 90)</span>
-                <input type="number" step="any" min="-90" max="90" value={form.latitude} onChange={update('latitude')}
-                  placeholder="e.g. 10.3772"
-                  className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50" />
-              </label>
-              <label className="block text-xs font-medium text-slate-700">
-                Longitude <span className="font-normal text-slate-400">(-180 to 180)</span>
-                <input type="number" step="any" min="-180" max="180" value={form.longitude} onChange={update('longitude')}
-                  placeholder="e.g. 123.9578"
-                  className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-teal-50" />
-              </label>
-            </div>
-            {showMap && (
-              <div className="mt-3">
-                <p className="mb-2 text-xs text-slate-500">Click anywhere on the map or drag the pin to set your shop's location.</p>
-                <LocationPickerWrapper
-                  lat={coordsValid ? previewLat : null}
-                  lng={coordsValid ? previewLng : null}
-                  onChange={handleMapChange}
-                />
-              </div>
-            )}
+            {imageFile && <p className="mt-2 truncate text-xs text-slate-500">Selected: {imageFile.name}</p>}
           </div>
-
-          <button disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60">
-            {busy ? 'Saving…' : 'Save changes'}
-          </button>
+        </section>
+        {notice && <p role="status" className="mb-5 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+        {(!profile.municipality || profile.latitude == null || profile.longitude == null) && <div role="note" className="mb-5 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><AlertTriangle size={18} className="mt-0.5 shrink-0" /><p>Set your shop&rsquo;s municipality and map pin below so customers can find you in &ldquo;Near me&rdquo; searches with accurate distances.</p></div>}
+        <form onSubmit={save}>
+          <div className="grid gap-5 lg:grid-cols-2">
+            <section className="rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="mb-4"><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Shop identity</p><p className="mt-1 text-xs text-slate-500">The public name and contact number customers will see.</p></div><div className="space-y-4"><TextField label="Shop name" required maxLength={160} value={form.name} onChange={update('name')} /><TextField label="Contact number" required type="tel" minLength={7} maxLength={32} value={form.contactNumber} onChange={update('contactNumber')} /></div></section>
+            <section className="rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="mb-4"><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Address</p><p className="mt-1 text-xs text-slate-500">Use the address and municipality where the shop operates.</p></div><div className="space-y-4"><TextAreaField label="Shop address" required maxLength={500} rows={3} value={form.address} onChange={update('address')} /><MunicipalityFields municipality={form.municipality} province={form.province} onMunicipalityChange={updateMunicipality} onProvinceChange={update('province')} /></div></section>
+          </div>
+          <section className="mt-5 rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Map location</p><p className="mt-1 text-xs text-slate-500">Optional location used for the public directory and distance search.</p>{profile.latitude != null && <p className="mt-2 text-xs text-slate-500">Saved coordinates: {Number(profile.latitude).toFixed(5)}, {Number(profile.longitude).toFixed(5)}</p>}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={useMyLocation} className="btn-secondary min-h-9 px-3 text-xs"><MapPin size={14} className="text-brand" />Use my location</button><button type="button" onClick={() => setShowMap((v) => !v)} className="min-h-9 rounded-xl border border-teal-200 px-3 text-xs font-semibold text-teal-800 hover:bg-teal-50">{showMap ? 'Hide map' : 'Pick on map'}</button>{(form.latitude || form.longitude) && <button type="button" onClick={clearCoords} className="btn-danger min-h-9 px-3 text-xs">Clear</button>}</div></div>{geoStatus && <p className="mt-2 text-xs text-slate-500" role="status">{geoStatus}</p>}<div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="block text-xs font-medium text-slate-700">Latitude <span className="font-normal text-slate-400">(-90 to 90)</span><input type="number" step="any" min="-90" max="90" value={form.latitude} onChange={update('latitude')} placeholder="e.g. 10.3772" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-teal-50" /></label><label className="block text-xs font-medium text-slate-700">Longitude <span className="font-normal text-slate-400">(-180 to 180)</span><input type="number" step="any" min="-180" max="180" value={form.longitude} onChange={update('longitude')} placeholder="e.g. 123.9578" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-teal-50" /></label></div>{showMap && <div className="mt-4"><p className="mb-2 text-xs text-slate-500">Click anywhere on the map or drag the pin to set your shop's location.</p><LocationPickerWrapper lat={coordsValid ? previewLat : null} lng={coordsValid ? previewLng : null} onChange={handleMapChange} /></div>}</section>
+          <footer className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5"><p className="text-xs text-slate-400">Changes apply to your assigned shop.</p><button disabled={busy} className="btn-primary min-h-11 px-5">{busy ? 'Saving…' : 'Save changes'}</button></footer>
         </form>
       </section>
-    )}
+    </div>}
   </>;
 }
 
@@ -810,24 +925,25 @@ function AppRoutes() {
     <Route path="/customer/orders" element={<RoleGuard roles={['CUSTOMER']}><CustomerOrdersPage customerName={session?.fullName || ''} /></RoleGuard>} />
     <Route path="/customer/orders/:orderId" element={<RoleGuard roles={['CUSTOMER']}><CustomerOrderDetailPage /></RoleGuard>} />
     <Route path="/customer/invitations" element={<RoleGuard roles={['CUSTOMER']}><CustomerInvitationsPage /></RoleGuard>} />
-    <Route path="/account/security" element={<RoleGuard roles={['CUSTOMER', 'OWNER', 'STAFF', 'PLATFORM_ADMIN']}><AccountSecurityPage /></RoleGuard>} />
+    <Route path="/profile" element={<RoleGuard roles={['CUSTOMER', 'OWNER', 'STAFF', 'PLATFORM_ADMIN']}><ProfilePage /></RoleGuard>} />
+    <Route path="/account/security" element={<Navigate to="/profile" replace />} />
     <Route path="/register-shop" element={<RoleGuard roles={['CUSTOMER']}><ShopRegistrationPage /></RoleGuard>} />
-    <Route path="/owner" element={<RoleGuard roles={['OWNER']}><><OwnerDashboard /><OwnerDashboardMetrics /><OwnerStaffPresenceCard /></></RoleGuard>} />
+    <Route path="/owner" element={<RoleGuard roles={['OWNER']}><OwnerWorkspaceDashboard /></RoleGuard>} />
     <Route path="/shop-status" element={<Navigate to="/owner" replace />} />
-    <Route path="/owner/profile" element={<RoleGuard roles={['OWNER']}><ShopProfilePage /></RoleGuard>} />
+    <Route path="/owner/profile" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'profile' }} replace /></RoleGuard>} />
     <Route path="/shop-registration" element={<RoleGuard roles={['OWNER']}><RegistrationStatusPage /></RoleGuard>} />
-    <Route path="/owner/orders" element={<RoleGuard roles={['OWNER']}><OrdersListPage readOnly /></RoleGuard>} />
+    <Route path="/owner/orders" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'orders' }} replace /></RoleGuard>} />
     <Route path="/owner/orders/:orderId" element={<RoleGuard roles={['OWNER']}><OrderDetailPage readOnly /></RoleGuard>} />
-    <Route path="/owner/services" element={<RoleGuard roles={['OWNER']}><OwnerServicesPage /></RoleGuard>} />
-    <Route path="/owner/add-ons" element={<RoleGuard roles={['OWNER']}><OwnerAddOnsPage /></RoleGuard>} />
-    <Route path="/owner/staff" element={<RoleGuard roles={['OWNER']}><OwnerStaffPage /></RoleGuard>} />
-    <Route path="/owner/unclaimed" element={<RoleGuard roles={['OWNER']}><OwnerUnclaimedPage /></RoleGuard>} />
+    <Route path="/owner/services" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'services' }} replace /></RoleGuard>} />
+    <Route path="/owner/add-ons" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'services' }} replace /></RoleGuard>} />
+    <Route path="/owner/staff" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'staff' }} replace /></RoleGuard>} />
+    <Route path="/owner/unclaimed" element={<RoleGuard roles={['OWNER']}><Navigate to="/owner" state={{ openPanel: 'pickup' }} replace /></RoleGuard>} />
     <Route path="/owner/reports" element={<RoleGuard roles={['OWNER']}><OwnerReportsPage /></RoleGuard>} />
-    <Route path="/staff" element={<RoleGuard roles={['STAFF']}><><StaffDashboard /><StaffServicesPanel /></></RoleGuard>} />
-    <Route path="/staff/new-order" element={<RoleGuard roles={['STAFF']}><NewOrderPage /></RoleGuard>} />
-    <Route path="/staff/orders" element={<RoleGuard roles={['STAFF']}><OrdersListPage /></RoleGuard>} />
+    <Route path="/staff" element={<RoleGuard roles={['STAFF']}><StaffDashboard /></RoleGuard>} />
+    <Route path="/staff/new-order" element={<RoleGuard roles={['STAFF']}><Navigate to="/staff" state={{ openPanel: 'new-order' }} replace /></RoleGuard>} />
+    <Route path="/staff/orders" element={<RoleGuard roles={['STAFF']}><Navigate to="/staff" state={{ openPanel: 'orders' }} replace /></RoleGuard>} />
     <Route path="/staff/orders/:orderId" element={<RoleGuard roles={['STAFF']}><OrderDetailPage /></RoleGuard>} />
-    <Route path="/staff/unclaimed" element={<RoleGuard roles={['STAFF']}><OwnerUnclaimedPage staff /></RoleGuard>} />
+    <Route path="/staff/unclaimed" element={<RoleGuard roles={['STAFF']}><Navigate to="/staff" state={{ openPanel: 'pickup' }} replace /></RoleGuard>} />
     <Route path="/paypal/return" element={<RoleGuard roles={['CUSTOMER', 'STAFF']}><PayPalReturnPage mode="return" /></RoleGuard>} />
     <Route path="/paypal/cancel" element={<RoleGuard roles={['CUSTOMER', 'STAFF']}><PayPalReturnPage mode="cancel" /></RoleGuard>} />
     <Route path="/admin/shops" element={<RoleGuard roles={['PLATFORM_ADMIN']}><AdminShopsPage /></RoleGuard>} />

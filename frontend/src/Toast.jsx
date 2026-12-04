@@ -18,6 +18,6 @@ export default function Toast({ type = 'success', message, onDismiss, duration =
   >
     <Icon size={19} className={`mt-0.5 shrink-0 ${isError ? 'text-red-600' : 'text-emerald-600'}`} aria-hidden="true" />
     <p className="min-w-0 flex-1 text-sm leading-5">{message}</p>
-    <button type="button" onClick={onDismiss} aria-label="Dismiss notification" className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 focus:outline-none focus:ring-4 focus:ring-teal-100"><X size={16} /></button>
+    <button type="button" onClick={onDismiss} aria-label="Dismiss notification" className="interactive-base grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-ink"><X size={16} /></button>
   </div>;
 }

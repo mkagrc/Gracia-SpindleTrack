@@ -36,10 +36,11 @@ public class PublicShopDirectoryService {
             Double longitude,
             String municipality,
             String province,
-            BigDecimal distanceKm) {
+            BigDecimal distanceKm,
+            String profileImageUrl) {
         public PublicShopSummary(String shopId, String name, String address, String contactNumber,
                 Double latitude, Double longitude, BigDecimal distanceKm) {
-            this(shopId, name, address, contactNumber, latitude, longitude, null, null, distanceKm);
+            this(shopId, name, address, contactNumber, latitude, longitude, null, null, distanceKm, null);
         }
     }
 
@@ -54,10 +55,11 @@ public class PublicShopDirectoryService {
             String municipality,
             String province,
             List<PublicServiceEntry> services,
-            List<PublicAddOnEntry> addOns) {
+            List<PublicAddOnEntry> addOns,
+            String profileImageUrl) {
         public PublicShopDetail(String shopId, String name, String address, String contactNumber,
                 Double latitude, Double longitude, List<PublicServiceEntry> services) {
-            this(shopId, name, address, contactNumber, latitude, longitude, null, null, services, List.of());
+            this(shopId, name, address, contactNumber, latitude, longitude, null, null, services, List.of(), null);
         }
     }
 
@@ -86,7 +88,8 @@ public class PublicShopDirectoryService {
             Double longitude,
             String municipality,
             String province,
-            BigDecimal distanceKm) {}
+            BigDecimal distanceKm,
+            String profileImageUrl) {}
 
     /** One nearby municipality/city group in the grouped nearby search response. */
     public record MunicipalityGroup(String municipality, List<NearbyShopSummary> shops) {}
@@ -165,7 +168,8 @@ public class PublicShopDirectoryService {
                     shopLat, shopLng,
                     doc.getString("municipality"),
                     doc.getString("province"),
-                    distance));
+                    distance,
+                    OwnerShopService.profileImageUrl(doc)));
         }
 
         // Sort: by distance when caller gave coords; else alphabetically by name
@@ -230,7 +234,8 @@ public class PublicShopDirectoryService {
                 shop.getDouble("longitude"),
                 shop.getString("municipality"),
                 shop.getString("province"),
-                List.copyOf(services), List.copyOf(addOns));
+                List.copyOf(services), List.copyOf(addOns),
+                OwnerShopService.profileImageUrl(shop));
     }
 
     /**
@@ -296,7 +301,8 @@ public class PublicShopDirectoryService {
                     doc.getId(), name, address, contact,
                     shopLat, shopLng,
                     shopMuni != null ? shopMuni : OwnerShopService.normalizeOptionalText(rawShopMuni),
-                    shopProv, displayDistance);
+                    shopProv, displayDistance,
+                    OwnerShopService.profileImageUrl(doc));
             if (sortDistance != null) {
                 sortDistanceByShopId.put(doc.getId(), sortDistance);
             }

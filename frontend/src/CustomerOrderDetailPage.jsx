@@ -28,22 +28,25 @@ export default function CustomerOrderDetailPage() {
   const [payError, setPayError] = useState('');
   const [reload, setReload] = useState(0);
   const requestIdRef = useRef('');
+  const pollingStoppedRef = useRef(false);
 
   useEffect(() => {
     let active = true;
+    pollingStoppedRef.current = false;
     const fetchOrder = (showLoading) => {
+      if (pollingStoppedRef.current) return Promise.resolve();
       if (showLoading) setLoading(true);
       setError('');
       return api.get(`/api/me/orders/${encodeURIComponent(orderId)}`)
-        .then(({ data }) => { if (active) setDetail(normalizeOrderDetailResponse(data)); })
+        .then(({ data }) => { if (active) { const nextDetail = normalizeOrderDetailResponse(data); setDetail(nextDetail); if (nextDetail.order?.stage === 'CLAIMED') pollingStoppedRef.current = true; } })
         .catch((reason) => { if (active) setError(apiErrorMessage(reason)); })
         .finally(() => { if (active && showLoading) setLoading(false); });
     };
     void fetchOrder(true);
-    const timer = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') void fetchOrder(false);
-    }, 30_000);
-    return () => { active = false; clearInterval(timer); };
+    const refreshVisible = () => { if (typeof document === 'undefined' || document.visibilityState !== 'visible') return; void fetchOrder(false); };
+    const timer = window.setInterval(refreshVisible, 10_000);
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshVisible); };
   }, [orderId, reload]);
 
   const order = detail?.order;

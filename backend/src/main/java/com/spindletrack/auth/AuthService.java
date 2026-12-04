@@ -66,6 +66,32 @@ public class AuthService {
                 account.shopId(), account.shopStatus(), shop);
     }
 
+    public ProfileResponse getProfile(FirebasePrincipal principal) {
+        UserAccount account = currentAccount(principal);
+        return toProfile(account);
+    }
+
+    public ProfileResponse updateProfile(FirebasePrincipal principal, ProfileUpdateRequest request) {
+        UserAccount current = currentAccount(principal);
+        UserAccount updated = users.updateProfile(current.id(), request.fullName(), request.mobileNumber(), request.address());
+        return toProfile(updated);
+    }
+
+    private UserAccount currentAccount(FirebasePrincipal principal) {
+        if (principal == null || principal.userId() == null || principal.userId().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in before continuing.");
+        }
+        UserAccount account = users.findById(principal.userId()).orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in before continuing."));
+        if (!account.active()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account is inactive.");
+        return account;
+    }
+
+    private static ProfileResponse toProfile(UserAccount account) {
+        return new ProfileResponse(account.fullName(), account.email(), account.mobileNumber(), account.address(),
+                account.createdAt(), account.role());
+    }
+
     private boolean isAdminEmail(String email) { return !adminEmail.isBlank() && adminEmail.equals(normalizeEmail(email)); }
 
     private static String displayName(FirebaseIdentity identity) {

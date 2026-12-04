@@ -34,11 +34,13 @@ export default function PublicOrderLookupPage() {
   const [error, setError] = useState('');
   const inFlight = useRef(false);
   const payRequestIdRef = useRef('');
+  const pollingStoppedRef = useRef(false);
 
   const lookup = async (code, phone, persist = true) => {
     if (inFlight.current) return;
     const credentials = { orderCode: String(code || '').trim(), mobile: String(phone || '').trim() };
     if (!credentials.orderCode || !credentials.mobile) return;
+    if (pollingStoppedRef.current && result) return;
     if (persist) writePublicLookupCredentials(sessionStorageOrNull(), credentials);
     inFlight.current = true;
     setBusy(true);
@@ -47,7 +49,9 @@ export default function PublicOrderLookupPage() {
       const { data } = await api.get('/api/public/orders/lookup', {
         params: { orderCode: normalizeLookupCode(credentials.orderCode), mobile: normalizeLookupMobile(credentials.mobile) },
       });
-      setResult(normalizePublicOrderLookup(data));
+      const nextResult = normalizePublicOrderLookup(data);
+      setResult(nextResult);
+      pollingStoppedRef.current = nextResult.currentStage === 'CLAIMED';
     } catch (reason) {
       setError(apiErrorMessage(reason, 'Order could not be found. Check the order code and mobile number.'));
     } finally {
@@ -63,16 +67,16 @@ export default function PublicOrderLookupPage() {
       if (saved) void lookup(saved.orderCode, saved.mobile, false);
     };
     refreshVisibleTab();
-    const timer = setInterval(refreshVisibleTab, 30_000);
+    const timer = window.setInterval(refreshVisibleTab, 10_000);
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', refreshVisibleTab);
     return () => {
-      clearInterval(timer);
+      window.clearInterval(timer);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', refreshVisibleTab);
     };
-  }, []);
+  }, [result]);
 
   const submit = (event) => { event.preventDefault(); void lookup(orderCode, mobile); };
-  const trackAnother = () => { clearPublicLookupCredentials(sessionStorageOrNull()); setResult(null); setError(''); setPayError(''); setOrderCode(''); setMobile(''); };
+  const trackAnother = () => { clearPublicLookupCredentials(sessionStorageOrNull()); pollingStoppedRef.current = false; setResult(null); setError(''); setPayError(''); setOrderCode(''); setMobile(''); };
   const payEligible = isPayPalCheckoutEligible(result);
   const payAtClaimWaiting = result && result.paymentStatus !== 'PAID'
     && result.paymentMethodPreference === 'ONLINE'
@@ -126,7 +130,7 @@ export default function PublicOrderLookupPage() {
         <div className="mt-5 rounded-xl bg-slate-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Quantity</p><div className="mt-1 text-sm font-semibold"><OrderQuantityBadge order={result} showActualWeight={false} /></div></div>
         <div className="mt-6"><h3 className="mb-3 text-sm font-semibold">Order status</h3><OrderStatusTracker stageHistory={result.stageHistory || []} currentStage={result.currentStage} showStaffName={false} /></div>
         <div className="mt-6 border-t border-slate-100 pt-5"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Payment status</h3><span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${result.paymentStatus === 'PAID' ? 'bg-emerald-50 text-emerald-800' : result.paymentStatus === 'PENDING' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>{result.paymentStatus === 'PAID' ? 'Paid' : result.paymentStatus === 'PENDING' ? 'Pending online' : 'Unpaid'}</span></div>{payError && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{payError}</p>}{payEligible && <div className="mt-4"><button type="button" disabled={payBusy} onClick={() => void payWithPayPal()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-600 px-5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50">{payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}{payBusy ? 'Opening PayPal…' : 'Pay with PayPal'}</button></div>}{payAtClaimWaiting && <p className="mt-3 text-xs text-slate-500">Online payment (PayPal) will be available here when your order is Ready for pickup.</p>}</div>
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="text-xs text-slate-400">Auto-refreshes every 30 seconds while this tab is visible.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => void lookup(orderCode, mobile)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"><RefreshCw size={15} className={busy ? 'animate-spin' : ''} />Refresh status</button><button type="button" disabled={busy} onClick={trackAnother} className="inline-flex min-h-10 items-center rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50">Track another order</button></div></div>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="text-xs text-slate-400">Auto-refreshes every 10 seconds while this tab is visible.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => { pollingStoppedRef.current = false; void lookup(orderCode, mobile); }} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"><RefreshCw size={15} className={busy ? 'animate-spin' : ''} />Refresh status</button><button type="button" disabled={busy} onClick={trackAnother} className="inline-flex min-h-10 items-center rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50">Track another order</button></div></div>
       </section>}
       <p className="mt-6 text-xs leading-5 text-slate-400">For privacy, the lookup does not display your name, full mobile number, shop details, notes, or order price. Lookup details stay in this tab session only. Need help? Contact the laundry shop.</p>
       <Link to="/" className="mt-6 inline-flex items-center gap-1 text-sm font-semibold text-teal-700 hover:text-teal-900">Back to SpindleTrack <ArrowRight size={15} /></Link>

@@ -19,4 +19,5 @@ public class AuthController {
         return authService.createOrLoadSession(
                 new FirebaseIdentity(principal.uid(), principal.email(), principal.displayName(), principal.emailVerified()));
     }
+
 }
