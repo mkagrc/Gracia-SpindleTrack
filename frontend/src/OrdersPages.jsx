@@ -12,7 +12,8 @@ import { savePendingPayPalOrder } from './paypalSession.js';
 import { QRCodeSVG } from 'qrcode.react';
 import NewOrderForm, { NewOrderHeading } from './NewOrderForm.jsx';
 import InvoiceSection from './InvoiceSection.jsx';
-import { formatOrderQuantity, quantityInputRules, previewOrderTotal } from './orderPricing.js';
+import { billingTypeBadgeLabel, formatOrderQuantity, quantityInputRules, previewOrderTotal } from './orderPricing.js';
+import { Card, EmptyState, ListRow, PageHeader, StatusChip } from './components/BentoUI.jsx';
 
 export const LAUNDRY_STAGES = ['RECEIVED', 'WASHING', 'DRYING', 'FOLDING', 'READY', 'CLAIMED'];
 export const nextLaundryStage = (stage) => { const index = LAUNDRY_STAGES.indexOf(stage); return index >= 0 && index < LAUNDRY_STAGES.length - 1 ? LAUNDRY_STAGES[index + 1] : null; };
@@ -48,7 +49,6 @@ export function stageProgressPercent(stage) {
   const index = LAUNDRY_STAGES.indexOf(stage);
   return index < 0 ? 0 : Math.round((index / (LAUNDRY_STAGES.length - 1)) * 100);
 }
-function Heading({ eyebrow, title, description, action }) { return <div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">{eyebrow}</p><h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{title}</h1>{description && <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">{description}</p>}</div>{action}</div>; }
 function Loading({ label = 'Loading orders\u2026' }) { return <div role="status" className="flex min-h-56 items-center justify-center gap-3 text-sm text-slate-500"><LoaderCircle size={20} className="animate-spin text-brand" />{label}</div>; }
 function ErrorMessage({ error, retry }) { return error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}{retry && <button type="button" onClick={retry} className="font-semibold underline">Try again</button>}</div> : null; }
 function StagePill({ stage }) { return <span className="inline-flex rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800">{stageName(stage)}</span>; }
@@ -95,7 +95,7 @@ function CustomerOrderCard({ order, onPayWithPayPal, payingOrderId }) {
   </article>;
 }
 
-export function OrdersListPage({ readOnly = false, embedded = false }) {
+export function OrdersListPage({ readOnly = false }) {
   const [stage, setStage] = useState(''); const [search, setSearch] = useState(''); const [page, setPage] = useState(0); const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [reload, setReload] = useState(0);
   const base = readOnly ? '/owner/orders' : '/staff/orders';
@@ -106,12 +106,41 @@ export function OrdersListPage({ readOnly = false, embedded = false }) {
   }, [stage, search, page, reload]);
   const rows = Array.isArray(result?.content) ? result.content : []; const total = result?.totalElements || 0; const pages = Math.max(1, result?.totalPages || 1);
   return <>
-    {embedded ? <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-500">Create and track orders for your shop.</p><button type="button" onClick={() => setReload((n) => n + 1)} disabled={loading} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} />Refresh</button></div> : <Heading eyebrow={readOnly ? 'Owner workspace' : 'Staff workspace'} title="Orders" description={readOnly ? 'Orders for your shop. Owner access is read-only.' : 'Create and track orders for your shop.'} action={!readOnly && <Link to="/staff/new-order" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white"><Plus size={17} />New order</Link>} />}
-    <section className="mb-5 grid gap-3 rounded-3xl border border-slate-100 bg-white p-4 shadow-soft sm:grid-cols-[minmax(0,1fr)_220px] sm:p-5"><label className="block text-sm font-medium text-slate-700">Search by order code or customer<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="e.g. O-000123 or customer name" className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm" /></label><label className="block text-sm font-medium text-slate-700">Laundry stage<select value={stage} onChange={(event) => { setStage(event.target.value); setPage(0); }} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"><option value="">All stages</option>{LAUNDRY_STAGES.map((value) => <option key={value} value={value}>{stageName(value)}</option>)}</select></label></section>
+    <PageHeader
+      eyebrow={readOnly ? 'Owner workspace' : 'Staff workspace'}
+      title="Orders"
+      description="Create and track orders for your shop."
+      action={!readOnly && <Link to="/staff/new-order" className="btn-accent min-h-11 px-4 text-sm"><Plus size={17} />New order</Link>}
+    />
+    <Card className="mb-5">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_210px_auto] sm:items-end">
+        <label className="block text-sm font-medium text-slate-700">Search by order code or customer name<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="e.g. O-000123 or customer name" className="field-input mt-1.5" /></label>
+        <label className="block text-sm font-medium text-slate-700">Laundry stage<select value={stage} onChange={(event) => { setStage(event.target.value); setPage(0); }} className="field-input mt-1.5"><option value="">All stages</option>{LAUNDRY_STAGES.map((value) => <option key={value} value={value}>{stageName(value)}</option>)}</select></label>
+        <button type="button" onClick={() => setReload((n) => n + 1)} disabled={loading} className="btn-secondary min-h-11 px-4 text-sm"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} />Refresh</button>
+      </div>
+    </Card>
     <ErrorMessage error={error} retry={() => setReload((n) => n + 1)} />
-    {loading ? <Loading /> : error ? null : !rows.length ? <div className="mt-5 rounded-3xl border border-dashed border-slate-200 bg-white px-6 py-14 text-center"><ClipboardList size={26} className="mx-auto text-brand" /><h2 className="mt-4 font-semibold text-ink">No orders found</h2><p className="mt-2 text-sm text-slate-500">{search || stage ? 'Try another search or stage filter.' : 'Orders created for this shop will appear here.'}</p>{!readOnly && !embedded && <Link to="/staff/new-order" className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white">Create an order <ArrowRight size={16} /></Link>}</div> : <section className="mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-soft"><div className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><div><h2 className="font-semibold">Shop orders</h2><p className="mt-0.5 text-xs text-slate-500">{`${total} total \u00b7 newest first \u00b7 20 per page`}</p></div><span className="text-xs text-slate-500">Page {page + 1} of {pages}</span></div><div className="divide-y divide-slate-100">{rows.map((order) => <Link key={order.id} to={`${base}/${encodeURIComponent(order.id)}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50"><div className="min-w-0"><p className="whitespace-nowrap font-semibold text-ink">{`${order.orderCode} · ${order.customerName}`}</p><div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500"><span>{dateTime(order.createdAt)}</span><span>·</span><OrderQuantityBadge order={order} /><span>·</span><span>{order.serviceName}</span></div></div><div className="flex items-center gap-3"><div className="text-right"><div className="flex flex-wrap justify-end gap-2"><StagePill stage={order.stage} /><PaymentPill status={order.paymentStatus} /></div><p className="mt-1 text-sm font-semibold text-ink">{money(order.totalPrice)}</p></div><ArrowRight size={17} className="text-slate-400" /></div></Link>)}</div><div className="flex items-center justify-between border-t border-slate-100 px-4 py-3"><p className="text-xs text-slate-500">Showing {rows.length} of {total}</p><div className="flex gap-2"><button type="button" disabled={page === 0} onClick={() => setPage((n) => Math.max(0, n - 1))} className="min-h-9 rounded-lg border px-3 text-xs disabled:opacity-40">Previous</button><button type="button" disabled={page + 1 >= pages} onClick={() => setPage((n) => Math.min(pages - 1, n + 1))} className="min-h-9 rounded-lg border px-3 text-xs disabled:opacity-40">Next</button></div></div></section>}
+    {loading ? <Loading /> : error ? null : !rows.length ? <EmptyState icon={ClipboardList} title="No orders found" className="mt-5">{search || stage ? 'Try another search or stage filter.' : 'Orders created for this shop will appear here.'}</EmptyState> : <section className="mt-5 overflow-hidden rounded-[26px] border border-line bg-surface shadow-soft">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4"><div><h2 className="card-title">Shop orders</h2><p className="mt-0.5 text-xs text-slate-500">{`${total} orders \u00b7 Newest first \u00b7 20 per page`}</p></div><span className="text-xs text-slate-500">Page {page + 1} of {pages}</span></div>
+      <div className="divide-y divide-line/70">{rows.map((order) => {
+        const billing = billingTypeBadgeLabel(order);
+        return <ListRow
+          key={order.id}
+          to={`${base}/${encodeURIComponent(order.id)}`}
+          primary={`${order.orderCode} · ${order.customerName || 'Customer'}`}
+          secondary={`${dateTime(order.createdAt)} \u00b7 ${order.serviceName || 'Laundry service'}`}
+          meta={<OrderQuantityBadge order={order} />}
+          status={<>{billing && <StatusChip tone="neutral">{billing}</StatusChip>}<StagePill stage={order.stage} /><PaymentPill status={order.paymentStatus} /></>}
+          amount={money(order.totalPrice)}
+        />;
+      })}</div>
+      <div className="flex items-center justify-between border-t border-line px-4 py-3"><p className="text-xs text-slate-500">Showing {rows.length} of {total}</p><div className="flex gap-2"><button type="button" disabled={page === 0} onClick={() => setPage((n) => Math.max(0, n - 1))} className="btn-secondary min-h-9 px-3 text-xs">Previous</button><button type="button" disabled={page + 1 >= pages} onClick={() => setPage((n) => Math.min(pages - 1, n + 1))} className="btn-secondary min-h-9 px-3 text-xs">Next</button></div></div>
+    </section>}
   </>;
 }
+
+export function StaffOrdersPage() { return <OrdersListPage />; }
+export function OwnerOrdersPage() { return <OrdersListPage readOnly />; }
 
 export function NewOrderPage() { return <><NewOrderHeading /><NewOrderForm /></>; }
 
@@ -187,29 +216,53 @@ export function OrderDetailPage({ readOnly = false }) {
   };
   const cancelPaymentLink = async () => { setBusy(true); try { await api.post(`/api/shops/orders/${encodeURIComponent(orderId)}/payments/cancel-link`); setCancelLinkDialog(false); setToast({ type: 'success', message: `Pending online payment cancelled for ${order?.orderCode}.` }); setReload((n) => n + 1); } catch (reason) { throw new Error(apiErrorMessage(reason)); } finally { setBusy(false); } };
   return <><Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
-    <Heading eyebrow={readOnly ? 'Owner workspace' : 'Staff workspace'} title={order?.orderCode || 'Order details'} description={readOnly ? 'Order details are read-only for owners.' : 'Review order preferences, payment status, and laundry progress.'} action={<Link to={base} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold"><ArrowLeft size={16} />Orders</Link>} />
+    <PageHeader
+      eyebrow={readOnly ? 'Owner workspace' : 'Staff workspace'}
+      title={order?.orderCode || 'Order details'}
+      description={readOnly ? 'Order details are read-only for owners.' : 'Review order preferences, payment status, and laundry progress.'}
+      action={<Link to={base} className="btn-secondary min-h-10 px-3 text-sm"><ArrowLeft size={16} />Orders</Link>}
+    />
     <ErrorMessage error={error} retry={() => setReload((n) => n + 1)} />
-    {loading ? <Loading label={'Loading order details\u2026'} /> : error ? null : !order ? <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Order not found.</div> : <div className="space-y-5">
-        <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-slate-400">Customer</p><h2 className="mt-1 text-xl font-semibold text-ink">{order.customerName || 'Customer'}</h2><p className="mt-1 text-sm text-slate-500">{order.mobile || '\u2014'}</p></div><div className="flex flex-wrap gap-2"><StagePill stage={order.stage} /><PaymentPill status={order.paymentStatus} /></div></div>
-          <div className="mt-5 grid gap-4 rounded-2xl bg-slate-50 p-4 sm:grid-cols-3"><div><p className="text-xs font-semibold uppercase text-slate-400">Service</p><p className="mt-1 font-semibold">{order.serviceName || '\u2014'}</p></div><div><p className="text-xs font-semibold uppercase text-slate-400">{weightLabel(order.unit)}</p><div className="mt-1 font-semibold"><OrderQuantityBadge order={order} /></div></div><div><p className="text-xs font-semibold uppercase text-slate-400">Total price</p><p className="mt-1 text-lg font-semibold">{money(order.totalPrice)}</p></div></div>
-          <div className="mt-4 rounded-2xl border border-slate-100 p-4"><p className="text-xs font-semibold uppercase text-slate-400">Payment</p><p className="mt-1 text-sm font-medium">{paid ? `Paid by ${order.paymentMethod ? formatOrderPaymentMethod(order) : '\u2014'}` : pendingPayment ? (order?.paymentMethod === 'PAYMONGO' ? 'Legacy PayMongo link pending' : 'PayPal payment pending (waiting for customer)') : 'Payment due'}</p><div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500"><span>Chosen method: {paymentMethodPreference === 'ONLINE' ? 'Online payment (PayPal)' : paymentMethodPreference === 'CASH' ? 'Cash' : 'Not specified (both available)'}</span><span>Timing: {paymentTiming === 'PAY_AT_CLAIM' ? 'Pay when claiming the laundry' : 'Pay now'}</span></div>
+    {loading ? <Loading label={'Loading order details\u2026'} /> : error ? null : !order ? <EmptyState icon={ClipboardList} title="Order not found" /> : <>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,.92fr)]">
+        <div className="space-y-5">
+          <Card title="Customer" action={<div className="flex flex-wrap gap-2"><StagePill stage={order.stage} /><PaymentPill status={order.paymentStatus} /></div>}>
+            <p className="mt-1 text-xl font-semibold text-ink">{order.customerName || 'Customer'}</p>
+            <p className="mt-1 text-sm text-slate-500">{order.mobile || '\u2014'}</p>
+            {order.customerUserId && <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"><BadgeCheck size={13} />Linked customer account</p>}
+            <p className="mt-4 text-xs text-slate-400">Created {dateTime(order.createdAt)}</p>
+          </Card>
+          <Card title="Service">
+            <dl className="grid gap-4 sm:grid-cols-3">
+              <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Service</dt><dd className="mt-1 font-semibold text-ink">{order.serviceName || '\u2014'}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Quantity</dt><dd className="mt-1 font-semibold text-ink"><OrderQuantityBadge order={order} /></dd></div>
+              <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Total price</dt><dd className="mt-1 text-lg font-semibold text-ink">{money(order.totalPrice)}</dd></div>
+            </dl>
+            {order.notes && <div className="mt-4 rounded-2xl bg-slate-50 p-4"><p className="text-xs font-semibold uppercase text-slate-400">Notes</p><p className="mt-1 whitespace-pre-wrap text-sm">{order.notes}</p></div>}
+          </Card>
+          <Card title="Payment">
+            <p className="text-sm font-medium text-ink">{paid ? `Paid by ${order.paymentMethod ? formatOrderPaymentMethod(order) : '\u2014'}` : pendingPayment ? (order?.paymentMethod === 'PAYMONGO' ? 'Legacy PayMongo link pending' : 'PayPal payment pending (waiting for customer)') : 'Unpaid \u2014 payment due'}</p>
+            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500"><span>Chosen method: {paymentMethodPreference === 'ONLINE' ? 'Online payment (PayPal)' : paymentMethodPreference === 'CASH' ? 'Cash' : 'Not specified (both available)'}</span><span>Timing: {paymentTiming === 'PAY_AT_CLAIM' ? 'Pay when claiming the laundry' : 'Pay now'}</span></div>
             {pendingPayment && <><p className="mt-2 text-xs text-slate-500">{order?.paymentMethod === 'PAYMONGO' ? 'Legacy PayMongo link' : 'Share this link or QR code with the customer to pay'} {money(Number(order.paymentAmountCentavos || 0) / 100)}.</p>{order.paymentLinkUrl && order?.paymentMethod !== 'PAYMONGO' && <><div className="mt-2 flex flex-wrap items-center gap-3"><a className="inline-flex items-center gap-1 text-sm font-semibold text-brand underline" href={order.paymentLinkUrl} target="_blank" rel="noopener noreferrer">Customer PayPal link <ExternalLink size={14} /></a><button type="button" onClick={() => void copyPayPalLink(order.paymentLinkUrl)} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">{copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}{copied ? 'Copied' : 'Copy link'}</button></div><div className="mt-3 inline-flex rounded-xl border border-slate-100 bg-white p-3"><QRCodeSVG value={order.paymentLinkUrl} size={144} level="M" /></div></>}</>}
             {paid && <><p className="mt-2 text-xs text-slate-500">Paid {dateTime(order.paidAt)}</p>{order.paidByName && <p className="mt-1 text-xs text-slate-500">Recorded by {order.paidByName}</p>}</>}
-          </div>
-          {order.notes && <div className="mt-5 rounded-2xl bg-slate-50 p-4"><p className="text-xs font-semibold uppercase text-slate-400">Notes</p><p className="mt-1 whitespace-pre-wrap text-sm">{order.notes}</p></div>}
-          <p className="mt-5 text-xs text-slate-400">Created {dateTime(order.createdAt)}</p>
-        </section>
-        <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7"><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Order status</p><h2 className="mt-1 text-lg font-semibold">{stageName(order.stage)}</h2><div className="mt-5"><OrderStatusTracker stageHistory={detail?.history || []} currentStage={order.stage} showStaffName /></div>
+          </Card>
+          {(detail?.priceLog || []).length > 0 && <Card title="Price log">
+            <ul className="divide-y divide-line/70">{detail.priceLog.map((entry, index) => <li key={entry.id || index} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span className="font-medium text-ink">{money(entry.previousPrice)} <span className="text-slate-400">\u2192</span> {money(entry.newPrice)}</span><span className="text-xs text-slate-500">{entry.changedByName || 'Staff'}{entry.changedAt ? ` \u00b7 ${dateTime(entry.changedAt)}` : ''}</span></li>)}</ul>
+          </Card>}
+        </div>
+        <Card title="Order status">
+          <p className="text-sm text-slate-500">Current stage: <span className="font-semibold text-ink">{stageName(order.stage)}</span></p>
+          <div className="mt-5"><OrderStatusTracker stageHistory={detail?.history || []} currentStage={order.stage} showStaffName /></div>
           {readOnly ? <p className="mt-5 text-sm leading-6 text-slate-500">Owner order access is read-only.</p> : <div className="mt-6 flex flex-wrap gap-3">
             {!paid && !pendingPayment && mayRecordPayment && (paymentMethodPreference === 'ONLINE' || paymentMethodPreference === null) && <button type="button" disabled={busy} onClick={sharePayPalLink} className="min-h-11 rounded-xl border border-sky-200 bg-sky-50 px-4 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50">{busy ? 'Generating link\u2026' : 'Share PayPal payment link'}</button>}
             {!paid && !pendingPayment && mayRecordPayment && (paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment</button>}
             {pendingPayment && <>{order?.paymentMethod !== 'PAYMONGO' && <button type="button" disabled={busy} onClick={() => { void capturePayPalPayment().catch((reason) => setToast({ type: 'error', message: reason.message })); }} className="min-h-11 rounded-xl border border-sky-200 bg-sky-50 px-4 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50">{busy ? 'Confirming\u2026' : 'Confirm PayPal payment'}</button>}<button type="button" disabled={busy} onClick={() => setCancelLinkDialog(true)} className="min-h-11 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-800 disabled:opacity-50">Cancel pending payment</button>{(paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && mayRecordPayment && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment instead</button>}</>}
             {nextStage ? <button type="button" disabled={busy || stageCooldown || (nextStage === 'CLAIMED' && !paid)} onClick={() => void advance()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{busy && !stageCooldown ? <LoaderCircle size={16} className="animate-spin" /> : null}{nextStage === 'CLAIMED' && !paid ? 'Payment required before claim' : busy && !stageCooldown ? 'Saving…' : `Move to ${stageName(nextStage)}`}</button> : <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">This order has reached the final stage: Claimed.</p>}
           </div>}
-        </section>
-        {detail?.invoice && <InvoiceSection invoice={detail.invoice} order={order} />}
-    </div>}
+        </Card>
+      </div>
+      {detail?.invoice && <div className="mt-5"><InvoiceSection invoice={detail.invoice} order={order} /></div>}
+    </>}
     {cancelLinkDialog && order && <ConfirmDialog title={`Cancel the pending online payment for ${order.orderCode}?`} message="The pending online payment will be cancelled and the order will return to Unpaid." confirmLabel="Cancel pending payment" cancelLabel="Keep pending" tone="danger" loading={busy} onConfirm={cancelPaymentLink} onCancel={() => setCancelLinkDialog(false)} formatError={apiErrorMessage} />}
     {cashDialog && order && <ConfirmDialog title="Record cash payment?" message={`Mark order ${order.orderCode} as paid in cash?${pendingPayment ? ' This will archive and supersede the pending online link.' : ''} This cannot be undone.`} confirmLabel="Record payment" cancelLabel="Cancel" tone="default" loading={busy} onConfirm={recordCashPayment} onCancel={() => setCashDialog(false)} formatError={apiErrorMessage} />}
   </>;

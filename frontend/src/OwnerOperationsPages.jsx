@@ -5,9 +5,10 @@ import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
 import { normalizeReadyOrderLists } from './orderPageData.js';
+import { Card, EmptyState, PageHeader, PillTabs, StatCard, StatusChip } from './components/BentoUI.jsx';
 
-function PageHeader({ title, detail, reload, busy, staff = false }) {
-  return <div className="mb-7 flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-brand-700">{staff ? 'Staff workspace' : 'Owner workspace'}</p><h1 className="mt-2 text-2xl font-semibold text-slate-900">{title}</h1><p className="mt-2 text-sm text-slate-500">{detail}</p></div><button type="button" onClick={reload} disabled={busy} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"><RefreshCw size={16} className={busy ? 'animate-spin' : ''} />Refresh</button></div>;
+function RefreshButton({ onClick, busy }) {
+  return <button type="button" onClick={onClick} disabled={busy} className="btn-secondary min-h-10 px-3 text-sm"><RefreshCw size={16} className={busy ? 'animate-spin' : ''} />Refresh</button>;
 }
 function LoadError({ message, retry }) { return <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><div className="flex items-start gap-2"><AlertTriangle size={18} />{message}</div><button type="button" onClick={retry} className="mt-3 font-semibold underline">Try again</button></div>; }
 function MetricCard({ label, value, description }) { return <article className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-semibold text-slate-900">{value}</p><p className="mt-1 text-xs text-slate-400">{description}</p></article>; }
@@ -59,13 +60,33 @@ export function OwnerReportsPage() {
   const daily = useMemo(() => rangeRows(data?.daily || data?.dailySales || data?.days, from, to), [data, from, to]);
   const monthly = useMemo(() => { const source = data?.monthly || data?.monthlySales || data?.months || []; const byMonth = new Map(source.map((row) => [String(row.month || row.period), row])); return Array.from({ length: 12 }, (_, index) => { const month = isoMonth(year, index + 1); const row = byMonth.get(month) || {}; return { month, income: Number(row.income ?? row.sales ?? row.amount ?? 0), orderCount: Number(row.orderCount ?? row.orders ?? 0) }; }); }, [data, year]);
   const applyPreset = (value) => { setPreset(value); const end = localDate(); const start = value === 'today' ? end : value === 'month' ? `${end.slice(0, 7)}-01` : addDays(end, -(Number(value) - 1)); setFrom(start); setTo(end); };
-  const hasChartData = daily.some((row) => row.income) || monthly.some((row) => row.income);
-  return <section><PageHeader title="Shop reports" detail="Paid income uses recorded PAID payments grouped by payment date in Asia/Manila. Order counts use orders created in your shop." reload={load} busy={busy} />
-    <div className="mb-5 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"><div className="flex flex-wrap gap-2">{[['today', 'Today'], ['7', 'Last 7 days'], ['month', 'This month'], ['30', 'Last 30 days']].map(([value, label]) => <button key={value} type="button" onClick={() => applyPreset(value)} className={`min-h-9 rounded-lg px-3 text-xs font-semibold ${preset === value ? 'bg-brand-50 text-brand-800' : 'border border-slate-200 text-slate-600'}`}>{label}</button>)}</div><div className="mt-4 grid gap-3 sm:grid-cols-3"><label className="text-xs font-semibold text-slate-600">From<input type="date" value={from} onChange={(e) => { setPreset('custom'); setFrom(e.target.value); }} className="mt-1 block min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-semibold text-slate-600">To<input type="date" value={to} onChange={(e) => { setPreset('custom'); setTo(e.target.value); }} className="mt-1 block min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-semibold text-slate-600">Monthly view year<input type="number" min="2020" max="2100" value={year} onChange={(e) => setYear(Number(e.target.value))} className="mt-1 block min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label></div></div>
-    {error && <LoadError message={error} retry={load} />}{busy && !data ? <div role="status" className="flex items-center gap-2 py-12 text-slate-500"><LoaderCircle className="animate-spin" />Loading reports…</div> : data && <>{!hasChartData && <p className="mb-5 rounded-2xl border border-dashed border-slate-200 bg-white p-5 text-sm text-slate-500">No paid income was recorded in the selected periods.</p>}<div className="grid gap-4 sm:grid-cols-2"><MetricCard label={`Today · ${data.today?.date || today}`} value={money(data.today?.income)} description={orderCountText(data.today?.orderCount, ' created today')} /><MetricCard label={`This month · ${data.thisMonth?.month || today.slice(0, 7)}`} value={money(data.thisMonth?.income)} description={orderCountText(data.thisMonth?.orderCount, ' created this month')} /></div><div className="mt-6 grid gap-5 xl:grid-cols-2"><section className="rounded-2xl border border-slate-100 bg-white p-5"><h2 className="font-semibold text-slate-900">Daily Paid Income</h2><div className="mt-4 h-72"><ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis dataKey="date" tick={{ fontSize: 10 }} /><YAxis tickFormatter={(value) => `₱${value}`} tick={{ fontSize: 10 }} /><Tooltip content={<IncomeTooltip />} /><Legend /><Line type="linear" dataKey="income" stroke="#15803d" strokeWidth={2} dot={false} name="Paid Income" /></LineChart></ResponsiveContainer></div></section><section className="rounded-2xl border border-slate-100 bg-white p-5"><h2 className="font-semibold text-slate-900">Monthly Paid Income · {year}</h2><div className="mt-4 h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={monthly}><CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis dataKey="month" tick={{ fontSize: 10 }} /><YAxis tickFormatter={(value) => `₱${value}`} tick={{ fontSize: 10 }} /><Tooltip content={<IncomeTooltip />} /><Legend /><Bar dataKey="income" fill="#15803d" name="Paid Income" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer></div></section></div><div className="mt-6 rounded-2xl border border-slate-100 bg-white p-5"><div className="flex items-center gap-2"><BarChart3 size={18} className="text-brand-700" /><h2 className="font-semibold text-slate-900">Busiest days · last 30 days</h2></div>{data.busiestDays?.length ? <div className="mt-4 divide-y divide-slate-100">{data.busiestDays.map((row) => <div key={row.date} className="flex items-center justify-between gap-3 py-3 text-sm"><span className="font-medium text-slate-700">{new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: MANILA }).format(new Date(`${row.date}T12:00:00+08:00`))}</span><span className="text-slate-500">{row.orderCount} orders</span></div>)}</div> : <p className="mt-4 text-sm text-slate-500">No orders in the last 30 days.</p>}</div></>}</section>;
+  const hasDailyIncome = daily.some((row) => row.income);
+  const hasMonthlyIncome = monthly.some((row) => row.income);
+  return <section>
+    <PageHeader eyebrow="Owner workspace" title="Shop reports" description="Income is based on recorded PAID payments; order totals count orders created in each period." action={<RefreshButton onClick={load} busy={busy} />} />
+    <Card className="mb-5">
+      <div className="flex flex-wrap gap-2">{[['today', 'Today'], ['7', 'Last 7 days'], ['month', 'This month'], ['30', 'Last 30 days']].map(([value, label]) => <button key={value} type="button" onClick={() => applyPreset(value)} className={`min-h-9 rounded-full px-3 text-xs font-semibold transition ${preset === value ? 'bg-brand text-white' : 'border border-line text-slate-600 hover:bg-slate-50'}`}>{label}</button>)}</div>
+      <div className="mt-4 grid gap-3 sm:grid-cols-3"><label className="text-xs font-semibold text-slate-600">From<input type="date" value={from} onChange={(e) => { setPreset('custom'); setFrom(e.target.value); }} className="field-input mt-1" /></label><label className="text-xs font-semibold text-slate-600">To<input type="date" value={to} onChange={(e) => { setPreset('custom'); setTo(e.target.value); }} className="field-input mt-1" /></label><label className="text-xs font-semibold text-slate-600">Monthly view year<input type="number" min="2020" max="2100" value={year} onChange={(e) => setYear(Number(e.target.value))} className="field-input mt-1" /></label></div>
+    </Card>
+    {error && <LoadError message={error} retry={load} />}
+    {busy && !data ? <div role="status" className="flex items-center gap-2 py-12 text-slate-500"><LoaderCircle className="animate-spin" />Loading reports…</div> : data && <>
+      <div className="grid gap-4 sm:grid-cols-2"><StatCard label={`Today · ${data.today?.date || today}`} value={money(data.today?.income)} caption={orderCountText(data.today?.orderCount, ' created today')} /><StatCard label={`This month · ${data.thisMonth?.month || today.slice(0, 7)}`} value={money(data.thisMonth?.income)} caption={orderCountText(data.thisMonth?.orderCount, ' created this month')} /></div>
+      <div className="mt-5 grid gap-5 xl:grid-cols-2">
+        <Card title="Daily Paid Income">
+          {hasDailyIncome ? <div className="mt-4 h-72"><ResponsiveContainer width="100%" height="100%"><LineChart data={daily}><CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis dataKey="date" tick={{ fontSize: 10 }} /><YAxis tickFormatter={(value) => `₱${value}`} tick={{ fontSize: 10 }} /><Tooltip content={<IncomeTooltip />} /><Legend /><Line type="linear" dataKey="income" stroke="#1E3A8A" strokeWidth={2} dot={false} name="Paid Income" /></LineChart></ResponsiveContainer></div> : <EmptyState title="No paid income for this period">Payments recorded in this date range will appear on the daily chart.</EmptyState>}
+        </Card>
+        <Card title={`Monthly Paid Income · ${year}`}>
+          {hasMonthlyIncome ? <div className="mt-4 h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={monthly}><CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis dataKey="month" tick={{ fontSize: 10 }} /><YAxis tickFormatter={(value) => `₱${value}`} tick={{ fontSize: 10 }} /><Tooltip content={<IncomeTooltip />} /><Legend /><Bar dataKey="income" fill="#CA8A04" name="Paid Income" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer></div> : <EmptyState title={`No paid income in ${year}`}>Paid income recorded this year will appear on the monthly chart.</EmptyState>}
+        </Card>
+      </div>
+      <Card title="Busiest days · last 30 days" className="mt-5" action={<span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand"><BarChart3 size={14} />Orders created</span>}>
+        {data.busiestDays?.length ? <div className="mt-2 divide-y divide-line/70">{data.busiestDays.map((row) => <div key={row.date} className="flex items-center justify-between gap-3 py-3 text-sm"><span className="font-medium text-slate-700">{new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: MANILA }).format(new Date(`${row.date}T12:00:00+08:00`))}</span><span className="text-slate-500">{row.orderCount} orders</span></div>)}</div> : <p className="mt-4 text-sm text-slate-500">No orders in the last 30 days.</p>}
+      </Card>
+    </>}
+  </section>;
 }
 
-export function OwnerUnclaimedPage({ staff = false, embedded = false }) {
+export function OwnerUnclaimedPage({ staff = false }) {
   const [tab, setTab] = useState('unclaimed');
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(true);
@@ -86,20 +107,21 @@ export function OwnerUnclaimedPage({ staff = false, embedded = false }) {
 
   return (
     <section>
-      {!embedded && <PageHeader
+      <PageHeader
+        eyebrow={staff ? 'Staff workspace' : 'Owner workspace'}
         title="Pickup Queue"
-        detail="Pickup Queue lists finished orders awaiting customer pickup. Claimed shows completed pickups."
-        reload={load} busy={busy} staff={staff}
-      />}
-      {embedded && <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-500">Pickup Queue lists finished orders awaiting customer pickup.</p><button type="button" onClick={load} disabled={busy} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"><RefreshCw size={16} className={busy ? 'animate-spin' : ''} />Refresh</button></div>}
+        description="Finished orders awaiting customer pickup."
+        action={<RefreshButton onClick={load} busy={busy} />}
+      />
       {error && <LoadError message={error} retry={load} />}
 
-      <div className="mb-5 flex gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 w-fit">
-        {[['unclaimed', `Pickup Queue (${unclaimed.length})`], ['claimed', `Claimed (${claimed.length})`]].map(([value, label]) => (
-          <button key={value} type="button" onClick={() => setTab(value)}
-            className={`min-h-9 rounded-lg px-4 text-sm font-semibold transition ${tab === value ? 'bg-white text-brand-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
-          >{label}</button>
-        ))}
+      <div className="mb-5">
+        <PillTabs
+          ariaLabel="Pickup queue sections"
+          value={tab}
+          onChange={setTab}
+          items={[{ value: 'unclaimed', label: 'Pickup Queue', count: unclaimed.length }, { value: 'claimed', label: 'Claimed', count: claimed.length }]}
+        />
       </div>
 
       {busy && !data && !error && (
@@ -110,16 +132,16 @@ export function OwnerUnclaimedPage({ staff = false, embedded = false }) {
         ? <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center"><ClipboardList size={24} className="mx-auto text-brand-700" /><h2 className="mt-3 font-semibold text-slate-900">No orders awaiting pickup</h2><p className="mt-1 text-sm text-slate-500">All finished orders have been picked up.</p></div>
         : <div className="rounded-2xl border border-slate-100 bg-white"><div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Order</th><th className="px-4 py-3">Customer</th><th className="px-4 py-3">Quantity</th><th className="px-4 py-3">Payment</th><th className="px-4 py-3">Ready since</th><th className="px-4 py-3">Overdue</th><th className="px-4 py-3">Total</th></tr></thead>
           <tbody className="divide-y divide-slate-100">{unclaimed.map((row) => (
-            <tr key={row.id} className={row.overdue ? 'bg-rose-50/50' : ''}>
+            <tr key={row.id} className={row.overdue ? 'bg-amber-50/60' : ''}>
               <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">{row.orderCode || row.id}</td>
               <td className="px-4 py-3">{row.customerName}</td>
               <td className="px-4 py-3 text-slate-600"><OrderQuantityBadge order={row} /></td>
               <td className="px-4 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${row.paymentStatus === 'PAID' ? 'bg-emerald-50 text-emerald-800' : row.paymentStatus === 'PENDING' ? 'bg-sky-50 text-sky-800' : 'bg-amber-50 text-amber-800'}`}>{row.paymentStatus === 'PAID' ? 'Paid' : row.paymentStatus === 'PENDING' ? 'Pending' : 'Unpaid'}</span></td>
               <td className="px-4 py-3 text-slate-600">{date(row.readyAt)}</td>
-              <td className="px-4 py-3">{row.overdue && <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-800"><AlertTriangle size={11} />Overdue 3+ days</span>}</td>
+              <td className="px-4 py-3">{row.overdue && <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900"><AlertTriangle size={11} />Overdue 3+ days</span>}</td>
               <td className="px-4 py-3 text-slate-600">{money(row.totalPrice)}</td>
             </tr>
-          ))}</tbody></table></div><div className="space-y-3 p-3 sm:hidden">{unclaimed.map((row) => <article key={row.id} className={`rounded-2xl border border-slate-100 p-4 ${row.overdue ? 'bg-rose-50/50' : 'bg-white'}`}><div className="flex items-start justify-between gap-3"><div><p className="whitespace-nowrap font-semibold text-slate-900">{row.orderCode || row.id}</p><p className="mt-1 text-sm text-slate-600">{row.customerName}</p></div><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${row.paymentStatus === 'PAID' ? 'bg-emerald-50 text-emerald-800' : row.paymentStatus === 'PENDING' ? 'bg-sky-50 text-sky-800' : 'bg-amber-50 text-amber-800'}`}>{row.paymentStatus === 'PAID' ? 'Paid' : row.paymentStatus === 'PENDING' ? 'Pending' : 'Unpaid'}</span></div><dl className="mt-3 grid grid-cols-2 gap-3 text-xs"><div><dt className="text-slate-400">Quantity</dt><dd className="mt-1 text-slate-700"><OrderQuantityBadge order={row} /></dd></div><div><dt className="text-slate-400">Total</dt><dd className="mt-1 text-slate-700">{money(row.totalPrice)}</dd></div><div><dt className="text-slate-400">Ready since</dt><dd className="mt-1 text-slate-700">{date(row.readyAt)}</dd></div><div><dt className="text-slate-400">Pickup status</dt><dd className="mt-1 text-slate-700">{row.overdue ? 'Overdue 3+ days' : 'On time'}</dd></div></dl></article>)}</div></div>
+          ))}</tbody></table></div><div className="space-y-3 p-3 sm:hidden">{unclaimed.map((row) => <article key={row.id} className={`rounded-2xl border border-slate-100 p-4 ${row.overdue ? 'bg-amber-50/60' : 'bg-white'}`}><div className="flex items-start justify-between gap-3"><div><p className="whitespace-nowrap font-semibold text-slate-900">{row.orderCode || row.id}</p><p className="mt-1 text-sm text-slate-600">{row.customerName}</p></div><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${row.paymentStatus === 'PAID' ? 'bg-emerald-50 text-emerald-800' : row.paymentStatus === 'PENDING' ? 'bg-sky-50 text-sky-800' : 'bg-amber-50 text-amber-800'}`}>{row.paymentStatus === 'PAID' ? 'Paid' : row.paymentStatus === 'PENDING' ? 'Pending' : 'Unpaid'}</span></div><dl className="mt-3 grid grid-cols-2 gap-3 text-xs"><div><dt className="text-slate-400">Quantity</dt><dd className="mt-1 text-slate-700"><OrderQuantityBadge order={row} /></dd></div><div><dt className="text-slate-400">Total</dt><dd className="mt-1 text-slate-700">{money(row.totalPrice)}</dd></div><div><dt className="text-slate-400">Ready since</dt><dd className="mt-1 text-slate-700">{date(row.readyAt)}</dd></div><div><dt className="text-slate-400">Pickup status</dt><dd className="mt-1 text-slate-700">{row.overdue ? 'Overdue 3+ days' : 'On time'}</dd></div></dl></article>)}</div></div>
       )}
 
       {!busy && !error && tab === 'claimed' && (claimed.length === 0

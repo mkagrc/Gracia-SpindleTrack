@@ -10,7 +10,7 @@ import {
 import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import AppShell, { Brand } from './components/AppShell.jsx';
-import { EmptyState, PageHeader as PageHeading } from './components/BentoUI.jsx';
+import { Card, EmptyState, HeroCard, PageHeader as PageHeading, StatCard } from './components/BentoUI.jsx';
 import {
   RESEND_COOLDOWN_SECONDS,
   VERIFICATION_SENT_MESSAGE,
@@ -20,12 +20,12 @@ import {
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Toast from './Toast.jsx';
 import { AcceptInvitationPage, CustomerInvitationsPage, OwnerStaffPage } from './Step5BPages.jsx';
-import { CustomerOrdersPage, NewOrderPage, OrderDetailPage, OrdersListPage } from './OrdersPages.jsx';
+import { CustomerOrdersPage, NewOrderPage, OrderDetailPage, OrdersListPage, OwnerOrdersPage, StaffOrdersPage } from './OrdersPages.jsx';
 import CustomerOrderDetailPage from './CustomerOrderDetailPage.jsx';
-import { OwnerServicesAndAddOnsPage } from './OwnerCatalogPages.jsx';
+import { OwnerAddOnsPage, OwnerServicesAndAddOnsPage } from './OwnerCatalogPages.jsx';
 import { OwnerDashboardMetrics, OwnerReportsPage, OwnerUnclaimedPage } from './OwnerOperationsPages.jsx';
 import ProfilePage from './ProfilePage.jsx';
-import StaffDashboard, { FloatingPanel } from './StaffDashboard.jsx';
+import StaffDashboard, { FloatingPanel, StaffCatalogPage } from './StaffDashboard.jsx';
 import PublicOrderLookupPage from './PublicOrderLookupPage.jsx';
 import PublicShopsPage from './PublicShopsPage.jsx';
 import PayPalReturnPage from './PayPalReturnPage.jsx';
@@ -43,9 +43,9 @@ function LocationPickerWrapper(props) {
 }
 import { formatAdminOrderCount } from './adminOrderCounts.js';
 import { roleMayAccess } from './roleAccess.js';
-import { normalizePagedRows } from './orderPageData.js';
+import { normalizePagedRows, normalizeReadyOrderLists } from './orderPageData.js';
 import { publicLayoutMode } from './routeLayout.js';
-import { formatDate, formatDateTime } from './formatters.js';
+import { formatDate, formatDateTime, formatPeso } from './formatters.js';
 import {
   GOOGLE_ONLY_PASSWORD_MESSAGE,
   PASSWORD_RESET_COOLDOWN_SECONDS,
@@ -422,6 +422,156 @@ function OwnerWorkspaceDashboard({ initialPanel }) {
     {active && openPanel && <FloatingPanel id={openPanel} title={panelTitles[openPanel]} description={panelDescriptions[openPanel]} onClose={() => setOpenPanel(null)}>{renderPanel()}</FloatingPanel>}
   </>;
 }
+const DASHBOARD_TIMEZONE = 'Asia/Manila';
+function dashboardDay(offset = 0) {
+  const value = new Date();
+  value.setDate(value.getDate() + offset);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: DASHBOARD_TIMEZONE }).format(value);
+}
+const dashboardIncome = (row) => Number(row?.income ?? row?.sales ?? row?.amount ?? 0);
+function dashboardDailySeries(rows, days = 14) {
+  const source = Array.isArray(rows) ? rows : [];
+  const byDate = new Map(source.map((row) => [String(row.date || row.day || row.period), dashboardIncome(row)]));
+  return Array.from({ length: days }, (_, index) => {
+    const date = dashboardDay(index - days + 1);
+    return { date, income: byDate.get(date) || 0 };
+  });
+}
+function dashboardMonthlySeries(rows, year) {
+  const source = Array.isArray(rows) ? rows : [];
+  const byMonth = new Map(source.map((row) => [String(row.month || row.period), dashboardIncome(row)]));
+  return Array.from({ length: 12 }, (_, index) => {
+    const month = `${year}-${String(index + 1).padStart(2, '0')}`;
+    return { month, income: byMonth.get(month) || 0 };
+  });
+}
+const shortDashboardDate = (value) => new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', timeZone: DASHBOARD_TIMEZONE }).format(new Date(`${value}T12:00:00+08:00`));
+const dashboardOrderCount = (value) => { const count = Number(value || 0); return `${count} order${count === 1 ? '' : 's'}`; };
+
+function DashboardSparkline({ values }) {
+  const max = Math.max(...values, 1);
+  const points = values.map((value, index) => `${10 + (index / Math.max(values.length - 1, 1)) * 280},${70 - (value / max) * 55}`).join(' ');
+  return <svg viewBox="0 0 300 80" className="mt-4 h-16 w-full" role="img" aria-label="Paid income trend for the last seven days"><polyline points={points} fill="none" stroke="#FACC15" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+function OwnerBentoDashboard() {
+  const { session } = useAuth();
+  const [registration, setRegistration] = useState(null);
+  const [counts, setCounts] = useState({ services: 0, addOns: 0, orders: 0, staff: 0, pickup: 0 });
+  const [metrics, setMetrics] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [metricsError, setMetricsError] = useState('');
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError(''); setMetricsError('');
+    const to = dashboardDay();
+    const params = { from: dashboardDay(-13), to, year: Number(to.slice(0, 4)), timezone: DASHBOARD_TIMEZONE };
+    Promise.allSettled([
+      api.get('/api/shops/mine/registration'),
+      api.get('/api/shops/services'),
+      api.get('/api/shops/add-ons'),
+      api.get('/api/shops/orders', { params: { page: 0 } }),
+      api.get('/api/shops/mine/staff'),
+      api.get('/api/shops/mine/ready-orders'),
+      api.get('/api/shops/mine/reports', { params }),
+    ]).then(([registrationResult, servicesResult, addOnsResult, ordersResult, staffResult, readyResult, reportsResult]) => {
+      if (!active) return;
+      if (registrationResult.status === 'rejected') {
+        setError(apiErrorMessage(registrationResult.reason)); setLoading(false); return;
+      }
+      const list = (result) => (result.status === 'fulfilled' && Array.isArray(result.value.data) ? result.value.data : []);
+      const paged = ordersResult.status === 'fulfilled' ? normalizePagedRows(ordersResult.value.data) : null;
+      const ready = readyResult.status === 'fulfilled' ? normalizeReadyOrderLists(readyResult.value.data) : null;
+      setRegistration(registrationResult.value.data);
+      setCounts({
+        services: list(servicesResult).filter((row) => row.active !== false).length,
+        addOns: list(addOnsResult).filter((row) => row.active !== false).length,
+        orders: paged?.totalElements ?? 0,
+        staff: list(staffResult).length,
+        pickup: ready?.unclaimed?.length ?? 0,
+      });
+      if (reportsResult.status === 'fulfilled') setMetrics(reportsResult.value.data || {});
+      else setMetricsError(apiErrorMessage(reportsResult.reason, 'Shop metrics could not be loaded.'));
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [reload]);
+
+  if (loading && !registration) return <LoadingState label="Loading your shop dashboard…" />;
+  if (error && !registration) return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" description="Manage your active shop's operations from one focused workspace." /><ErrorBanner error={error} onRetry={() => setReload((value) => value + 1)} /></>;
+  if (!registration) return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" /><EmptyState title="No shop registration found">Ask the platform administrator to check the shop linked to your account.</EmptyState></>;
+
+  const status = registration.status;
+  const active = status === 'ACTIVE' || session?.shopStatus === 'ACTIVE' || session?.shop?.status === 'ACTIVE';
+  const statusCopy = {
+    PENDING: ['Waiting for approval', 'Your registration has been received. Shop operations become available after platform review.'],
+    REJECTED: ['Changes requested', registration.rejectionReason || 'Review the administrator’s note, update your details or documents, and resubmit.'],
+    DEACTIVATED: ['Shop deactivated', 'Your shop is deactivated. Shop operations are blocked; contact the platform administrator for assistance.'],
+    ACTIVE: ['Shop is active', 'Your shop profile is ready. Manage services, staff, and shop orders from the dashboard.'],
+  }[status] || ['Shop status', 'Your current shop status is shown below.'];
+  const year = Number(dashboardDay().slice(0, 4));
+  const daily = dashboardDailySeries(metrics?.daily || metrics?.dailySales || metrics?.days, 14);
+  const monthlyRows = dashboardMonthlySeries(metrics?.monthly || metrics?.monthlySales || metrics?.months, year);
+  const hasDaily = daily.some((row) => row.income > 0);
+  const hasMonthly = monthlyRows.some((row) => row.income > 0);
+  const dailyMax = Math.max(...daily.map((row) => row.income), 1);
+  const monthlyMax = Math.max(...monthlyRows.map((row) => row.income), 1);
+  const dailyPoints = daily.map((row, index) => `${10 + (index / Math.max(daily.length - 1, 1)) * 280},${88 - (row.income / dailyMax) * 66}`).join(' ');
+  const refresh = () => setReload((value) => value + 1);
+
+  return <>
+    <PageHeading eyebrow="Owner workspace" title="Shop dashboard" description="Manage your active shop's operations from one focused workspace." />
+    <Card title="Shop status" className="mb-5" action={<Link to="/shop-registration" className="text-xs font-semibold text-brand hover:text-brand-700">Registration status</Link>}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-2xl bg-brand-50 text-brand"><Store size={21} /></span><div><p className="font-semibold text-ink">{registration.shopName}</p><div className="mt-1"><StatusPill status={status} /></div></div></div>
+      </div>
+      <div className={`mt-4 rounded-2xl px-4 py-3 ${status === 'PENDING' ? 'bg-amber-50' : status === 'REJECTED' || status === 'DEACTIVATED' ? 'bg-rose-50' : 'bg-emerald-50'}`}>
+        <p className="font-semibold text-ink">{statusCopy[0]}</p>
+        <p className="mt-1 text-sm leading-5 text-slate-600">{statusCopy[1]}</p>
+        {status === 'REJECTED' && <Link to="/shop-registration" className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-700">Edit and resubmit <ArrowRight size={14} /></Link>}
+      </div>
+    </Card>
+    <div className="bento-grid">
+      <HeroCard eyebrow="Income today" value={metrics ? formatPeso(metrics.today?.income ?? 0) : '—'} description={metrics ? `${dashboardOrderCount(metrics.today?.orderCount)} created today.` : 'Loading today’s income…'}>
+        {hasDaily ? <DashboardSparkline values={daily.slice(-7).map((row) => row.income)} /> : <p className="mt-4 text-xs text-brand-100">Paid income recorded today will appear as a trend here.</p>}
+      </HeroCard>
+      <StatCard label="Orders" value={counts.orders} caption="Shop orders" to="/owner/orders" />
+      <StatCard label="Services and Add-ons" value={counts.services + counts.addOns} caption={`${counts.services} services · ${counts.addOns} add-ons`} to="/owner/services" />
+      <StatCard label="Staff" value={counts.staff} caption="Assigned to your shop" to="/owner/staff" />
+      <StatCard label="Pickup Queue" value={counts.pickup} caption="Awaiting customer pickup" to="/owner/unclaimed" />
+      <StatCard label="Shop Profile" value={active ? 'Active' : 'Review'} caption="Identity, address, and map location" to="/owner/profile" />
+    </div>
+    <Card title="Recent performance" className="mt-5" action={<button type="button" onClick={refresh} disabled={loading} className="btn-secondary min-h-9 px-3 text-xs">Refresh</button>}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <StatCard label="Income today" value={metrics ? formatPeso(metrics.today?.income ?? 0) : '—'} caption={metrics ? `${dashboardOrderCount(metrics.today?.orderCount)} created today` : 'Loading…'} />
+        <StatCard label="Income this month" value={metrics ? formatPeso(metrics.thisMonth?.income ?? 0) : '—'} caption={metrics ? `${dashboardOrderCount(metrics.thisMonth?.orderCount)} created this month` : 'Loading…'} />
+      </div>
+      <p className="mt-4 text-xs leading-5 text-slate-500">Income is based on recorded PAID payments; order totals count orders created in each period.</p>
+      {metricsError && <p role="alert" className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">{metricsError}</p>}
+    </Card>
+    <div className="mt-5 grid gap-5 xl:grid-cols-2">
+      <Card title="Daily paid income · last 14 days" action={<Link to="/owner/reports" className="text-xs font-semibold text-brand hover:text-brand-700">Reports</Link>}>
+        {hasDaily ? <>
+          <svg viewBox="0 0 300 100" className="mt-3 h-40 w-full" role="img" aria-label="Daily paid income for the last fourteen days">
+            <line x1="10" y1="88" x2="290" y2="88" stroke="#E2E8F0" strokeWidth="1" />
+            <polyline points={dailyPoints} fill="none" stroke="#1E3A8A" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <div className="flex justify-between text-[10px] text-slate-400"><span>{shortDashboardDate(daily[0].date)}</span><span>{shortDashboardDate(daily[daily.length - 1].date)}</span></div>
+        </> : <p className="mt-4 text-sm text-slate-500">No paid income in the last 14 days. <Link to="/owner/reports" className="font-semibold text-brand">Open reports</Link>.</p>}
+      </Card>
+      <Card title={`Monthly paid income · ${year}`} action={<Link to="/owner/reports" className="text-xs font-semibold text-brand hover:text-brand-700">Reports</Link>}>
+        {hasMonthly ? <>
+          <div className="mt-4 flex h-36 items-end gap-1.5">{monthlyRows.map((row) => <div key={row.month} className="flex h-full flex-1 flex-col justify-end" title={`${row.month}: ${formatPeso(row.income)}`}><div className="w-full rounded-t bg-[#CA8A04]" style={{ height: `${Math.max((row.income / monthlyMax) * 100, row.income ? 6 : 0)}%` }} /></div>)}</div>
+          <div className="mt-2 flex justify-between text-[10px] text-slate-400"><span>{year}-01</span><span>{year}-12</span></div>
+        </> : <p className="mt-4 text-sm text-slate-500">No paid income in {year}. <Link to="/owner/reports" className="font-semibold text-brand">Open reports</Link>.</p>}
+      </Card>
+    </div>
+  </>;
+}
+
 function validateFiles(files, currentCount = 0) {
   if (files.length < 1) return 'Choose at least one JPG, PNG, or PDF file.';
   if (currentCount + files.length > 5) return 'A registration can have no more than five documents total.';
@@ -810,23 +960,23 @@ function AppRoutes() {
     <Route path="/profile" element={<RoleGuard roles={['CUSTOMER', 'OWNER', 'STAFF', 'PLATFORM_ADMIN']}><ProfilePage /></RoleGuard>} />
     <Route path="/account/security" element={<Navigate to="/profile" replace />} />
     <Route path="/register-shop" element={<RoleGuard roles={['CUSTOMER']}><ShopRegistrationPage /></RoleGuard>} />
-    <Route path="/owner" element={<RoleGuard roles={['OWNER']}><OwnerWorkspaceDashboard /></RoleGuard>} />
+    <Route path="/owner" element={<RoleGuard roles={['OWNER']}><OwnerBentoDashboard /></RoleGuard>} />
     <Route path="/shop-status" element={<Navigate to="/owner" replace />} />
-    <Route path="/owner/profile" element={<RoleGuard roles={['OWNER']}><OwnerWorkspaceDashboard initialPanel="profile" /></RoleGuard>} />
+    <Route path="/owner/profile" element={<RoleGuard roles={['OWNER']}><ShopProfilePage /></RoleGuard>} />
     <Route path="/shop-registration" element={<RoleGuard roles={['OWNER']}><RegistrationStatusPage /></RoleGuard>} />
-    <Route path="/owner/orders" element={<RoleGuard roles={['OWNER']}><OwnerWorkspaceDashboard initialPanel="orders" /></RoleGuard>} />
+    <Route path="/owner/orders" element={<RoleGuard roles={['OWNER']}><OwnerOrdersPage /></RoleGuard>} />
     <Route path="/owner/orders/:orderId" element={<RoleGuard roles={['OWNER']}><OrderDetailPage readOnly /></RoleGuard>} />
-    <Route path="/owner/services" element={<RoleGuard roles={['OWNER']}><OwnerWorkspaceDashboard initialPanel="services" /></RoleGuard>} />
-    <Route path="/owner/add-ons" element={<RoleGuard roles={['OWNER']}><OwnerWorkspaceDashboard initialPanel="services" /></RoleGuard>} />
-    <Route path="/owner/staff" element={<RoleGuard roles={['OWNER']}><OwnerWorkspaceDashboard initialPanel="staff" /></RoleGuard>} />
-    <Route path="/owner/unclaimed" element={<RoleGuard roles={['OWNER']}><OwnerWorkspaceDashboard initialPanel="pickup" /></RoleGuard>} />
+    <Route path="/owner/services" element={<RoleGuard roles={['OWNER']}><OwnerServicesAndAddOnsPage /></RoleGuard>} />
+    <Route path="/owner/add-ons" element={<RoleGuard roles={['OWNER']}><OwnerAddOnsPage /></RoleGuard>} />
+    <Route path="/owner/staff" element={<RoleGuard roles={['OWNER']}><OwnerStaffPage /></RoleGuard>} />
+    <Route path="/owner/unclaimed" element={<RoleGuard roles={['OWNER']}><OwnerUnclaimedPage /></RoleGuard>} />
     <Route path="/owner/reports" element={<RoleGuard roles={['OWNER']}><OwnerReportsPage /></RoleGuard>} />
     <Route path="/staff" element={<RoleGuard roles={['STAFF']}><StaffDashboard /></RoleGuard>} />
     <Route path="/staff/new-order" element={<RoleGuard roles={['STAFF']}><StaffDashboard initialPanel="new-order" /></RoleGuard>} />
-    <Route path="/staff/orders" element={<RoleGuard roles={['STAFF']}><StaffDashboard initialPanel="orders" /></RoleGuard>} />
+    <Route path="/staff/orders" element={<RoleGuard roles={['STAFF']}><StaffOrdersPage /></RoleGuard>} />
     <Route path="/staff/orders/:orderId" element={<RoleGuard roles={['STAFF']}><OrderDetailPage /></RoleGuard>} />
-    <Route path="/staff/services" element={<RoleGuard roles={['STAFF']}><StaffDashboard initialPanel="services" /></RoleGuard>} />
-    <Route path="/staff/unclaimed" element={<RoleGuard roles={['STAFF']}><StaffDashboard initialPanel="pickup" /></RoleGuard>} />
+    <Route path="/staff/services" element={<RoleGuard roles={['STAFF']}><StaffCatalogPage /></RoleGuard>} />
+    <Route path="/staff/unclaimed" element={<RoleGuard roles={['STAFF']}><OwnerUnclaimedPage staff /></RoleGuard>} />
     <Route path="/paypal/return" element={<RoleGuard roles={['CUSTOMER', 'STAFF']}><PayPalReturnPage mode="return" /></RoleGuard>} />
     <Route path="/paypal/cancel" element={<RoleGuard roles={['CUSTOMER', 'STAFF']}><PayPalReturnPage mode="cancel" /></RoleGuard>} />
     <Route path="/admin" element={<RoleGuard roles={['PLATFORM_ADMIN']}><AdminShopsPage /></RoleGuard>} />

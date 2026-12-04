@@ -11,6 +11,7 @@ import { shouldRedirectEmptyInbox } from './invitationInbox.js';
 import { formatDateTime, formatPeso } from './formatters.js';
 import { OwnerUnclaimedPage } from './OwnerOperationsPages.jsx';
 import { OrdersListPage } from './OrdersPages.jsx';
+import { Card, PageHeader, PillTabs } from './components/BentoUI.jsx';
 const dateTime = (value) => formatDateTime(value) === '\u2014' ? 'Not recorded' : formatDateTime(value);
 const money = formatPeso;
 
@@ -119,6 +120,7 @@ export function OwnerStaffPage({ embedded = false }) {
   const [invitationTab, setInvitationTab] = useState('pending');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [showHistory, setShowHistory] = useState(false);
+  const [tab, setTab] = useState('staff');
 
   useEffect(() => {
     let active = true;
@@ -189,15 +191,18 @@ export function OwnerStaffPage({ embedded = false }) {
   const historyInvitations = (invitations || []).filter((row) => row.status !== 'PENDING');
   const visibleInvitations = (invitationTab === 'pending' ? pendingInvitations : historyInvitations)
     .filter((row) => statusFilter === 'ALL' || row.status === statusFilter)
-    .slice(0, showHistory ? 100 : 10);
+    .slice(0, invitationTab === 'history' ? (showHistory ? 100 : 5) : 10);
+  const initial = (value) => String(value || '').trim().charAt(0).toUpperCase() || 'S';
 
   return <>
     <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
-    {!embedded && <Heading eyebrow="Owner workspace" title="Staff" description="Invite verified accounts and manage staff assigned to your shop." />}
-    {embedded && <p className="mb-5 text-sm text-slate-500">Invite verified accounts and manage staff assigned to your shop.</p>}
+    <PageHeader eyebrow="Owner workspace" title="Staff" description="Invite verified accounts and manage staff assigned to your shop." />
+    <div className="mb-5">
+      <PillTabs ariaLabel="Staff sections" value={tab} onChange={setTab} items={[{ value: 'staff', label: 'Staff', count: staff?.length }, { value: 'invitations', label: 'Invitations', count: invitations?.length }]} />
+    </div>
     <ErrorBox message={error} onRetry={() => setReload((value) => value + 1)} />
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(280px,.75fr)_minmax(0,1.25fr)]">
-      <Panel title="Invite staff">
+      {tab === 'invitations' && <><Panel title="Invite staff">
         <form onSubmit={invite} className="space-y-3"><label className="block text-sm font-medium text-slate-700">Verified email address<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="staff@example.com" className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand-light/30" /></label><p className="text-xs leading-5 text-slate-500">{'No email is sent. You’ll receive a one-time invitation link to copy and share. It expires after seven days.'}</p><button disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <Mail size={16} />}Create invitation</button></form>
       </Panel>
       <Panel title="Invitations" count={invitations?.length ?? '…'}>
@@ -206,11 +211,11 @@ export function OwnerStaffPage({ embedded = false }) {
           {invitationTab === 'history' && <div className="flex flex-wrap gap-1">{['ALL', 'ACCEPTED', 'REVOKED', 'EXPIRED'].map((value) => <button key={value} type="button" onClick={() => setStatusFilter(value)} className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusFilter === value ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}`}>{value === 'ALL' ? 'All' : value}</button>)}</div>}
         </div>
         {loading ? <Loading label={'Loading invitations…'} /> : !visibleInvitations.length ? <Empty icon={Mail} title={invitationTab === 'pending' ? 'No pending invitations' : 'No invitation history'}>Invitations stay grouped here so the staff workspace remains easy to scan.</Empty> : <div className="space-y-2">{visibleInvitations.map((invitation) => <article key={invitation.id} className="rounded-2xl border border-slate-100 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><p className="break-all text-sm font-semibold text-ink">{invitation.email}</p><p className="mt-1 text-xs text-slate-500">Expires {dateTime(invitation.expiresAt)}</p></div><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${invitation.status === 'PENDING' ? 'bg-amber-50 text-amber-800' : invitation.status === 'ACCEPTED' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{invitation.status}</span></div>{invitation.status === 'PENDING' && <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => copyLink(invitation)} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"><Clipboard size={14} />{inviteLinks[invitation.id] ? 'Copy link' : 'Copy link'}</button><button type="button" disabled={busy} onClick={() => setConfirmTarget({ type: 'revoke', row: invitation })} className="min-h-9 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50">Revoke</button></div>}{inviteLinks[invitation.id] && <p className="mt-3 break-all rounded-lg bg-slate-50 p-2 text-xs text-slate-600">{inviteLinks[invitation.id]}</p>}</article>)}</div>}
-        {visibleInvitations.length >= 10 && !showHistory && <button type="button" onClick={() => setShowHistory(true)} className="mt-4 text-sm font-semibold text-brand">Show more</button>}
-      </Panel>
-      <div className="xl:col-span-2"><Panel title="Shop staff" count={staff?.length ?? '\u2026'}>
-        {loading ? <Loading label={'Loading staff\u2026'} /> : !staff?.length ? <Empty icon={Users} title="No staff members yet">When an invite is accepted, the account will be listed here with its online status.</Empty> : <div className="space-y-3">{staff.map((member) => <article key={member.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 p-4"><div className="flex min-w-0 items-center gap-3"><span className={`h-2.5 w-2.5 shrink-0 rounded-full ${member.online ? 'bg-emerald-500' : 'bg-slate-300'}`} aria-hidden="true" /><div className="min-w-0"><p className="font-semibold text-ink">{member.name || 'Staff member'}</p><p className="break-all text-xs text-slate-500">{member.email}</p><p className="mt-1 text-xs text-slate-500">{member.online ? 'Online now' : `Offline \u00b7 last seen ${dateTime(member.lastSeen)}`}</p><p className="mt-1 text-xs text-slate-500">Account {member.active ? 'active' : 'deactivated'}</p></div></div><div className="flex flex-wrap gap-2">{member.active && <button type="button" disabled={busy} onClick={() => setConfirmTarget({ type: 'deactivate', row: member })} className="min-h-9 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Deactivate</button>}<button type="button" disabled={busy} onClick={() => setConfirmTarget({ type: 'remove', row: member })} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Remove</button></div></article>)}</div>}
-      </Panel></div>
+        {invitationTab === 'history' && !showHistory && historyInvitations.length > 5 && <button type="button" onClick={() => setShowHistory(true)} className="mt-4 text-sm font-semibold text-brand">Show more</button>}
+      </Panel></>}
+      {tab === 'staff' && <div className="xl:col-span-2"><Panel title="Shop staff" count={staff?.length ?? '\u2026'}>
+        {loading ? <Loading label={'Loading staff\u2026'} /> : !staff?.length ? <Empty icon={Users} title="No staff members yet">When an invite is accepted, the account will be listed here with its online status.</Empty> : <div className="space-y-3">{staff.map((member) => <article key={member.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 p-4"><div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-50 text-sm font-bold uppercase text-brand">{initial(member.name || member.email)}</span><span className={`h-2.5 w-2.5 shrink-0 rounded-full ${member.online ? 'bg-emerald-500' : 'bg-slate-300'}`} aria-hidden="true" /><div className="min-w-0"><p className="font-semibold text-ink">{member.name || 'Staff member'}</p><p className="break-all text-xs text-slate-500">{member.email}</p><p className="mt-1 text-xs text-slate-500">{member.online ? 'Online now' : `Offline \u00b7 last seen ${dateTime(member.lastSeen)}`}</p><p className="mt-1 text-xs text-slate-500">Account {member.active ? 'active' : 'deactivated'}</p></div></div><div className="flex flex-wrap gap-2">{member.active && <button type="button" disabled={busy} onClick={() => setConfirmTarget({ type: 'deactivate', row: member })} className="min-h-9 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Deactivate</button>}<button type="button" disabled={busy} onClick={() => setConfirmTarget({ type: 'remove', row: member })} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Remove</button></div></article>)}</div>}
+      </Panel></div>}
     </div>
     {confirmTarget && confirmCopy && <ConfirmDialog title={confirmCopy.title} message={confirmCopy.message} confirmLabel={confirmCopy.confirmLabel} cancelLabel="Cancel" tone={confirmCopy.tone} loading={busy} onConfirm={confirmAction} onCancel={() => setConfirmTarget(null)} formatError={apiErrorMessage} />}
   </>;
