@@ -9,6 +9,7 @@ import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
 import { isPayPalCheckoutEligible, normalizeOrderDetailResponse, normalizePagedRows } from './orderPageData.js';
 import { formatDateTime, formatOrderPaymentMethod, formatPaymentMethod, formatPeso } from './formatters.js';
 import { savePendingPayPalOrder } from './paypalSession.js';
+import usePaymentSync from './usePaymentSync.js';
 import { QRCodeSVG } from 'qrcode.react';
 import NewOrderForm, { NewOrderHeading } from './NewOrderForm.jsx';
 import InvoiceSection from './InvoiceSection.jsx';
@@ -132,6 +133,15 @@ export function OrderDetailPage({ readOnly = false }) {
   const paymentMethodPreference = order?.paymentMethodPreference || null; const paymentTiming = order?.paymentTiming || 'PAY_AT_CLAIM';
   const paymentDueNow = paymentTiming === 'PAY_NOW' || order?.stage === 'READY';
   const mayRecordPayment = !paid && order?.stage !== 'CLAIMED' && paymentDueNow;
+  const { syncExpired, refreshPaymentSync } = usePaymentSync({
+    orders: order ? [order] : [],
+    syncUrl: () => `/api/shops/orders/${encodeURIComponent(orderId)}/payments/paypal-sync`,
+    onPaid: () => {
+      setDetail((current) => current?.order ? { ...current, order: { ...current.order, paymentStatus: 'PAID', paymentMethod: 'PAYPAL' } } : current);
+      setToast({ type: 'success', message: 'Payment received.' });
+      setReload((n) => n + 1);
+    },
+  });
   const advance = async () => {
     if (!order?.stage || !nextStage || stageCooldown) return;
     setBusy(true);
@@ -175,16 +185,6 @@ export function OrderDetailPage({ readOnly = false }) {
       setToast({ type: 'error', message: 'Could not copy link. Copy it from the link below.' });
     }
   };
-  const capturePayPalPayment = async () => {
-    setBusy(true);
-    try {
-      const { data } = await api.post(`/api/shops/orders/${encodeURIComponent(orderId)}/payments/paypal-capture`, {});
-      setToast({ type: 'success', message: `PayPal Sandbox confirmed payment for ${data.orderCode}.` });
-      setReload((n) => n + 1);
-    } catch (reason) {
-      throw new Error(apiErrorMessage(reason, 'PayPal payment could not be confirmed yet.'));
-    } finally { setBusy(false); }
-  };
   const cancelPaymentLink = async () => { setBusy(true); try { await api.post(`/api/shops/orders/${encodeURIComponent(orderId)}/payments/cancel-link`); setCancelLinkDialog(false); setToast({ type: 'success', message: `Pending online payment cancelled for ${order?.orderCode}.` }); setReload((n) => n + 1); } catch (reason) { throw new Error(apiErrorMessage(reason)); } finally { setBusy(false); } };
   return <><Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
     <Heading eyebrow={readOnly ? 'Owner workspace' : 'Staff workspace'} title={order?.orderCode || 'Order details'} description={readOnly ? 'Order details are read-only for owners.' : 'Review order preferences, payment status, and laundry progress.'} action={<Link to={base} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold"><ArrowLeft size={16} />Orders</Link>} />
@@ -196,6 +196,7 @@ export function OrderDetailPage({ readOnly = false }) {
           <div className="mt-4 rounded-2xl border border-slate-100 p-4"><p className="text-xs font-semibold uppercase text-slate-400">Payment</p><p className="mt-1 text-sm font-medium">{paid ? `Paid by ${order.paymentMethod ? formatOrderPaymentMethod(order) : '\u2014'}` : pendingPayment ? (order?.paymentMethod === 'PAYMONGO' ? 'Legacy PayMongo link pending' : 'PayPal payment pending (waiting for customer)') : 'Payment due'}</p><div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500"><span>Chosen method: {paymentMethodPreference === 'ONLINE' ? 'Online payment (PayPal)' : paymentMethodPreference === 'CASH' ? 'Cash' : 'Not specified (both available)'}</span><span>Timing: {paymentTiming === 'PAY_AT_CLAIM' ? 'Pay when claiming the laundry' : 'Pay now'}</span></div>
             {pendingPayment && <><p className="mt-2 text-xs text-slate-500">{order?.paymentMethod === 'PAYMONGO' ? 'Legacy PayMongo link' : 'Share this link or QR code with the customer to pay'} {money(Number(order.paymentAmountCentavos || 0) / 100)}.</p>{order.paymentLinkUrl && order?.paymentMethod !== 'PAYMONGO' && <><div className="mt-2 flex flex-wrap items-center gap-3"><a className="inline-flex items-center gap-1 text-sm font-semibold text-brand underline" href={order.paymentLinkUrl} target="_blank" rel="noopener noreferrer">Customer PayPal link <ExternalLink size={14} /></a><button type="button" onClick={() => void copyPayPalLink(order.paymentLinkUrl)} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">{copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}{copied ? 'Copied' : 'Copy link'}</button></div><div className="mt-3 inline-flex rounded-xl border border-slate-100 bg-white p-3"><QRCodeSVG value={order.paymentLinkUrl} size={144} level="M" /></div></>}</>}
             {paid && <><p className="mt-2 text-xs text-slate-500">Paid {dateTime(order.paidAt)}</p>{order.paidByName && <p className="mt-1 text-xs text-slate-500">Recorded by {order.paidByName}</p>}</>}
+            {pendingPayment && order?.paymentMethod !== 'PAYMONGO' && <p className="mt-2 text-xs text-slate-500">This order updates to Paid automatically once the customer pays.</p>}{pendingPayment && order?.paymentMethod !== 'PAYMONGO' && syncExpired && <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500"><span>Automatic payment checks paused.</span><button type="button" onClick={refreshPaymentSync} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 font-semibold text-slate-700 hover:bg-slate-50"><RefreshCw size={13} />Refresh</button></div>}
           </div>
           {order.notes && <div className="mt-5 rounded-2xl bg-slate-50 p-4"><p className="text-xs font-semibold uppercase text-slate-400">Notes</p><p className="mt-1 whitespace-pre-wrap text-sm">{order.notes}</p></div>}
           <p className="mt-5 text-xs text-slate-400">Created {dateTime(order.createdAt)}</p>
@@ -204,7 +205,7 @@ export function OrderDetailPage({ readOnly = false }) {
           {readOnly ? <p className="mt-5 text-sm leading-6 text-slate-500">Owner order access is read-only.</p> : <div className="mt-6 flex flex-wrap gap-3">
             {!paid && !pendingPayment && mayRecordPayment && (paymentMethodPreference === 'ONLINE' || paymentMethodPreference === null) && <button type="button" disabled={busy} onClick={sharePayPalLink} className="min-h-11 rounded-xl border border-sky-200 bg-sky-50 px-4 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50">{busy ? 'Generating link\u2026' : 'Share PayPal payment link'}</button>}
             {!paid && !pendingPayment && mayRecordPayment && (paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment</button>}
-            {pendingPayment && <>{order?.paymentMethod !== 'PAYMONGO' && <button type="button" disabled={busy} onClick={() => { void capturePayPalPayment().catch((reason) => setToast({ type: 'error', message: reason.message })); }} className="min-h-11 rounded-xl border border-sky-200 bg-sky-50 px-4 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50">{busy ? 'Confirming\u2026' : 'Confirm PayPal payment'}</button>}<button type="button" disabled={busy} onClick={() => setCancelLinkDialog(true)} className="min-h-11 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-800 disabled:opacity-50">Cancel pending payment</button>{(paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && mayRecordPayment && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment instead</button>}</>}
+            {pendingPayment && <><button type="button" disabled={busy} onClick={() => setCancelLinkDialog(true)} className="min-h-11 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-800 disabled:opacity-50">Cancel pending payment</button>{(paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && mayRecordPayment && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment instead</button>}</>}
             {nextStage ? <button type="button" disabled={busy || stageCooldown || (nextStage === 'CLAIMED' && !paid)} onClick={() => void advance()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{busy && !stageCooldown ? <LoaderCircle size={16} className="animate-spin" /> : null}{nextStage === 'CLAIMED' && !paid ? 'Payment required before claim' : busy && !stageCooldown ? 'Saving…' : `Move to ${stageName(nextStage)}`}</button> : <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">This order has reached the final stage: Claimed.</p>}
           </div>}
         </section>
@@ -215,7 +216,7 @@ export function OrderDetailPage({ readOnly = false }) {
   </>;
 }
 export function CustomerOrdersPage({ customerName = '' }) {
-  const [result, setResult] = useState(null); const [page, setPage] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [payError, setPayError] = useState(''); const [payingOrderId, setPayingOrderId] = useState(''); const [reload, setReload] = useState(0);
+  const [result, setResult] = useState(null); const [page, setPage] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [payError, setPayError] = useState(''); const [payingOrderId, setPayingOrderId] = useState(''); const [reload, setReload] = useState(0); const [toast, setToast] = useState(null);
   const payRequestIds = useRef(new Map());
   const pollingStoppedRef = useRef(false);
   useEffect(() => {
@@ -237,6 +238,11 @@ export function CustomerOrdersPage({ customerName = '' }) {
     return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshVisible); };
   }, [page, reload]);
   const rows = Array.isArray(result?.content) ? result.content : []; const total = result?.totalElements ?? 0; const pages = Math.max(1, result?.totalPages || 1); const snapshot = customerOrderSnapshot(rows, total); const firstName = customerName.trim().split(/\s+/)[0] || 'there';
+  const { syncExpired, refreshPaymentSync } = usePaymentSync({
+    orders: rows,
+    syncUrl: (row) => `/api/me/orders/${encodeURIComponent(row.id)}/payments/paypal-sync`,
+    onPaid: () => { setToast({ type: 'success', message: 'Payment received.' }); setReload((n) => n + 1); },
+  });
   const payWithPayPal = async (order) => {
     if (!order?.id) return;
     setPayingOrderId(order.id);
@@ -265,7 +271,9 @@ export function CustomerOrdersPage({ customerName = '' }) {
       setPayingOrderId('');
     }
   };
-  return <div className="space-y-6">
+  return <>
+    <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
+    <div className="space-y-6">
     <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#0F172A] via-[#123A44] to-[#0D9488] px-6 py-7 text-white shadow-soft sm:px-9 sm:py-9">
       <div className="relative z-10 max-w-2xl"><p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-teal-50"><Droplets size={15} /> Customer workspace</p><h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome back, {firstName}.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-teal-50/90 sm:text-base">{'Keep up with the laundry orders linked to your verified account\u2014stage, shop, and payment status in one place.'}</p><Link to="/track-order" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-slate-900 transition hover:bg-teal-50">Track a walk-in order <ExternalLink size={15} /></Link></div>
       <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-64 w-64 rounded-full border border-white/10 bg-white/5" /><div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-24 h-64 w-64 rounded-full border border-white/10" />
@@ -277,7 +285,7 @@ export function CustomerOrdersPage({ customerName = '' }) {
     </section>
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
       <section className="min-w-0 rounded-3xl border border-slate-100 bg-white p-4 shadow-soft sm:p-6">
-        <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Your laundry</p><h2 className="mt-1 text-xl font-semibold text-ink">My orders</h2><p className="mt-1 text-sm text-slate-500">Orders linked to your verified account. Walk-in orders can be tracked separately.</p></div><button type="button" disabled={loading} onClick={() => setReload((n) => n + 1)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} />Refresh</button></div>
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Your laundry</p><h2 className="mt-1 text-xl font-semibold text-ink">My orders</h2><p className="mt-1 text-sm text-slate-500">Orders linked to your verified account. Walk-in orders can be tracked separately.</p></div><div className="flex flex-wrap gap-2">{syncExpired && <button type="button" onClick={refreshPaymentSync} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"><RefreshCw size={15} />Refresh payment status</button>}<button type="button" disabled={loading} onClick={() => setReload((n) => n + 1)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} />Refresh</button></div></div>
         <ErrorMessage error={error || payError} retry={error ? () => setReload((n) => n + 1) : undefined} />
         {loading ? <Loading label={'Loading your orders\u2026'} /> : error ? null : !rows.length ? <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-5 py-10 text-center sm:px-8"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-white text-brand shadow-sm"><ClipboardList size={25} /></span><h3 className="mt-4 text-lg font-semibold text-ink">No linked orders yet</h3><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">When you place an order, ask the shop to attach it using the exact email on your verified SpindleTrack account. It will appear here once linked.</p><Link to="/track-order" className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-teal-700">Track a walk-in order <ArrowRight size={15} /></Link></div> : <>
           <div aria-live="polite" className="space-y-3">{rows.map((order) => <CustomerOrderCard key={order.id} order={order} onPayWithPayPal={payWithPayPal} payingOrderId={payingOrderId} />)}</div>
@@ -289,5 +297,6 @@ export function CustomerOrdersPage({ customerName = '' }) {
         <section className="rounded-3xl border border-teal-100 bg-teal-50/70 p-5"><div className="flex items-center gap-2 text-sm font-semibold text-teal-950"><BadgeCheck size={17} /> Why an order may be missing</div><p className="mt-2 text-sm leading-6 text-teal-900/80">Account orders appear after shop staff link them to your exact verified email. Walk-in lookup is separate and asks for your order code and mobile number.</p></section>
       </aside>
     </div>
-  </div>;
+    </div>
+  </>;
 }
