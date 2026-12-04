@@ -189,20 +189,18 @@ export default function StaffDashboard({ initialPanel: initialPanelProp }) {
 
       {overviewError && <div className="mb-5"><ErrorBox message={overviewError} onRetry={refreshDashboard} /></div>}
 
-      <HeroCard
-        eyebrow="Shop"
-        className="mb-5"
-        title={shopName}
-        description={shopStatus === 'ACTIVE' ? 'Your shop is active. Start a new order or jump into the queue.' : 'Your shop workspace is ready for daily laundry operations.'}
-        action={<button type="button" onClick={() => setOpenPanel('new-order')} className="btn-accent min-h-12 px-5 text-base"><Plus size={19} />New order</button>}
-      >
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white/10 text-lg font-bold ring-1 ring-white/20">{initials || <Store size={24} />}</span>
-          {shopStatus && <StatusPill status={shopStatus} />}
-        </div>
-      </HeroCard>
-
       <div className="bento-grid">
+        <HeroCard
+          eyebrow="Shop"
+          title={shopName}
+          description={shopStatus === 'ACTIVE' ? 'Your shop is active. Start a new order or jump into the queue.' : 'Your shop workspace is ready for daily laundry operations.'}
+          action={<button type="button" onClick={() => setOpenPanel('new-order')} className="btn-accent min-h-12 px-5 text-base"><Plus size={19} />New order</button>}
+        >
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white/10 text-lg font-bold ring-1 ring-white/20">{initials || <Store size={24} />}</span>
+            {shopStatus && <StatusPill status={shopStatus} />}
+          </div>
+        </HeroCard>
         <StatCard label="Services" value={overview ? overview.activeServices : '\u2014'} caption="Active services" to="/staff/services" />
         <StatCard label="Add-ons" value={overview ? overview.activeAddOns : '\u2014'} caption="Active add-ons" to="/staff/services?tab=add-ons" />
         <StatCard label="Orders" value={overview ? overview.orderCount : '\u2014'} caption="Shop orders" to="/staff/orders" />
