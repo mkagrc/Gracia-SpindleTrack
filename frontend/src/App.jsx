@@ -11,7 +11,7 @@ import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import AppShell from './components/AppShell.jsx';
 import Brand from './components/Brand.jsx';
-import WelcomeHero, { WelcomeSteps, WelcomeHeroTitle } from './components/WelcomeHero.jsx';
+import WelcomeHero, { WelcomeOwnerBanner, WelcomeSteps, WelcomeTicker } from './components/WelcomeHero.jsx';
 import { Card, EmptyState, HeroCard, ListRow, PageHeader as PageHeading, StatCard, StatusChip } from './components/BentoUI.jsx';
 import { stageDisplayLabel } from './components/OrderStatusTracker.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
@@ -125,13 +125,18 @@ function PublicFrame({ children }) {
 function HomePage() {
   const { session } = useAuth();
   if (session) return <Navigate to={homeFor(session)} replace />;
-  return <PublicFrame><main className="mx-auto w-full max-w-6xl flex-1 px-5 py-10 sm:px-8 sm:py-14">
-    <WelcomeHero
-      title={<WelcomeHeroTitle prefix="Spin it. Track it. " highlight="Wear it." />}
-      description="Find a laundry shop near you and follow your order from drop-off to pickup."
-    />
-    <WelcomeSteps />
-  </main></PublicFrame>;
+  return (
+    <PublicFrame>
+      <div className="welcome-page flex-1">
+        <WelcomeHero />
+        <WelcomeTicker />
+        <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8">
+          <WelcomeSteps />
+          <WelcomeOwnerBanner />
+        </div>
+      </div>
+    </PublicFrame>
+  );
 }
 function SignInPage() {
   const navigate = useNavigate(); const location = useLocation();

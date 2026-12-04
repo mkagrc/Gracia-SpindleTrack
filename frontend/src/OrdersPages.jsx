@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, ClipboardList, Copy, ExternalLink, LoaderCircle, Plus, RefreshCw, Search, Store } from 'lucide-react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, ClipboardList, Copy, ExternalLink, LoaderCircle, Navigation, Plus, RefreshCw, Search } from 'lucide-react';
 import api, { apiErrorMessage } from './api.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Toast from './Toast.jsx';
@@ -15,7 +15,9 @@ import NewOrderForm, { NewOrderHeading } from './NewOrderForm.jsx';
 import InvoiceSection from './InvoiceSection.jsx';
 import { billingTypeBadgeLabel, formatOrderQuantity, quantityInputRules, previewOrderTotal } from './orderPricing.js';
 import { Card, EmptyState, ListRow, PageHeader, StatCard, StatusChip } from './components/BentoUI.jsx';
-import WelcomeHero, { WelcomeHeroAction, WelcomeHeroTitle, WelcomeSteps } from './components/WelcomeHero.jsx';
+import { pickLatestOrder, stageHeadline, summarizeCounts } from './homeDashboard.js';
+import { nearMeShopTarget, shopSearchTarget } from './welcomeSearch.js';
+import { CEBU_MUNICIPALITIES } from './cebuMunicipalities.js';
 
 export const LAUNDRY_STAGES = ['RECEIVED', 'WASHING', 'DRYING', 'FOLDING', 'READY', 'CLAIMED'];
 export const nextLaundryStage = (stage) => { const index = LAUNDRY_STAGES.indexOf(stage); return index >= 0 && index < LAUNDRY_STAGES.length - 1 ? LAUNDRY_STAGES[index + 1] : null; };
@@ -55,47 +57,6 @@ function Loading({ label = 'Loading orders\u2026' }) { return <div role="status"
 function ErrorMessage({ error, retry }) { return error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}{retry && <button type="button" onClick={retry} className="font-semibold underline">Try again</button>}</div> : null; }
 function StagePill({ stage }) { return <span className="inline-flex rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800">{stageName(stage)}</span>; }
 function PaymentPill({ status }) { const paid = status === 'PAID'; const pending = status === 'PENDING'; return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${paid ? 'bg-emerald-50 text-emerald-800' : pending ? 'bg-sky-50 text-sky-800' : 'bg-amber-50 text-amber-800'}`}>{paymentStatusLabel(status)}</span>; }
-
-function CustomerStageProgress({ stage }) {
-  const activeIndex = LAUNDRY_STAGES.indexOf(stage);
-  const shortLabels = ['Pending', 'Wash', 'Dry', 'Fold', 'Ready', 'Claimed'];
-  return <ol aria-label={`Laundry progress: ${stageName(stage)}`} className="grid grid-cols-6 gap-1">
-    {LAUNDRY_STAGES.map((value, index) => <li key={value} className="min-w-0 text-center" aria-current={index === activeIndex ? 'step' : undefined}>
-      <span className={`block h-1.5 rounded-full ${activeIndex >= 0 && index <= activeIndex ? 'bg-brand' : 'bg-slate-200'}`} />
-      <span title={stageName(value)} className={`mt-1.5 block truncate text-[9px] font-medium sm:text-[10px] ${index === activeIndex ? 'text-brand-800' : index < activeIndex ? 'text-slate-600' : 'text-slate-400'}`}>{shortLabels[index]}</span>
-    </li>)}
-  </ol>;
-}
-
-function CustomerOrderCard({ order, onPayWithPayPal, payingOrderId }) {
-  const payEligible = isPayPalCheckoutEligible(order);
-  const paying = payingOrderId === order.id;
-  return <article className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-brand-200 hover:shadow-soft sm:p-5">
-    <Link to={`/customer/orders/${encodeURIComponent(order.id)}`} className="group block focus:outline-none">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wide text-slate-400">{order.orderCode}</p><h3 className="mt-1 truncate text-base font-semibold text-ink">{order.shopName || 'Laundry shop'}</h3><p className="mt-1 text-xs text-slate-500">{dateTime(order.createdAt)}</p></div>
-        <div className="flex flex-wrap gap-2"><StagePill stage={order.stage} /><PaymentPill status={order.paymentStatus} /></div>
-      </div>
-      <div className="mt-4 grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-3">
-        <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Service</p><p className="mt-1 truncate text-sm font-medium text-ink">{order.serviceName || 'Laundry service'}</p></div>
-        <div><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Quantity</p><div className="mt-1 text-sm font-medium text-ink"><OrderQuantityBadge order={order} /></div></div>
-        <div><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Total</p><p className="mt-1 text-sm font-semibold text-ink">{money(order.totalPrice)}</p></div>
-      </div>
-      <div className="mt-4"><div className="mb-2 flex items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-600">Laundry progress</p><p className="text-xs font-semibold text-brand-800">{stageName(order.stage)}</p></div><CustomerStageProgress stage={order.stage} /></div>
-    </Link>
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
-      <div>
-        {payEligible && (
-          <button type="button" disabled={Boolean(payingOrderId)} onClick={() => onPayWithPayPal?.(order)} className="btn-accent btn-sm px-3.5">
-            {paying ? <LoaderCircle size={14} className="animate-spin" /> : <ExternalLink size={14} />}
-            {paying ? 'Opening PayPal\u2026' : 'Pay with PayPal'}
-          </button>
-        )}
-      </div>
-      <Link to={`/customer/orders/${encodeURIComponent(order.id)}`} className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-brand-800">View order details <ArrowRight size={14} /></Link>
-    </div>
-  </article>;
-}
 
 export function OrdersListPage({ readOnly = false }) {
   const [stage, setStage] = useState(''); const [search, setSearch] = useState(''); const [page, setPage] = useState(0); const [result, setResult] = useState(null);
@@ -270,8 +231,30 @@ export function OrderDetailPage({ readOnly = false }) {
     {cashDialog && order && <ConfirmDialog title="Record cash payment?" message={`Mark order ${order.orderCode} as paid in cash?${pendingPayment ? ' This will archive and supersede the pending online link.' : ''} This cannot be undone.`} confirmLabel="Record payment" cancelLabel="Cancel" tone="default" loading={busy} onConfirm={recordCashPayment} onCancel={() => setCashDialog(false)} formatError={apiErrorMessage} />}
   </>;
 }
+function HeroStageTracker({ stage }) {
+  const activeIndex = LAUNDRY_STAGES.indexOf(stage);
+  const labels = ['Pending', 'Washing', 'Drying', 'Folding', 'Ready', 'Claimed'];
+  return (
+    <div className="relative mt-6">
+      <span aria-hidden="true" className="absolute left-[8%] right-[8%] top-[6px] h-px bg-white/20" />
+      <ol aria-label={`Laundry progress: ${stageName(stage)}`} className="relative grid grid-cols-6 gap-1">
+        {LAUNDRY_STAGES.map((value, index) => {
+          const state = activeIndex < 0 ? 'future' : index < activeIndex ? 'completed' : index === activeIndex ? 'current' : 'future';
+          return (
+            <li key={value} className="min-w-0 text-center" aria-current={state === 'current' ? 'step' : undefined}>
+              <span className={`mx-auto block h-3 w-3 rounded-full border ${state === 'completed' ? 'border-white bg-white' : state === 'current' ? 'border-gold bg-gold' : 'border-white/40 bg-transparent'}`} />
+              <span className={`mt-2 block truncate text-[10px] ${state === 'current' ? 'font-semibold text-gold' : state === 'completed' ? 'text-white/80' : 'text-white/45'}`}>{labels[index]}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 export function CustomerOrdersPage({ customerName = '' }) {
-  const [result, setResult] = useState(null); const [page, setPage] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [payError, setPayError] = useState(''); const [payingOrderId, setPayingOrderId] = useState(''); const [reload, setReload] = useState(0); const [toast, setToast] = useState(null);
+  const navigate = useNavigate();
+  const [result, setResult] = useState(null); const [page, setPage] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [payError, setPayError] = useState(''); const [payingOrderId, setPayingOrderId] = useState(''); const [reload, setReload] = useState(0); const [toast, setToast] = useState(null); const [municipality, setMunicipality] = useState('');
   const payRequestIds = useRef(new Map());
   const pollingStoppedRef = useRef(false);
   useEffect(() => {
@@ -292,7 +275,10 @@ export function CustomerOrdersPage({ customerName = '' }) {
     document.addEventListener('visibilitychange', refreshVisible);
     return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshVisible); };
   }, [page, reload]);
-  const rows = Array.isArray(result?.content) ? result.content : []; const total = result?.totalElements ?? 0; const pages = Math.max(1, result?.totalPages || 1); const snapshot = customerOrderSnapshot(rows, total); const firstName = customerName.trim().split(/\s+/)[0] || 'there';
+  const rows = Array.isArray(result?.content) ? result.content : []; const total = result?.totalElements ?? 0; const pages = Math.max(1, result?.totalPages || 1); const firstName = customerName.trim().split(/\s+/)[0] || 'there';
+  const latest = pickLatestOrder(rows);
+  const counts = summarizeCounts(rows);
+  const statsLoading = loading && result === null;
   const { syncExpired, refreshPaymentSync } = usePaymentSync({
     orders: rows,
     syncUrl: (row) => `/api/me/orders/${encodeURIComponent(row.id)}/payments/paypal-sync`,
@@ -326,40 +312,116 @@ export function CustomerOrdersPage({ customerName = '' }) {
       setPayingOrderId('');
     }
   };
+  const findShop = (event) => { event.preventDefault(); navigate(shopSearchTarget(municipality)); };
   return <>
     <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
-    <div className="space-y-6">
-    <WelcomeHero
-      eyebrow="Customer workspace"
-      title={<><span className="mb-3 block text-sm font-semibold text-brand-100">Welcome back, {firstName}.</span><WelcomeHeroTitle prefix="Spin it. Track it. " highlight="Wear it." /></>}
-      description="Find a laundry shop near you and follow your order from drop-off to pickup."
-      action={<WelcomeHeroAction to="/track-order">Track a walk-in order</WelcomeHeroAction>}
-    />
-    <WelcomeSteps />
-    <section aria-label="Order overview" className="grid gap-4 sm:grid-cols-3">
-      <StatCard label="Active orders" value={loading && result === null ? '\u2014' : snapshot.totalOrders} caption="Across your verified customer account" />
-      <StatCard label="In progress" value={loading && result === null ? '\u2014' : snapshot.inProgressOnPage} caption="On the currently loaded page" />
-      <StatCard label="Ready for pickup" value={loading && result === null ? '\u2014' : snapshot.readyOnPage} caption="On the currently loaded page" />
-    </section>
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <header className="col-span-full flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="page-eyebrow">Customer workspace</p>
+          <h1 className="mt-2 text-[28px] font-bold leading-tight text-ink sm:text-[32px]">Welcome back, {firstName}.</h1>
+          <p className="mt-1 text-sm text-slate-500">Here is where your laundry stands today.</p>
+        </div>
+        <Link to={shopSearchTarget()} className="btn-accent min-h-11 shrink-0 px-5 text-sm"><Search size={16} aria-hidden="true" />Find a shop</Link>
+      </header>
+
+      {statsLoading ? (
+        <section aria-busy="true" aria-label="Loading your latest order" className="hero-card md:col-span-2 xl:col-span-3">
+          <div className="h-3 w-40 rounded-full bg-white/20" />
+          <div className="mt-4 h-9 w-2/3 rounded-xl bg-white/20" />
+          <div className="mt-3 h-4 w-52 rounded-full bg-white/10" />
+          <div className="mt-8 h-2 w-full rounded-full bg-white/10" />
+        </section>
+      ) : latest ? (
+        <section aria-labelledby="latest-order-heading" className="hero-card md:col-span-2 xl:col-span-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gold">Latest order · {latest.shopName || 'Laundry shop'}</p>
+          <h2 id="latest-order-heading" className="mt-2 text-3xl font-bold leading-tight sm:text-4xl">{stageHeadline(latest.stage)}</h2>
+          <p className="mt-2 text-sm text-brand-100">{latest.orderCode} · {latest.serviceName || 'Laundry service'}</p>
+          <HeroStageTracker stage={latest.stage} />
+          <div className="mt-6 flex flex-col gap-4 border-t border-white/20 pt-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-200">Total</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums">{formatPeso(latest.totalPrice)}</p>
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+              <PaymentPill status={latest.paymentStatus} />
+              {isPayPalCheckoutEligible(latest) && (
+                <button type="button" disabled={Boolean(payingOrderId)} onClick={() => void payWithPayPal(latest)} className="btn-accent min-h-11 w-full px-5 text-sm sm:w-auto">
+                  {payingOrderId === latest.id ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" /> : <ExternalLink size={15} aria-hidden="true" />}
+                  {payingOrderId === latest.id ? 'Opening PayPal…' : 'Pay with PayPal'}
+                </button>
+              )}
+              <Link to={`/customer/orders/${encodeURIComponent(latest.id)}`} className="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-white/40 px-5 text-sm font-semibold text-white transition hover:bg-white/10 sm:w-auto">
+                View order details
+              </Link>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section aria-labelledby="latest-order-heading" className="hero-card md:col-span-2 xl:col-span-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gold">Latest order</p>
+          <h2 id="latest-order-heading" className="mt-2 text-3xl font-bold leading-tight sm:text-4xl">No orders yet</h2>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-brand-100">Find a shop near you and drop off your first load.</p>
+          <Link to={shopSearchTarget()} className="btn-accent mt-6 min-h-11 px-5 text-sm"><Search size={16} aria-hidden="true" />Find a shop</Link>
+        </section>
+      )}
+
+      <div className="grid grid-cols-2 gap-4 xl:col-span-1 xl:grid-cols-1">
+        <StatCard label="Active orders" value={statsLoading ? '—' : counts.active} caption="From the orders listed in My orders" />
+        <StatCard label="Ready for pickup" value={statsLoading ? '—' : counts.ready} caption="From the orders listed in My orders" />
+      </div>
+
       <Card
         id="orders"
-        className="min-w-0 scroll-mt-24"
+        className="min-w-0 scroll-mt-24 md:col-span-2 xl:col-span-3"
         title={<><span className="block text-xs font-bold uppercase tracking-[.16em] text-brand">Your laundry</span><span className="mt-1 block">My orders</span></>}
-        action={<div className="flex flex-wrap gap-2">{syncExpired && <button type="button" onClick={refreshPaymentSync} className="btn-secondary min-h-10 px-3 text-sm"><RefreshCw size={15} />Refresh payment status</button>}<button type="button" disabled={loading} onClick={() => setReload((n) => n + 1)} className="btn-secondary min-h-10 px-3 text-sm"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} />Refresh</button></div>}
+        action={<div className="flex flex-wrap items-center gap-2">{syncExpired && <button type="button" onClick={refreshPaymentSync} className="btn-secondary min-h-10 px-3 text-sm"><RefreshCw size={15} aria-hidden="true" />Refresh payment status</button>}<button type="button" disabled={loading} onClick={() => setReload((n) => n + 1)} className="btn-secondary min-h-10 px-3 text-sm"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} aria-hidden="true" />Refresh</button><Link to="/customer/orders" className="text-xs font-semibold text-brand hover:text-brand-800">View all</Link></div>}
       >
         <p className="mb-5 text-sm text-slate-500">Orders linked to your verified account. Walk-in orders can be tracked separately.</p>
         <ErrorMessage error={error || payError} retry={error ? () => setReload((n) => n + 1) : undefined} />
-        {loading ? <Loading label={'Loading your orders\u2026'} /> : error ? null : !rows.length ? <EmptyState icon={ClipboardList} title="No linked orders yet" action={<Link to="/track-order" className="btn-primary min-h-10 px-4 text-sm">Track a walk-in order <ArrowRight size={15} /></Link>}>When you place an order, ask the shop to attach it using the exact email on your verified SpindleTrack account. It will appear here once linked.</EmptyState> : <>
-          <div aria-live="polite" className="space-y-3">{rows.map((order) => <CustomerOrderCard key={order.id} order={order} onPayWithPayPal={payWithPayPal} payingOrderId={payingOrderId} />)}</div>
+        {loading ? <Loading label={'Loading your orders\u2026'} /> : error ? null : !rows.length ? <EmptyState icon={ClipboardList} title="No orders yet." action={<Link to={shopSearchTarget()} className="btn-primary min-h-10 px-4 text-sm">Find a shop</Link>}>When you place an order, ask the shop to attach it using the exact email on your verified SpindleTrack account. It will appear here once linked.</EmptyState> : <>
+          <div aria-live="polite" className="divide-y divide-slate-100">
+            {rows.map((order) => (
+              <Link key={order.id} to={`/customer/orders/${encodeURIComponent(order.id)}`} className="flex min-h-14 items-center justify-between gap-3 rounded-xl px-3 py-3 transition hover:bg-slate-50">
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-ink">{order.orderCode}</span>
+                  <span className="mt-0.5 block truncate text-xs text-slate-500">{order.shopName || 'Laundry shop'}</span>
+                </span>
+                <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  <StagePill stage={order.stage} />
+                  <PaymentPill status={order.paymentStatus} />
+                  <span className="text-sm font-semibold tabular-nums text-ink">{formatPeso(order.totalPrice)}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="text-xs text-slate-500">{`${total} linked order${total === 1 ? '' : 's'} \u00b7 page ${page + 1} of ${pages}`}</p><div className="flex gap-2"><button type="button" disabled={page === 0 || loading} onClick={() => setPage((n) => Math.max(0, n - 1))} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-40">Previous</button><button type="button" disabled={page + 1 >= pages || loading} onClick={() => setPage((n) => Math.min(pages - 1, n + 1))} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-40">Next</button></div></div>
         </>}
       </Card>
-      <aside className="space-y-4">
-        <Card title="Quick links"><Link to="/track-order" className="mt-1 flex items-start gap-3 rounded-2xl border border-line p-3 transition hover:border-brand-200 hover:bg-brand-50/50"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand"><Search size={17} /></span><span><span className="block text-sm font-semibold text-ink">Track a walk-in order</span><span className="mt-1 block text-xs leading-5 text-slate-500">Use the order code and mobile number given to the shop.</span></span></Link><Link to="/register-shop" className="mt-3 flex items-start gap-3 rounded-2xl border border-line p-3 transition hover:border-brand-200 hover:bg-brand-50/50"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700"><Store size={17} /></span><span><span className="block text-sm font-semibold text-ink">Register your shop</span><span className="mt-1 block text-xs leading-5 text-slate-500">Own a laundry business? Submit it for review.</span></span></Link></Card>
-        <Card className="border-brand-100 bg-brand-50/70"><div className="flex items-center gap-2 text-sm font-semibold text-brand-950"><BadgeCheck size={17} /> Why an order may be missing</div><p className="mt-2 text-sm leading-6 text-brand-900/80">Account orders appear after shop staff link them to your exact verified email. Walk-in lookup is separate and asks for your order code and mobile number.</p></Card>
+
+      <aside className="space-y-4 md:col-span-2 xl:col-span-1">
+        <Card title="Find a laundry shop">
+          <form onSubmit={findShop} className="space-y-3">
+            <label htmlFor="customer-shop-municipality" className="sr-only">Municipality or city</label>
+            <select id="customer-shop-municipality" value={municipality} onChange={(event) => setMunicipality(event.target.value)} className="field-input min-h-11 w-full">
+              <option value="">Select your municipality / city</option>
+              {CEBU_MUNICIPALITIES.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" className="btn-accent min-h-11 flex-1 px-4 text-sm"><Search size={15} aria-hidden="true" />Find a shop</button>
+              <button type="button" onClick={() => navigate(nearMeShopTarget())} className="btn-secondary min-h-11 px-4 text-sm"><Navigation size={15} aria-hidden="true" />Near me</button>
+            </div>
+          </form>
+        </Card>
+        <Card title="Quick links">
+          <Link to="/track-order" className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5 text-sm font-semibold text-ink transition hover:border-brand-200 hover:bg-brand-50/50">Track a walk-in order<ArrowRight size={15} className="text-brand" aria-hidden="true" /></Link>
+          <Link to="/register-shop" className="mt-2 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5 text-sm font-semibold text-ink transition hover:border-brand-200 hover:bg-brand-50/50">Register your shop<ArrowRight size={15} className="text-brand" aria-hidden="true" /></Link>
+        </Card>
       </aside>
-    </div>
+
+      <div className="col-span-full rounded-[20px] border border-brand-100 bg-brand-50 px-5 py-4 text-sm leading-6 text-brand-900/80">
+        <span className="font-semibold text-brand-950">Order missing?</span> Account orders appear after shop staff link your verified email. Walk-in orders are tracked separately with the order code and mobile number.
+      </div>
     </div>
   </>;
 }
