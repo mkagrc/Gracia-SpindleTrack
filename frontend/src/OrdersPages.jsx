@@ -85,7 +85,50 @@ export function OrdersListPage({ readOnly = false }) {
     <ErrorMessage error={error} retry={() => setReload((n) => n + 1)} />
     {loading ? <Loading /> : error ? null : !rows.length ? <EmptyState icon={ClipboardList} title="No orders found" className="mt-5">{search || stage ? 'Try another search or stage filter.' : 'Orders created for this shop will appear here.'}</EmptyState> : <section className="mt-5 overflow-hidden rounded-[26px] border border-line bg-surface shadow-soft">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4"><div><h2 className="card-title">Shop orders</h2><p className="mt-0.5 text-xs text-slate-500">{`${total} orders \u00b7 Newest first \u00b7 20 per page`}</p></div><span className="text-xs text-slate-500">Page {page + 1} of {pages}</span></div>
-      <div className="divide-y divide-line/70">{rows.map((order) => {
+      <div className="hidden overflow-x-auto md:block">
+        <table className="data-table min-w-[760px]">
+          <caption className="sr-only">Shop orders</caption>
+          <thead>
+            <tr className="border-b border-line">
+              <th scope="col" className="px-5 py-3">Order</th>
+              <th scope="col" className="px-4 py-3">Created</th>
+              <th scope="col" className="px-4 py-3">Service</th>
+              <th scope="col" className="px-4 py-3">Stage</th>
+              <th scope="col" className="px-4 py-3">Payment</th>
+              <th scope="col" className="px-5 py-3 text-right">Total</th>
+              <th scope="col" className="w-12 px-3 py-3"><span className="sr-only">Open</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line/70">
+            {rows.map((order) => {
+              const billing = billingTypeBadgeLabel(order);
+              const href = `${base}/${encodeURIComponent(order.id)}`;
+              return (
+                <tr key={order.id} className="group">
+                  <td className="px-5 py-3.5">
+                    <Link to={href} className="rounded font-semibold tabular-nums text-ink transition hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">{order.orderCode}</Link>
+                    <span className="mt-0.5 block truncate text-xs text-slate-500">{order.customerName || 'Customer'}</span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500">{dateTime(order.createdAt)}</td>
+                  <td className="px-4 py-3.5">
+                    <span className="block text-sm text-ink">{order.serviceName || 'Laundry service'}</span>
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500"><OrderQuantityBadge order={order} />{billing && <StatusChip tone="neutral">{billing}</StatusChip>}</span>
+                  </td>
+                  <td className="px-4 py-3.5"><StagePill stage={order.stage} /></td>
+                  <td className="px-4 py-3.5"><PaymentPill status={order.paymentStatus} /></td>
+                  <td className="num whitespace-nowrap px-5 py-3.5 text-sm font-semibold text-ink">{money(order.totalPrice)}</td>
+                  <td className="px-3 py-3.5 text-right">
+                    <Link to={href} aria-label={`Open order ${order.orderCode}`} className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition group-hover:bg-brand-50 group-hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </Link>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="divide-y divide-line/70 md:hidden">{rows.map((order) => {
         const billing = billingTypeBadgeLabel(order);
         return <ListRow
           key={order.id}
