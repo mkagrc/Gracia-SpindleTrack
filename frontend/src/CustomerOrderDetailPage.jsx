@@ -10,6 +10,7 @@ import usePaymentSync from './usePaymentSync.js';
 import OrderStatusTracker, { stageDisplayLabel } from './components/OrderStatusTracker.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
 import InvoiceSection from './InvoiceSection.jsx';
+import { Card, PageHeader, StatusChip } from './components/BentoUI.jsx';
 
 function createClientRequestId(cryptoSource = globalThis.crypto) {
   if (cryptoSource?.randomUUID) return cryptoSource.randomUUID();
@@ -98,20 +99,24 @@ export default function CustomerOrderDetailPage() {
     }
   };
 
+  const paymentTone = paid ? 'success' : order?.paymentStatus === 'PENDING' ? 'info' : 'warning';
+
   return (
     <>
     <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Customer</p>
-          <h1 className="mt-2 text-2xl font-semibold text-ink sm:text-3xl">{order?.orderCode || 'Order details'}</h1>
-          <p className="mt-2 text-sm text-slate-500">{order?.shopName ? `Laundry order at ${order.shopName}.` : 'Private details for your linked order.'}</p>
-        </div>
-        <Link to="/customer/orders" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold">
-          <ArrowLeft size={16} />My orders
-        </Link>
-      </div>
+      <PageHeader
+        eyebrow="Customer"
+        title={order?.orderCode || 'Order details'}
+        description={order?.shopName ? `Laundry order at ${order.shopName}.` : 'Private details for your linked order.'}
+        action={<div className="flex flex-wrap items-center gap-2">
+          {order && <StatusChip tone="brand">{stageDisplayLabel(order.stage || 'RECEIVED')}</StatusChip>}
+          {order && <StatusChip tone={paymentTone}>{formatPaymentStatus(order.paymentStatus)}</StatusChip>}
+          <Link to="/customer/orders" className="btn-secondary min-h-10 px-3 text-sm">
+            <ArrowLeft size={16} />My orders
+          </Link>
+        </div>}
+      />
 
       {error && (
         <div role="alert" className="flex flex-wrap justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -127,90 +132,80 @@ export default function CustomerOrderDetailPage() {
       ) : order ? (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
           <section className="space-y-5">
-            <article className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7">
+            <Card>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{order.shopName || 'Laundry shop'}</p>
                   <h2 className="mt-1 text-xl font-semibold text-ink">{order.serviceName || 'Laundry service'}</h2>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-                    <OrderQuantityBadge order={order} />
-                    <span>{'\u00b7'} Created {formatDateTime(order.createdAt)}</span>
-                  </div>
+                  <p className="mt-1.5 text-sm text-slate-500">Created {formatDateTime(order.createdAt)}</p>
                 </div>
-                <span className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800">
-                  {stageDisplayLabel(order.stage || 'RECEIVED')}
-                </span>
               </div>
-              <p className="mt-5 text-2xl font-semibold text-ink">
-                {formatPeso(detail.invoice?.total ?? order.totalPrice)}
-              </p>
+              <dl className="mt-5 grid gap-4 rounded-2xl bg-slate-50 p-4 sm:grid-cols-3">
+                <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Service</dt><dd className="mt-1 text-sm font-semibold text-ink">{order.serviceName || 'Laundry service'}</dd></div>
+                <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Quantity</dt><dd className="mt-1 text-sm font-semibold text-ink"><OrderQuantityBadge order={order} /></dd></div>
+                <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Total</dt><dd className="mt-1 text-2xl font-semibold text-ink">{formatPeso(detail.invoice?.total ?? order.totalPrice)}</dd></div>
+              </dl>
               {order.paymentMethod && (
-                <p className="mt-1 text-sm text-slate-500">
+                <p className="mt-3 text-sm text-slate-500">
                   Payment method: {formatOrderPaymentMethod(order)}
                   {order.paidAt ? ` \u00b7 ${formatDateTime(order.paidAt)}` : ''}
                 </p>
               )}
-            </article>
+            </Card>
 
             {detail.invoice ? (
               <InvoiceSection invoice={detail.invoice} order={order} customerView />
             ) : (
-              <article className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7" aria-label="Invoice status">
+              <Card title="Invoice">
                 <div className="flex items-start gap-3">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700">
                     <Receipt size={18} />
                   </span>
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Receipt</p>
-                    <h2 className="mt-1 text-lg font-semibold text-ink">Invoice</h2>
-                    <p className="mt-2 text-sm text-slate-600">
-                      Your invoice will be available once your payment is recorded.
-                    </p>
-                  </div>
+                  <p className="text-sm leading-6 text-slate-600">
+                    Your invoice will be available once your payment is recorded.
+                  </p>
                 </div>
-              </article>
+              </Card>
             )}
 
-            <article className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-semibold text-ink">Order status</h2>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => setReload((value) => value + 1)}
-                  className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-50"
-                >
-                  <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Refresh status
-                </button>
-              </div>
-              <div className="mt-4">
-                <OrderStatusTracker stageHistory={detail.history || []} currentStage={order.stage} showStaffName={false} />
-              </div>
-            </article>
+            <Card
+              title="Order status"
+              action={<button
+                type="button"
+                disabled={loading}
+                onClick={() => setReload((value) => value + 1)}
+                className="btn-secondary min-h-9 px-3 text-xs"
+              >
+                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Refresh status
+              </button>}
+            >
+              <OrderStatusTracker stageHistory={detail.history || []} currentStage={order.stage} showStaffName={false} />
+            </Card>
 
-            <article className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7">
-              <h2 className="font-semibold text-ink">Payment history</h2>
+            <Card title="Payment history">
               {!(detail.paymentHistory || []).length ? (
-                <p className="mt-3 text-sm text-slate-500">No payment events are available yet.</p>
+                <p className="text-sm text-slate-500">No payment events are available yet.</p>
               ) : (
-                <ol className="mt-4 divide-y divide-slate-100">
+                <ol className="divide-y divide-line/70">
                   {detail.paymentHistory.map((event, index) => (
                     <li key={`${event.status}-${event.occurredAt || index}`} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                      <p className="text-sm font-semibold">
-                        {formatPaymentStatus(event.status)}
-                        {event.method ? ` \u00b7 ${formatPaymentMethod(event.method)}` : ''}
-                      </p>
+                      <div>
+                        <p className="text-sm font-semibold text-ink">{formatPaymentStatus(event.status)}</p>
+                        {event.method && <p className="mt-0.5 text-xs text-slate-500">{formatPaymentMethod(event.method)}</p>}
+                      </div>
                       <time className="text-xs text-slate-500">{formatDateTime(event.occurredAt)}</time>
                     </li>
                   ))}
                 </ol>
               )}
-            </article>
+            </Card>
           </section>
 
-          <aside className="h-fit rounded-3xl border border-slate-100 bg-white p-5 shadow-soft">
-            <p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Payment</p>
-            <p className="mt-2 text-lg font-semibold">{formatPaymentStatus(order.paymentStatus)}</p>
+          <Card className="h-fit" title="Payment">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-lg font-semibold text-ink">{formatPaymentStatus(order.paymentStatus)}</p>
+              <StatusChip tone={paymentTone}>{order.paymentStatus === 'PAID' ? 'Paid' : order.paymentStatus === 'PENDING' ? 'Pending online' : 'Unpaid'}</StatusChip>
+            </div>
             {paid && order.paidAt && (
               <p className="mt-1 text-xs text-slate-500">Paid {formatDateTime(order.paidAt)}</p>
             )}
@@ -224,7 +219,7 @@ export default function CustomerOrderDetailPage() {
                 type="button"
                 disabled={payBusy}
                 onClick={() => void payWithPayPal()}
-                className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+                className="btn-accent mt-4 min-h-11 w-full"
               >
                 {payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}
                 {payBusy ? 'Opening PayPal…' : 'Pay with PayPal'}
@@ -252,7 +247,7 @@ export default function CustomerOrderDetailPage() {
             <p className="mt-3 text-sm leading-6 text-slate-500">
               For updates about this order, contact {order.shopName || 'the laundry shop'} directly.
             </p>
-          </aside>
+          </Card>
         </div>
       ) : !loading && (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500">

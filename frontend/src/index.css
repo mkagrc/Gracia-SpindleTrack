@@ -5,9 +5,102 @@
 @tailwind utilities;
 
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #0F172A;
-  background: #F8FAFC;
+  /* Brand — premium navy scale. RGB channels support Tailwind opacity modifiers. */
+  --brand-50-rgb: 239 246 255;
+  --brand-100-rgb: 219 234 254;
+  --brand-200-rgb: 191 219 254;
+  --brand-300-rgb: 147 197 253;
+  --brand-400-rgb: 96 165 250;
+  --brand-500-rgb: 59 130 246;
+  --brand-600-rgb: 30 58 138;
+  --brand-700-rgb: 23 37 84;
+  --brand-800-rgb: 15 23 42;
+  --brand-900-rgb: 15 23 42;
+  --brand-950-rgb: 15 23 42;
+  --brand-rgb: var(--brand-600-rgb);
+  --brand-dark-rgb: var(--brand-800-rgb);
+  --brand-light-rgb: 59 130 246;
+  --brand-tint-rgb: var(--brand-50-rgb);
+  --gold-rgb: 234 179 8;
+  --gold-dark-rgb: 202 138 4;
+  --accent-rgb: var(--gold-rgb);
+  --accent-dark-rgb: var(--gold-dark-rgb);
+
+  --brand-50: rgb(var(--brand-50-rgb));
+  --brand-100: rgb(var(--brand-100-rgb));
+  --brand-200: rgb(var(--brand-200-rgb));
+  --brand-300: rgb(var(--brand-300-rgb));
+  --brand-400: rgb(var(--brand-400-rgb));
+  --brand-500: rgb(var(--brand-500-rgb));
+  --brand-600: rgb(var(--brand-600-rgb));
+  --brand-700: rgb(var(--brand-700-rgb));
+  --brand-800: rgb(var(--brand-800-rgb));
+  --brand-900: rgb(var(--brand-900-rgb));
+  --brand-950: rgb(var(--brand-950-rgb));
+  --brand: rgb(var(--brand-rgb));
+  --brand-dark: rgb(var(--brand-dark-rgb));
+  --brand-light: rgb(var(--brand-light-rgb));
+  --brand-tint: rgb(var(--brand-tint-rgb));
+  --gold: rgb(var(--gold-rgb));
+  --gold-dark: rgb(var(--gold-dark-rgb));
+  --accent: var(--gold);
+  --accent-dark: var(--gold-dark);
+
+  --slate-50: #F8FAFC;
+  --slate-100: #F1F5F9;
+  --slate-200: #E2E8F0;
+  --slate-300: #CBD5E1;
+  --slate-400: #94A3B8;
+  --slate-500: #64748B;
+  --slate-600: #475569;
+  --slate-700: #334155;
+  --slate-800: #1E293B;
+  --slate-900: #0F172A;
+
+  /* Status colors stay independent of the brand. */
+  --status-pending: #F59E0B;
+  --status-progress: #0284C7;
+  --status-ready: #10B981;
+  --status-claimed: #64748B;
+  --status-error: #DC2626;
+
+  --text: #0F172A;
+  --text-muted: #64748B;
+  --bg: #F8FAFC;
+  --surface: #FFFFFF;
+  --border: #E2E8F0;
+  --hero-gradient: linear-gradient(135deg, #0F172A 0%, #1E3A8A 55%, #3B82F6 100%);
+
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --text-page: clamp(1.75rem, 1.4rem + 1vw, 2rem);
+  --text-page-line: 1.15;
+  --text-section: 1.25rem;
+  --text-section-line: 1.75rem;
+  --text-card: 1rem;
+  --text-card-line: 1.5rem;
+  --text-body: 0.875rem;
+  --text-body-line: 1.5rem;
+  --text-small: 0.8125rem;
+  --text-small-line: 1.25rem;
+  --text-caption: 0.75rem;
+  --text-caption-line: 1rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.10);
+  --shadow-soft: 0 12px 36px rgba(15, 23, 42, 0.07);
+
+  font-family: var(--font-sans);
+  color: var(--text);
+  background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -29,13 +122,7 @@ a {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* ── Universal interactive baseline ────────────────────────────────────────
-   Every button and anchor gets cursor-pointer, a smooth transition on the
-   properties that matter, a teal focus ring (keyboard only), and a subtle
-   active-press scale so clicks feel responsive.
-   Named utility classes (.btn-primary etc.) override these with richer styles.
-   Disabled elements get cursor-not-allowed and no motion.
-──────────────────────────────────────────────────────────────────────────── */
+/* ── Universal interactive baseline ──────────────────────────────────────── */
 button, a, [role="button"] {
   cursor: pointer;
   transition-property: transform, box-shadow, background-color, border-color, color, opacity;
@@ -44,7 +131,7 @@ button, a, [role="button"] {
 }
 button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0D9488; /* ring-2 ring-brand ring-offset-2 */
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--brand-light);
   border-radius: inherit;
 }
 button:not(:disabled):active,
@@ -69,16 +156,7 @@ button:disabled:active, [aria-disabled="true"]:active {
   }
 }
 
-/* ─── Shared interaction system ─────────────────────────────────────────────
-   Apply .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .tile-card,
-   .sidebar-link as utility classes. All transitions run on transform,
-   box-shadow, background-color, border-color, color only (never "all").
-   Disabled state suppresses motion and pointer.
-   Respects prefers-reduced-motion throughout.
-──────────────────────────────────────────────────────────────────────────── */
-
 @layer components {
-  /* Base for every interactive element */
   .interactive-base {
     @apply cursor-pointer select-none transition-[transform,box-shadow,background-color,border-color,color,opacity] duration-150 ease-out;
     outline: none;
@@ -87,22 +165,35 @@ button:disabled:active, [aria-disabled="true"]:active {
   .interactive-base[aria-disabled="true"] {
     @apply cursor-not-allowed opacity-50;
   }
-
-  /* Focus ring — brand teal, never invisible */
   .interactive-base:focus-visible {
-    @apply ring-2 ring-brand ring-offset-2;
+    @apply ring-2 ring-brand-light ring-offset-2;
   }
   .interactive-base:disabled:focus-visible,
   .interactive-base[aria-disabled="true"]:focus-visible {
     @apply ring-0;
   }
 
-  /* Primary button */
+  /* Gold focus ring on dark surfaces (heroes, navy buttons, active pills). */
+  .hero-gradient :is(a, button, [role="button"]):focus-visible,
+  .hero-card :is(a, button, [role="button"]):focus-visible,
+  .btn-primary:focus-visible,
+  .nav-pill.is-active:focus-visible {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--gold);
+  }
+  .hero-gradient .field-input:focus,
+  .hero-gradient .field-textarea:focus,
+  .hero-card .field-input:focus,
+  .hero-card .field-textarea:focus {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 4px rgb(var(--gold-rgb) / 0.35);
+  }
+
+  /* Buttons — pill shaped. */
   .btn-primary {
-    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white;
+    @apply interactive-base inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white;
   }
   .btn-primary:not(:disabled):not([aria-disabled="true"]):hover {
-    @apply bg-teal-700 shadow-md;
+    @apply bg-brand-800 shadow-md;
     transform: translateY(-1px);
   }
   .btn-primary:not(:disabled):not([aria-disabled="true"]):active {
@@ -110,21 +201,38 @@ button:disabled:active, [aria-disabled="true"]:active {
     @apply shadow-none;
   }
 
-  /* Secondary / outline button */
+  /* Accent — gold surface, dark navy text. One key action per screen. */
+  .btn-accent {
+    @apply interactive-base inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold;
+    background: var(--gold);
+    color: var(--brand-dark);
+  }
+  .btn-accent:not(:disabled):not([aria-disabled="true"]):hover {
+    background: var(--accent-dark);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-1px);
+  }
+  .btn-accent:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(0) scale(0.97);
+    box-shadow: none;
+  }
+  .btn-accent:focus-visible {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--brand-light);
+  }
+
   .btn-secondary {
-    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 font-semibold text-slate-700;
+    @apply interactive-base inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-700;
   }
   .btn-secondary:not(:disabled):not([aria-disabled="true"]):hover {
-    @apply border-teal-200 bg-teal-50 text-teal-800;
+    @apply border-brand-200 bg-brand-50 text-brand-800;
     transform: translateY(-1px);
   }
   .btn-secondary:not(:disabled):not([aria-disabled="true"]):active {
     transform: translateY(0) scale(0.97);
   }
 
-  /* Danger button */
   .btn-danger {
-    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 px-5 font-semibold text-rose-700;
+    @apply interactive-base inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-rose-200 px-5 text-sm font-semibold text-rose-700;
   }
   .btn-danger:not(:disabled):not([aria-disabled="true"]):hover {
     @apply border-rose-300 bg-rose-50;
@@ -134,9 +242,8 @@ button:disabled:active, [aria-disabled="true"]:active {
     transform: translateY(0) scale(0.97);
   }
 
-  /* Ghost / icon button */
   .btn-ghost {
-    @apply interactive-base inline-flex items-center justify-center gap-1 rounded-xl px-3 font-semibold text-slate-600;
+    @apply interactive-base inline-flex items-center justify-center gap-1 rounded-full px-3 font-semibold text-slate-600;
   }
   .btn-ghost:not(:disabled):not([aria-disabled="true"]):hover {
     @apply bg-slate-100 text-ink;
@@ -145,12 +252,335 @@ button:disabled:active, [aria-disabled="true"]:active {
     transform: scale(0.97);
   }
 
-  /* Tile card — lifts on hover, used for clickable dashboard cards */
+  .btn-ghost-on-dark {
+    @apply interactive-base inline-flex items-center justify-center gap-2 rounded-full px-4 font-semibold text-slate-100;
+  }
+  .btn-ghost-on-dark:not(:disabled):not([aria-disabled="true"]):hover {
+    background: rgb(255 255 255 / 0.1);
+    @apply text-white;
+  }
+  .btn-ghost-on-dark:not(:disabled):not([aria-disabled="true"]):active {
+    transform: scale(0.97);
+  }
+
+  .btn-success {
+    @apply interactive-base inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 text-sm font-semibold text-white;
+  }
+  .btn-success:not(:disabled):not([aria-disabled="true"]):hover {
+    @apply bg-emerald-700 shadow-md;
+    transform: translateY(-1px);
+  }
+  .btn-success:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(0) scale(0.97);
+  }
+
+  .btn-danger-solid {
+    @apply interactive-base inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-rose-600 px-5 text-sm font-semibold text-white;
+  }
+  .btn-danger-solid:not(:disabled):not([aria-disabled="true"]):hover {
+    @apply bg-rose-700 shadow-md;
+    transform: translateY(-1px);
+  }
+  .btn-danger-solid:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(0) scale(0.97);
+  }
+
+  .btn-sm { @apply min-h-9 px-3 text-xs; }
+  .btn-md { @apply min-h-10 px-5 text-sm; }
+  .btn-lg { @apply min-h-12 px-6 text-base; }
+  .btn-icon { @apply h-9 w-9 shrink-0 p-0; }
+
+  /* Sidebar shell */
+  .app-shell {
+    @apply min-h-[100dvh] bg-canvas;
+  }
+  .app-shell-main-area {
+    @apply flex min-h-[100dvh] flex-col;
+  }
+  .mobile-strip {
+    @apply sticky top-0 z-20 flex min-h-[60px] items-center gap-3 border-b border-line bg-white px-4;
+  }
+  .app-sidebar {
+    display: none;
+  }
+  @media (min-width: 900px) {
+    .app-sidebar {
+      position: fixed;
+      inset-block: 0;
+      left: 0;
+      z-index: 30;
+      display: flex;
+      width: 240px;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .app-shell-main-area { margin-left: 240px; }
+    .mobile-strip { display: none; }
+  }
+  .sidebar-brand {
+    @apply flex min-h-[76px] shrink-0 items-center border-b border-line px-4;
+  }
+  .sidebar-nav {
+    @apply flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-4;
+  }
+  .sidebar-link {
+    @apply interactive-base flex h-10 shrink-0 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600;
+  }
+  .sidebar-link:hover {
+    @apply bg-slate-100 text-ink;
+  }
+  .sidebar-link.is-active {
+    @apply bg-brand font-semibold text-white;
+  }
+  .sidebar-link.is-active:hover {
+    @apply bg-brand;
+  }
+  .sidebar-link-label { @apply truncate; }
+  .sidebar-badge {
+    @apply ml-auto grid min-h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white;
+  }
+  .sidebar-user {
+    @apply shrink-0 border-t border-line p-3;
+  }
+  .sidebar-user-wrap { @apply relative; }
+  .sidebar-user-button {
+    @apply interactive-base flex w-full items-center gap-3 rounded-xl p-2 text-left;
+  }
+  .sidebar-user-button:hover {
+    @apply bg-slate-100;
+  }
+  .sidebar-avatar {
+    @apply grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand text-xs font-bold text-white;
+  }
+  .sidebar-user-meta { @apply min-w-0 flex-1; }
+  .sidebar-user-chevron { @apply shrink-0; }
+  .user-menu-popover {
+    @apply absolute bottom-full left-0 z-40 mb-2 w-72 overflow-hidden rounded-2xl border border-line bg-white shadow-xl;
+  }
+  @media (min-width: 900px) and (max-width: 1199.98px) {
+    .app-sidebar { width: 72px; }
+    .app-shell-main-area { margin-left: 72px; }
+    .sidebar-brand { justify-content: center; padding-inline: 0; }
+    .app-sidebar .brand-copy { display: none; }
+    .sidebar-nav { padding-inline: 0.75rem; }
+    .sidebar-link { position: relative; justify-content: center; padding-inline: 0; }
+    .sidebar-link-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .sidebar-badge { position: absolute; right: 6px; top: 2px; margin-left: 0; }
+    .sidebar-user { padding-inline: 0.75rem; }
+    .sidebar-user-button { justify-content: center; padding: 0; }
+    .sidebar-user-meta, .sidebar-user-chevron { display: none; }
+    .user-menu-popover {
+      position: fixed;
+      left: 80px;
+      bottom: 16px;
+      margin-bottom: 0;
+    }
+  }
+  .mobile-drawer-panel {
+    @apply absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-white shadow-2xl;
+  }
+  .mobile-drawer .sidebar-link { height: 2.75rem; }
+  .mobile-drawer-link {
+    @apply flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50;
+  }
+  .nav-pill {
+    @apply interactive-base inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium text-slate-600;
+  }
+  .nav-pill:hover {
+    @apply bg-slate-100 text-ink;
+  }
+  .nav-pill.is-active {
+    @apply bg-brand font-semibold text-white;
+  }
+  .nav-pill.is-active:hover {
+    @apply bg-brand;
+  }
+  .brand-mark {
+    background-image: var(--hero-gradient);
+  }
+
+  /* Bento layout primitives */
+  .app-shell-main {
+    @apply mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 sm:px-6 sm:py-8;
+  }
+  .bento-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+  @media (max-width: 1023px) {
+    .bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 639px) {
+    .bento-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  .bento-col-2 { grid-column: span 2; }
+  .bento-col-4 { grid-column: span 4; }
+  .bento-row-2 { grid-row: span 2; }
+  @media (max-width: 1023px) {
+    .bento-col-4 { grid-column: span 2; }
+  }
+  @media (max-width: 639px) {
+    .bento-col-2,
+    .bento-col-4 { grid-column: span 1; }
+    .bento-row-2 { grid-row: span 1; }
+  }
+  .bento-card {
+    @apply rounded-[20px] border border-slate-200 bg-white p-5 shadow-soft;
+  }
+  .bento-card-header {
+    @apply mb-4 flex flex-wrap items-start justify-between gap-3;
+  }
+  .hero-card {
+    @apply relative overflow-hidden rounded-[20px] p-6 text-white shadow-soft sm:p-8;
+    background-image: var(--hero-gradient);
+  }
+  .hero-card-eyebrow {
+    @apply text-xs font-semibold uppercase tracking-[0.16em] text-brand-100;
+  }
+  .hero-card-value {
+    @apply mt-2 text-4xl font-bold leading-none tracking-tight tabular-nums sm:text-5xl;
+  }
+  .stat-card {
+    @apply rounded-[20px] border border-slate-200 bg-white p-5 shadow-soft;
+  }
+  .stat-value {
+    @apply mt-2 text-3xl font-bold leading-none tracking-tight tabular-nums text-brand-950;
+  }
+  .list-row {
+    @apply interactive-base flex min-h-14 w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-3 text-left last:border-b-0;
+  }
+  .list-row:hover {
+    @apply bg-slate-50;
+  }
+
+  /* Panels */
+  .panel {
+    @apply rounded-[20px] border border-slate-200 bg-white shadow-soft;
+  }
+  .panel-header { @apply flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4; }
+  .panel-body { @apply p-5 sm:p-6; }
+  .panel-footer { @apply flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-4; }
+
+  .hero-gradient { background-image: var(--hero-gradient); }
+
+  /* Typography */
+  .page-eyebrow {
+    @apply inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-brand;
+  }
+  .page-eyebrow::before {
+    content: '';
+    width: 16px;
+    height: 2px;
+    border-radius: 9999px;
+    background: var(--gold);
+  }
+  .page-title {
+    font-size: var(--text-page);
+    line-height: var(--text-page-line);
+    letter-spacing: -0.025em;
+    @apply font-bold text-ink;
+  }
+  .page-desc { @apply max-w-2xl text-sm leading-6 text-slate-600; }
+  .section-title { font-size: var(--text-section); line-height: var(--text-section-line); @apply font-semibold text-ink; }
+  .card-title { font-size: var(--text-card); line-height: var(--text-card-line); @apply font-semibold text-ink; }
+  .text-small { font-size: var(--text-small); line-height: var(--text-small-line); }
+  .text-caption { font-size: var(--text-caption); line-height: var(--text-caption-line); }
+
+  /* Forms */
+  .field-label { @apply block text-sm font-medium text-slate-700; }
+  .field-input {
+    min-height: 44px;
+    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand-light focus:ring-4 focus:ring-brand-light/30;
+  }
+  select.field-input { @apply pr-9; }
+  .field-textarea {
+    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand-light focus:ring-4 focus:ring-brand-light/30;
+  }
+  .field-help { @apply mt-1 text-xs leading-5 text-slate-500; }
+  .field-error { @apply mt-1 text-xs font-medium leading-5 text-red-700; }
+
+  /* Status badges — amber stays distinct from the gold accent. */
+  .badge { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset; }
+  .badge-success { @apply bg-emerald-50 text-emerald-800 ring-emerald-200; }
+  .badge-warning { @apply bg-amber-50 text-amber-800 ring-amber-200; }
+  .badge-danger { @apply bg-rose-50 text-rose-800 ring-rose-200; }
+  .badge-info { @apply bg-sky-50 text-sky-800 ring-sky-200; }
+  .badge-neutral { @apply bg-slate-100 text-slate-700 ring-slate-200; }
+  .badge-brand { @apply bg-brand-50 text-brand-800 ring-brand-200; }
+
+  .role-badge { @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset; }
+  .role-owner { @apply bg-white text-brand-950 ring-2 ring-gold-dark; }
+  .role-staff { @apply bg-sky-50 text-sky-800 ring-sky-200; }
+  .role-customer { @apply bg-slate-100 text-slate-700 ring-slate-200; }
+  .role-admin { @apply bg-brand-950 text-white ring-brand-950; }
+
+  /* Alerts */
+  .alert { @apply flex flex-wrap items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-sm leading-6; }
+  .alert-error { @apply border-red-200 bg-red-50 text-red-800; }
+  .alert-warning { @apply border-amber-200 bg-amber-50 text-amber-900; }
+  .alert-success { @apply border-emerald-200 bg-emerald-50 text-emerald-800; }
+  .alert-info { @apply border-sky-200 bg-sky-50 text-sky-900; }
+
+  /* Tables */
+  .table-scroll { @apply overflow-x-auto; max-height: 70vh; overflow-y: auto; }
+  .data-table { @apply w-full text-left text-sm; }
+  .data-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--slate-50);
+    box-shadow: inset 0 -2px 0 rgb(var(--gold-rgb) / 0.45);
+    @apply text-xs font-semibold uppercase tracking-wide text-slate-500;
+  }
+  .data-table tbody tr { @apply transition-colors; }
+  .data-table tbody tr:hover { background: var(--slate-50); }
+  .data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .data-table .code { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  /* Empty and loading states */
+  .empty-state { @apply rounded-[20px] border border-dashed border-slate-200 bg-white px-6 py-12 text-center; }
+  .empty-state-icon { @apply mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand; }
+  .skeleton { @apply relative overflow-hidden rounded-lg bg-slate-100; }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+    animation: skeleton-sweep 1.4s ease-in-out infinite;
+  }
+
+  /* Modal */
+  .modal-sm { max-width: 480px; }
+  .modal-md { max-width: 640px; }
+  .modal-lg { max-width: min(1200px, 95vw); }
+  .modal-header { @apply flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6; }
+  .modal-body { @apply min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6; }
+  .modal-footer { @apply flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 px-5 py-4 sm:flex-row sm:justify-end sm:px-6; }
+
+  /* Pill tabs */
+  .tab-group { @apply flex w-fit gap-1 rounded-full border border-slate-200 bg-slate-50 p-1; }
+  .tab-pill { @apply interactive-base min-h-9 rounded-full px-4 text-sm font-semibold text-slate-600; }
+  .tab-pill:hover { @apply text-ink; }
+  .tab-pill.is-active { @apply bg-white text-brand-800 shadow-sm; }
+
   .tile-card {
-    @apply interactive-base cursor-pointer rounded-2xl border border-slate-100 bg-white p-5 shadow-soft;
+    @apply interactive-base cursor-pointer rounded-[20px] border border-slate-200 bg-white p-5 shadow-soft;
   }
   .tile-card:not(:disabled):hover {
-    @apply border-teal-200 shadow-md;
+    @apply border-brand-200 shadow-md;
     transform: translateY(-2px);
   }
   .tile-card:not(:disabled):active {
@@ -158,28 +588,9 @@ button:disabled:active, [aria-disabled="true"]:active {
     @apply shadow-soft;
   }
 
-  /* Sidebar nav link */
-  .sidebar-link {
-    @apply interactive-base flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600;
-  }
-  .sidebar-link:hover {
-    @apply bg-slate-50 text-ink;
-  }
-  .sidebar-link.active,
-  .sidebar-link[data-active="true"] {
-    @apply bg-teal-50 text-teal-800;
-  }
-
-  /* Modal enter animation */
   @keyframes modal-in {
-    from {
-      opacity: 0;
-      transform: scale(0.96) translateY(8px);
-    }
-    to {
-      opacity: 1;
-      transform: scale(1) translateY(0);
-    }
+    from { opacity: 0; transform: scale(0.96) translateY(8px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
   }
   @keyframes backdrop-in {
     from { opacity: 0; }
@@ -190,32 +601,28 @@ button:disabled:active, [aria-disabled="true"]:active {
     55% { transform: scale(1.14); }
     100% { transform: scale(1); }
   }
-
-  .tracker-stage-pop {
-    animation: tracker-stage-pop 650ms ease-out both;
+  @keyframes skeleton-sweep {
+    to { transform: translateX(100%); }
+  }
+  @keyframes page-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes dropdown-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 
-  .modal-backdrop {
-    animation: backdrop-in 150ms ease-out both;
-  }
-  .modal-panel {
-    animation: modal-in 180ms ease-out both;
-  }
+  .tracker-stage-pop { animation: tracker-stage-pop 650ms ease-out both; }
+  .modal-backdrop { animation: backdrop-in 150ms ease-out both; }
+  .modal-panel { animation: modal-in 180ms ease-out both; }
+  .page-enter { animation: page-in 240ms ease-out backwards; }
+  .dropdown-in { animation: dropdown-in 150ms ease-out backwards; }
 }
 
-/* ── Welcome page entrance ────────────────────────────────────────────────
-   Fade-and-rise with staggered delays. `backwards` fill keeps elements hidden
-   during their delay but releases styles after, so hover lifts still work.
-──────────────────────────────────────────────────────────────────────────── */
 @keyframes welcome-rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 .welcome-rise {
@@ -229,7 +636,6 @@ button:disabled:active, [aria-disabled="true"]:active {
 .welcome-delay-6 { animation-delay: 360ms; }
 .welcome-delay-7 { animation-delay: 420ms; }
 
-/* Reduce motion: keep color changes only */
 @media (prefers-reduced-motion: reduce) {
   .interactive-base,
   .tile-card {
@@ -242,16 +648,13 @@ button:disabled:active, [aria-disabled="true"]:active {
   .tile-card:active {
     transform: none !important;
   }
-  .welcome-rise {
-    animation: none !important;
-  }
+  .welcome-rise { animation: none !important; }
   .modal-backdrop,
-  .modal-panel {
-    animation: none !important;
-  }
-  .tracker-stage-pop {
-    animation: none !important;
-  }
+  .modal-panel,
+  .page-enter,
+  .dropdown-in,
+  .skeleton::after { animation: none !important; }
+  .tracker-stage-pop { animation: none !important; }
 }
 
 @media print {
@@ -277,4 +680,147 @@ button:disabled:active, [aria-disabled="true"]:active {
   .invoice-print-root tr,
   .invoice-print-root td,
   .invoice-print-root th { break-inside: avoid; }
+}
+
+/* Welcome hero motion — CSS only, transform/opacity animations. */
+@keyframes welcome-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(60px, 40px, 0); }
+}
+@keyframes welcome-bubble-rise {
+  0%   { transform: translate3d(0, 0, 0); opacity: 0; }
+  15%  { opacity: 1; }
+  100% { transform: translate3d(0, -760px, 0); opacity: 0; }
+}
+@keyframes welcome-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes welcome-fade-up {
+  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes welcome-underline {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+@keyframes welcome-shine {
+  0%, 55% { transform: translateX(-120%) rotate(12deg); }
+  100%    { transform: translateX(120%) rotate(12deg); }
+}
+@keyframes welcome-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50%      { transform: translate3d(0, -10px, 0); }
+}
+@keyframes welcome-track-grow {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+@keyframes welcome-dot-pop {
+  from { opacity: 0; transform: scale(0.4); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes welcome-dot-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.6); }
+  60%      { box-shadow: 0 0 0 12px rgba(234, 179, 8, 0); }
+}
+@keyframes welcome-marquee {
+  to { transform: translateX(-50%); }
+}
+
+.welcome-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  will-change: transform;
+  animation: welcome-drift 16s ease-in-out infinite alternate;
+}
+
+.welcome-bubble {
+  position: absolute;
+  bottom: -48px;
+  border-radius: 9999px;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  background: rgb(255 255 255 / 0.06);
+  opacity: 0;
+  animation: welcome-bubble-rise var(--bubble-duration, 18s) linear infinite;
+  animation-delay: var(--bubble-delay, 0s);
+}
+
+.welcome-bubble-extra { display: none; }
+@media (min-width: 768px) {
+  .welcome-bubble-extra { display: block; }
+}
+
+.welcome-drum-inner {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: welcome-spin 18s linear infinite;
+}
+
+.welcome-fade-up {
+  animation: welcome-fade-up 0.8s ease-out both;
+  animation-delay: var(--fade-delay, 0s);
+}
+
+.welcome-underline-bar {
+  transform-origin: left center;
+  animation: welcome-underline 0.9s ease-out 1.3s both;
+}
+
+.welcome-shine {
+  position: relative;
+  overflow: hidden;
+}
+.welcome-shine::after {
+  content: '';
+  position: absolute;
+  top: -40%;
+  bottom: -40%;
+  left: 0;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  transform: translateX(-120%) rotate(12deg);
+  animation: welcome-shine 5s ease-in-out 2s infinite;
+  pointer-events: none;
+}
+
+.welcome-float {
+  animation: welcome-float 7s ease-in-out infinite;
+}
+@media (max-width: 767px) {
+  .welcome-float { animation: none; }
+}
+
+.welcome-track-fill {
+  transform-origin: left center;
+  animation: welcome-track-grow 1.8s ease-out 0.8s both;
+}
+
+.welcome-dot {
+  animation: welcome-dot-pop 0.5s ease-out both;
+  animation-delay: var(--dot-delay, 0.9s);
+}
+
+.welcome-dot-current {
+  animation: welcome-dot-pop 0.5s ease-out both, welcome-dot-pulse 2.4s ease-out 2.6s infinite;
+  animation-delay: var(--dot-delay, 0.9s), 2.6s;
+}
+
+.welcome-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: welcome-marquee 32s linear infinite;
+}
+.welcome-marquee:hover .welcome-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-page *,
+  .welcome-page *::before,
+  .welcome-page *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .welcome-bubble { display: none; }
 }

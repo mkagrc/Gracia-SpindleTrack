@@ -134,7 +134,7 @@ export default function PayPalReturnPage({ mode = 'return' }) {
               PayPal Sandbox payment was captured and order <span className="font-semibold text-ink">{order?.orderCode || stored?.orderCode || orderId}</span> is now marked <span className="font-semibold text-emerald-800">Paid</span>.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link to={backHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700">
+              <Link to={backHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-700">
                 <ArrowLeft size={16} />{backLabel}
               </Link>
             </div>
@@ -152,11 +152,11 @@ export default function PayPalReturnPage({ mode = 'return' }) {
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               {session?.role === 'CUSTOMER' && (
-                <Link to="/customer/orders" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700">
+                <Link to="/customer/orders" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-700">
                   My orders
                 </Link>
               )}
-              <Link to="/track-order" className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold ${session?.role === 'CUSTOMER' ? 'border border-slate-200 text-slate-700 hover:bg-slate-50' : 'bg-brand text-white hover:bg-teal-700'}`}>
+              <Link to="/track-order" className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold ${session?.role === 'CUSTOMER' ? 'border border-slate-200 text-slate-700 hover:bg-slate-50' : 'bg-brand text-white hover:bg-brand-700'}`}>
                 Track a walk-in order
               </Link>
               {session?.role === 'STAFF' && (
@@ -178,7 +178,7 @@ export default function PayPalReturnPage({ mode = 'return' }) {
               The PayPal Sandbox approval flow was cancelled. No payment was captured. You can return to your order to try again.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link to={backHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700">
+              <Link to={backHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-700">
                 <ArrowLeft size={16} />{backLabel}
               </Link>
             </div>
@@ -195,7 +195,7 @@ export default function PayPalReturnPage({ mode = 'return' }) {
               {error}
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link to={backHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-teal-700">
+              <Link to={backHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-700">
                 <ArrowLeft size={16} />{backLabel}
               </Link>
             </div>
@@ -213,7 +213,7 @@ export default function PayPalReturnPage({ mode = 'return' }) {
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               {validation.status === 'valid' && (
-                <button type="button" onClick={() => void runCapture()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-teal-700">
+                <button type="button" onClick={() => void runCapture()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-700">
                   <RefreshCw size={16} />Retry capture
                 </button>
               )}
