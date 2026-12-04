@@ -1,88 +1,175 @@
 # SpindleTrack
 
-Laundry-shop registration and operations foundation using Spring Boot, React, Firebase Authentication, and MySQL.
+SpindleTrack is a multi-shop laundry management system for walk-in laundry businesses. Staff record orders and move them through the wash-dry-fold-claim pipeline, customers track and pay their orders, and owners manage their catalog, staff, and reports from one web application.
 
-## Stack and prerequisites
+## Stack
 
-The backend uses Java 21, Spring Boot 3.5, Maven, Spring Security, JDBC/JPA, Flyway, MySQL 8, and Firebase Admin Java. The frontend uses React, Vite, Firebase Authentication, Axios, Tailwind CSS, and lucide-react. Java 21, Node.js, npm, and Git are expected on the development PC. MySQL is configured for port 3307 in the local example.
+- **Frontend:** React 19 with Vite 7, React Router, Axios, Tailwind CSS, Leaflet, Recharts, and the Firebase Web SDK. Firebase Analytics is not used.
+- **Backend:** Java 21, Spring Boot 3.5.6, Spring Security (stateless bearer authentication), Spring Validation, and the Firebase Admin Java SDK 9.12.0.
+- **Database:** Cloud Firestore through the Spring Boot Firebase Admin SDK is the only database. There is no relational database and no migration tool.
+- **Authentication:** Firebase Authentication (Google and email/password). Sign-in is completed at `POST /api/auth/session`, and the backend requires a verified email before it creates a session.
+- **Presence:** Firebase Realtime Database stores online/offline presence only. Order data is never stored there.
+- **Payments:** PayPal Orders v2 Sandbox (`PHP` currency, `CAPTURE` intent).
+- **File storage:** Verification documents are stored in a private folder on the server disk (`FILE_STORAGE_PATH`), outside the repository, and served only through authenticated download endpoints.
 
-## Local configuration
+## Features by role
 
-Keep both local `.env` files and the Firebase service-account JSON out of Git. The repository ignores local `.env` files. Do not replace an existing `.env` with an example file. For a new checkout, copy the checked-in examples and fill in values locally.
+**Customer**
 
-The backend `.env` uses `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SERVER_PORT`, `FIREBASE_SERVICE_ACCOUNT_PATH`, `ADMIN_EMAIL`, and `FILE_STORAGE_PATH`. Set `FIREBASE_SERVICE_ACCOUNT_PATH` to the local service-account file path; do not put the JSON contents in `.env`. Set `FILE_STORAGE_PATH` to an absolute private folder outside the repository, for example `C:/Users/yourname/AppData/Local/SpindleTrack/private-documents`; do not use a web-served folder. The verified account matching `ADMIN_EMAIL` is created or promoted to `PLATFORM_ADMIN` on its first successful session.
+- Sign in with Google or email/password after verifying the email.
+- Browse active shops and open a shop page.
+- View own orders with stage history and the invoice after payment.
+- Start and complete PayPal Sandbox payment from My orders.
+- Look up any order on the public tracker.
+- Register a shop; new registrations start as `PENDING`.
+- View and edit the profile, change the password, and use the forgot-password flow.
+- Accept a staff invitation from a shop.
 
-The frontend `.env` uses `VITE_API_BASE_URL`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID`. Firebase Google and Email/Password providers must be enabled. Email/Password accounts must verify their email before the backend will create a session. Firebase Analytics is not used. The backend allows local browser origins at `http://localhost:5173` and `http://127.0.0.1:5173`.
+**Staff**
 
-## Run and test
+- Create walk-in or customer-linked orders using the shop's active services and add-ons, with the price computed by the server.
+- Advance an order through the laundry stages and change the price while the order is not locked by a pending payment.
+- Record cash payments, create or share the PayPal payment link, confirm an approved PayPal payment, and cancel a pending link.
+- View the order list and order detail for the shop, the pickup queue, and unclaimed orders.
 
-From PowerShell, start the backend:
+**Owner**
+
+- Maintain the shop profile, profile image, services, and add-ons.
+- Invite, deactivate, and remove staff, and view staff presence.
+- View shop orders read-only, the pickup queue, unclaimed orders, and reports (daily and monthly income with timezone support).
+- Manage registration documents and resubmit when a registration is rejected.
+
+**Platform admin**
+
+- Review shop registrations and approve, reject, activate, or deactivate shops.
+- Manage user roles.
+- Use the operations recovery endpoints.
+
+**Public visitor (no account)**
+
+- Browse the public shop directory and shop pages.
+- Track an order with the order code and mobile number.
+- Pay the remaining balance of an order through the public PayPal page.
+
+## Order lifecycle
+
+Orders move in one direction through:
+
+`RECEIVED -> WASHING -> DRYING -> FOLDING -> READY -> CLAIMED`
+
+- Each stage change writes an entry to the order stage history.
+- An order can only move to the next stage; claimed orders cannot advance.
+- `CLAIMED` is blocked until the order is fully paid (cash or captured PayPal payment).
+- A pending PayPal payment locks the order price until it is paid or cancelled.
+- All order operations are restricted to the staff member's own shop.
+
+## Repository layout
+
+```
+backend/    Spring Boot API (Firebase Admin SDK, Firestore, PayPal)
+frontend/   React + Vite application
+docs/       Project documents (SRS, diagrams, reports)
+firestore.rules, firestore.indexes.json, database.rules.json
+```
+
+## Environment variables (names only)
+
+Never commit `.env` files, the Firebase service-account JSON, or any secret value. Copy `backend/.env.example` and `frontend/.env.example` and fill in values locally.
+
+Backend (`backend/.env`):
+
+```
+SERVER_PORT
+FIREBASE_SERVICE_ACCOUNT_PATH
+FIREBASE_DATABASE_URL
+ADMIN_EMAIL
+FRONTEND_BASE_URL
+FILE_STORAGE_PATH
+PAYPAL_CLIENT_ID
+PAYPAL_CLIENT_SECRET
+PAYPAL_BASE_URL
+PAYPAL_RETURN_URL
+PAYPAL_CANCEL_URL
+TRUSTED_PROXY_CIDRS
+BREVO_API_KEY
+BREVO_SENDER_EMAIL
+BREVO_SENDER_NAME
+NOTIFICATION_POLL_MS
+UNCLAIMED_SCAN_CRON
+NEARBY_RADIUS_KM
+NOMINATIM_USER_AGENT
+```
+
+Frontend (`frontend/.env`):
+
+```
+VITE_API_BASE_URL
+VITE_FIREBASE_API_KEY
+VITE_FIREBASE_AUTH_DOMAIN
+VITE_FIREBASE_PROJECT_ID
+VITE_FIREBASE_APP_ID
+VITE_FIREBASE_DATABASE_URL
+```
+
+`FIREBASE_SERVICE_ACCOUNT_PATH` points to the service-account JSON file on disk; the JSON contents never belong in `.env`. `FILE_STORAGE_PATH` must be an absolute private folder outside the repository. `ADMIN_EMAIL` is promoted to `PLATFORM_ADMIN` on its first successful session.
+
+## Local run
+
+Backend (PowerShell):
+
+```powershell
+Set-Location backend
+.\mvnw.cmd spring-boot:run
+```
+
+The API listens at `http://localhost:8080`; the health endpoint is `http://localhost:8080/api/health`.
+
+Frontend (second terminal, PowerShell):
+
+```powershell
+Set-Location frontend
+npm.cmd run dev
+```
+
+The app is served at `http://localhost:5173`. `npm.cmd` is used because PowerShell may block the `npm.ps1` shim under the local execution policy.
+
+## Tests
+
+Backend:
 
 ```powershell
 Set-Location backend
 .\mvnw.cmd test
-.\mvnw.cmd spring-boot:run
 ```
 
-Flyway applies new migrations at startup. The backend listens at `http://localhost:8080`; the health endpoint is `http://localhost:8080/api/health`.
+Frontend:
 
-In another PowerShell terminal, build or start the frontend:
+```powershell
+Set-Location frontend
+npm.cmd test
+```
+
+Production build of the frontend:
 
 ```powershell
 Set-Location frontend
 npm.cmd run build
-npm.cmd run dev
 ```
 
-The frontend is served at `http://localhost:5173` (Vite is bound to the local loopback interface). `npm.cmd` is used because PowerShell may block the `npm.ps1` shim under the local execution policy.
+## Branching strategy
 
-## Step 2 foundation
-
-The backend verifies Firebase ID tokens, rejects unverified email claims, creates a local session at `POST /api/auth/session`, bootstraps the configured platform administrator, and applies role checks. A customer account may register a shop only if it is not already a shop user and has no attached laundry orders. New shops start as `PENDING`, and the database limits registration attempts to three per IP address per UTC day.
-
-## Step 3: verification documents and shop-status enforcement
-
-Registration requires 1–5 JPG, PNG, or PDF verification documents, each no larger than 5 MiB. The backend checks file signatures (not client MIME or filename), stores files under random UUID filenames in the configured external private folder, and never exposes storage paths or public file URLs. Authenticated downloads are allowed only for `PLATFORM_ADMIN` and the owner who uploaded that document.
-
-Only the owner of a `REJECTED` shop may edit details/documents and resubmit; resubmission returns the shop to `PENDING`. At least one document must remain and no more than five may be attached. Owners and staff of shops that are `PENDING`, `REJECTED`, or `DEACTIVATED` are blocked centrally from shop operations with a `403` response and code `SHOP_NOT_ACTIVE`. Registration status and authorized document workflows remain available. Orders, services, staff invitations, and reports are not implemented in this scaffold yet; the central guard will reject inactive-shop requests before route handling and allows requests for `ACTIVE` shops to continue normally.
-
-V5 adds database constraints for the 5 MiB size limit and allowed document content types. The real `backend/.env` must contain an absolute `FILE_STORAGE_PATH` outside the repository; for this PC, use:
-
-```dotenv
-FILE_STORAGE_PATH=C:/Users/mikag/AppData/Local/SpindleTrack/private-documents
-```
-
-Add that line yourself to `backend/.env`; this project setup does not edit or inspect the real `.env` file.
+- `main` holds stable, releasable code only. No direct commits.
+- `develop` is the integration branch. Feature and fix pull requests merge into `develop`.
+- Every feature or fix uses its own branch created from `develop`, named `feature/<name>` or `fix/<name>`.
+- A pull request is opened from the branch into `develop` and reviewed before merging.
+- `main` receives code only through a release pull request from `develop`.
 
 ## Manual checks
 
-After setting `FILE_STORAGE_PATH` in the real `backend/.env` and starting both applications:
+After both applications start:
 
-1. Sign in with Google; confirm a successful session and expected role. Sign in with the verified account configured by `ADMIN_EMAIL` and confirm `PLATFORM_ADMIN`. Also verify an unverified Email/Password account is rejected.
-2. As an eligible customer without attached laundry orders, submit a shop registration with one valid JPG, PNG, or PDF. Confirm it becomes `PENDING` and the details/document metadata appear on the status page.
-3. Confirm uploads are rejected when no document is supplied, more than five documents are included, a document exceeds 5 MiB, or a file's content does not match an allowed magic-byte signature even if its name/MIME claim looks valid.
-4. Confirm stored files appear only under `FILE_STORAGE_PATH`, have UUID filenames, and are not available through a public/static URL.
-5. Confirm the uploading owner and `PLATFORM_ADMIN` can download a document through the authenticated endpoint, while another owner and staff cannot.
-6. For a `REJECTED` shop, edit details, remove/add documents, and resubmit. Confirm it returns to `PENDING`, requires at least one remaining document, and enforces the five-file total. Confirm `PENDING`, `ACTIVE`, and `DEACTIVATED` shops cannot use rejected-only editing/resubmission.
-7. For owner/staff accounts linked to `PENDING`, `REJECTED`, and `DEACTIVATED` shops, try orders, services, staff-invitation, and report API paths; confirm `403` with code `SHOP_NOT_ACTIVE`. Confirm an `ACTIVE` shop is not blocked by the central guard. The business endpoints themselves are not implemented yet.
-8. Confirm an owner, staff member, platform administrator, or customer with attached orders cannot register another shop. Confirm the per-IP daily rate limit rejects further attempts after three.
-
-V1 and V2 remain immutable. V3 adds tenancy and an active demo shop; V4 adds durable rate-limit counters; V5 enforces verification-document size and content-type constraints. Existing demo users have no Firebase UIDs and cannot sign in.
-
-## Online Payments (PayPal Sandbox)
-
-Online payments use PayPal Orders v2 in Sandbox mode (`PHP` currency, `CAPTURE` intent). Configure these server-side environment variables in `backend/.env` (never in frontend files):
-
-```dotenv
-PAYPAL_CLIENT_ID=your-sandbox-client-id
-PAYPAL_CLIENT_SECRET=your-sandbox-client-secret
-PAYPAL_BASE_URL=https://api-m.sandbox.paypal.com
-PAYPAL_RETURN_URL=http://localhost:5173/paypal/return
-PAYPAL_CANCEL_URL=http://localhost:5173/paypal/cancel
-```
-
-`PAYPAL_RETURN_URL` and `PAYPAL_CANCEL_URL` default to `${FRONTEND_BASE_URL}/paypal/return` and `${FRONTEND_BASE_URL}/paypal/cancel` when omitted. Legacy PayMongo endpoints/webhooks have been removed; existing historical `PAYMONGO` order records remain readable in the UI as `Online payment (PayMongo, legacy)`.
-
-### Payment Role Flow
-- **Customers (`CUSTOMER` & walk-in lookup):** Customers initiate and approve PayPal Sandbox checkout themselves from **My orders**, **Customer order details** (`/api/me/orders/{orderId}/payments/paypal-order` + `paypal-capture`), or the public walk-in lookup (`/api/public/orders/paypal-order` + `paypal-capture` with the same rate limiting and code + mobile check).
-- **Staff (`STAFF`):** Staff never pay orders on PayPal. When creating an **Online payment (PayPal)** + **Pay now** order, staff immediately receive the shareable payment link, copy button, and QR code for the customer. On shop order details, staff only sees **Share PayPal payment link** (which creates or reuses the non-expired PayPal link/QR), **Confirm PayPal payment** (idempotent fallback capture once the customer approves), **Cancel pending payment**, and cash payment actions.
+1. Sign in with Google and confirm the expected role. Sign in with the `ADMIN_EMAIL` account and confirm `PLATFORM_ADMIN`. Confirm an unverified email/password account is rejected.
+2. As a customer, register a shop with 1-5 JPG, PNG, or PDF documents and confirm it becomes `PENDING`.
+3. As the owner of an active shop, create an order, advance it through every stage, and confirm `CLAIMED` is blocked until the order is paid.
+4. Pay with PayPal Sandbox from My orders and confirm the order becomes `PAID`.
+5. Track an order publicly with the order code and mobile number.
