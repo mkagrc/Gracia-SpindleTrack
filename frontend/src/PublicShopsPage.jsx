@@ -15,6 +15,7 @@ import { getShopDetail, getNearbyGrouped, reverseGeocode, searchShops } from './
 import { normalizePublicNearbyResult, normalizePublicShopDetail, normalizePublicShopList } from './orderPageData.js';
 import { formatPeso } from './formatters.js';
 import { CEBU_MUNICIPALITIES } from './cebuMunicipalities.js';
+import { Card, PageHeader, StatusChip } from './components/BentoUI.jsx';
 
 // ── Leaflet map (lazy, used only on detail page when coords exist) ──────────
 const ShopPinMap = lazy(() => import('./ShopPinMap.jsx'));
@@ -49,22 +50,35 @@ function formatMunicipalityProvince(shop) {
   return [shop?.municipality, shop?.province].filter(Boolean).join(', ');
 }
 
+function shopInitials(name) {
+  return String(name || '')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('') || 'ST';
+}
+
 function ShopCard({ shop }) {
   const dist = distanceLabel(shop.distanceKm);
   const locationText = formatMunicipalityProvince(shop);
   return (
     <Link
       to={`/shops/${shop.shopId}`}
-      className="group flex flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md"
+      className="bento-card group flex flex-col transition hover:border-brand-200"
     >
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
-          <Store size={19} aria-hidden="true" />
-        </span>
+        {shop.profileImageUrl ? (
+          <img src={shop.profileImageUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
+        ) : (
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-sm font-bold text-brand">
+            {shopInitials(shop.name)}
+          </span>
+        )}
         <div className="min-w-0">
-          <h3 className="truncate font-semibold text-slate-900 group-hover:text-brand-700">{shop.name}</h3>
+          <h3 className="truncate font-semibold text-ink group-hover:text-brand">{shop.name}</h3>
           {dist && (
-            <p className="mt-0.5 text-xs font-semibold text-brand-600">{dist}</p>
+            <p className="mt-0.5 text-xs font-semibold text-brand">{dist}</p>
           )}
           {locationText && (
             <p className="mt-0.5 truncate text-xs text-slate-500">{locationText}</p>
@@ -73,7 +87,7 @@ function ShopCard({ shop }) {
       </div>
       <p className="mt-3 flex items-start gap-2 text-sm leading-5 text-slate-600">
         <MapPin size={14} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
-        <span className="line-clamp-2">{shop.address || '—'}</span>
+        <span className="line-clamp-2">{shop.address || '\u2014'}</span>
       </p>
       {shop.contactNumber && (
         <p className="mt-2 flex items-center gap-2 text-sm text-slate-500">
@@ -81,7 +95,7 @@ function ShopCard({ shop }) {
           {shop.contactNumber}
         </p>
       )}
-      <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-brand-600 group-hover:underline">
+      <span className="mt-auto inline-flex items-center gap-1 pt-4 text-xs font-semibold text-brand group-hover:underline">
         View details <ArrowRight size={13} />
       </span>
     </Link>
@@ -241,38 +255,39 @@ export function ShopListPage() {
   return (
     <div className="flex flex-1 flex-col bg-slate-50">
       <div className="mx-auto w-full max-w-5xl flex-1 px-5 py-8 sm:px-8">
-        {/* Header */}
-        <div className="mb-7">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">Public directory</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Find a laundry shop</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-500">Only active, platform-verified shops are listed. Search by name or address, or use &ldquo;Near me&rdquo; for the closest shops.</p>
-        </div>
+        <PageHeader
+          eyebrow="Public directory"
+          title="Find a laundry shop"
+          description="Only active, platform-verified shops are listed. Search by name or address, or use 'Near me' to find the closest shops."
+        />
 
         {/* Search bar */}
-        <form onSubmit={handleSearch} className="mb-4 flex flex-wrap gap-2">
-          <label className="relative flex-1 min-w-[200px]">
-            <span className="sr-only">Search shops by name or address</span>
-            <Search size={17} className="absolute left-3 top-3 text-slate-400" aria-hidden="true" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by shop name or address…"
-              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-light/30"
-            />
-          </label>
-          <button type="submit" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700">
-            <Search size={16} />Search
-          </button>
-          <button
-            type="button"
-            onClick={nearMeActive ? clearNearMe : handleNearMe}
-            disabled={geoBusy}
-            className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition disabled:opacity-60 ${nearMeActive ? 'border-brand-300 bg-brand-50 text-brand-800 hover:bg-brand-100' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
-          >
-            {geoBusy ? <LoaderCircle size={16} className="animate-spin" /> : <Navigation size={16} />}
-            {nearMeActive ? 'Clear near me' : 'Near me'}
-          </button>
-        </form>
+        <Card className="mb-4">
+          <form onSubmit={handleSearch} className="flex flex-wrap gap-2">
+            <label className="relative min-w-[200px] flex-1">
+              <span className="sr-only">Search shops by name or address</span>
+              <Search size={17} className="absolute left-3 top-3 text-slate-400" aria-hidden="true" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search by shop name or address…"
+                className="field-input pl-10"
+              />
+            </label>
+            <button type="submit" className="btn-primary min-h-11 px-4 text-sm">
+              <Search size={16} />Search
+            </button>
+            <button
+              type="button"
+              onClick={nearMeActive ? clearNearMe : handleNearMe}
+              disabled={geoBusy}
+              className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition disabled:opacity-60 ${nearMeActive ? 'border-brand-300 bg-brand-50 text-brand-800 hover:bg-brand-100' : 'btn-secondary min-h-11 px-4 text-sm'}`}
+            >
+              {geoBusy ? <LoaderCircle size={16} className="animate-spin" /> : <Navigation size={16} />}
+              {nearMeActive ? 'Clear near me' : 'Near me'}
+            </button>
+          </form>
+        </Card>
 
         {/* Geo status & manual municipality fallback */}
         {geoStatus && (
@@ -282,14 +297,14 @@ export function ShopListPage() {
         )}
 
         {(showMunicipalityFallback || nearbyResult) && (
-          <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-4">
+          <Card className="mb-6">
             <label className="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-700">
               <span>Municipality / City:</span>
               <select
                 aria-label="Select your municipality or city"
                 value={manualMunicipality}
                 onChange={handleMunicipalityChange}
-                className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-light/30"
+                className="field-input mt-0 min-h-10 w-auto"
               >
                 <option value="">Select municipality…</option>
                 {CEBU_MUNICIPALITIES.map((name) => (
@@ -297,7 +312,7 @@ export function ShopListPage() {
                 ))}
               </select>
             </label>
-          </div>
+          </Card>
         )}
 
         {/* Results */}
@@ -372,11 +387,16 @@ export function ShopListPage() {
                 </p>
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {shops?.map((shop) => (
-                  <ShopCard key={shop.shopId} shop={shop} />
-                ))}
-              </div>
+              <>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-ink">Active shops <span className="font-normal text-slate-500">- {shops?.length || 0} shown</span></h2>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {shops?.map((shop) => (
+                    <ShopCard key={shop.shopId} shop={shop} />
+                  ))}
+                </div>
+              </>
             )}
 
             {/* Pagination */}
@@ -386,7 +406,7 @@ export function ShopListPage() {
                   type="button"
                   disabled={isFirstPage}
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 disabled:opacity-40 hover:bg-slate-50"
+                  className="btn-secondary min-h-9 px-4 text-sm"
                 >
                   <ArrowLeft size={15} />Previous
                 </button>
@@ -395,7 +415,7 @@ export function ShopListPage() {
                   type="button"
                   disabled={isLastPage}
                   onClick={() => setPage((p) => p + 1)}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 disabled:opacity-40 hover:bg-slate-50"
+                  className="btn-secondary min-h-9 px-4 text-sm"
                 >
                   Next <ArrowRight size={15} />
                 </button>
@@ -433,52 +453,43 @@ function ShopDetailPage() {
   return (
     <div className="flex flex-1 flex-col bg-slate-50">
       <div className="mx-auto w-full max-w-3xl flex-1 px-5 py-8 sm:px-8">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-brand-700 hover:text-brand-800"
-        >
-          <ArrowLeft size={16} />Back to shops
-        </button>
+        <PageHeader
+          back={<button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-brand hover:text-brand-800"
+          >
+            <ArrowLeft size={16} />Back to shops
+          </button>}
+          eyebrow="Active shop"
+          title={shop?.name || 'Shop details'}
+          description={shop ? areaLabel : undefined}
+          action={directionsUrl && (
+            <a
+              href={directionsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-primary min-h-10 px-4 text-sm"
+            >
+              <Navigation size={16} />Get directions
+              <ExternalLink size={13} className="opacity-70" />
+            </a>
+          )}
+        />
 
         {loading && <LoadingSpinner label="Loading shop details…" />}
         {error && <ErrorMessage message={error} />}
 
         {!loading && !error && shop && (
           <>
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-              {/* Shop header */}
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="flex items-start gap-4">
-                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600">
-                    <Store size={22} aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">Active shop</p>
-                    <h1 className="mt-1 text-2xl font-semibold text-slate-900">{shop.name}</h1>
-                  </div>
-                </div>
-                {directionsUrl && (
-                  <a
-                    href={directionsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700"
-                  >
-                    <Navigation size={16} />Get directions
-                    <ExternalLink size={13} className="opacity-70" />
-                  </a>
-                )}
-              </div>
-
-              {/* Details */}
-              <dl className="mt-6 grid gap-4 sm:grid-cols-2">
+            <Card>
+              <dl className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <dt className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-400">
                     <MapPin size={13} />Address
                   </dt>
                   <dd className="mt-1 text-sm leading-6 text-slate-700">
-                    {shop.address || '—'}
+                    {shop.address || '\u2014'}
                     {areaLabel && <span className="block text-xs text-slate-500">{areaLabel}</span>}
                   </dd>
                 </div>
@@ -493,14 +504,13 @@ function ShopDetailPage() {
                 {hasCoords && (
                   <div>
                     <dt className="text-xs font-bold uppercase tracking-wide text-slate-400">Coordinates</dt>
-                    <dd className="mt-1 text-sm font-mono text-slate-500">
+                    <dd className="mt-1 font-mono text-sm text-slate-500">
                       {shop.latitude.toFixed(5)}, {shop.longitude.toFixed(5)}
                     </dd>
                   </div>
                 )}
               </dl>
 
-              {/* Map */}
               {hasCoords && (
                 <div className="mt-6">
                   <Suspense fallback={<div className="flex h-[280px] items-center justify-center rounded-xl bg-slate-50 text-sm text-slate-400">Loading map…</div>}>
@@ -508,25 +518,27 @@ function ShopDetailPage() {
                   </Suspense>
                 </div>
               )}
-            </div>
+            </Card>
 
             {/* Services */}
-            <div className="mt-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-              <h2 className="font-semibold text-slate-900">Services &amp; prices</h2>
+            <Card title="Services & prices" className="mt-5">
               {shop.services.length === 0 ? (
-                <p className="mt-4 text-sm text-slate-500">No active services listed yet.</p>
+                <p className="text-sm text-slate-500">No active services listed yet.</p>
               ) : (
-                <ul className="mt-4 divide-y divide-slate-100">
+                <ul className="grid gap-3">
                   {shop.services.map((svc, idx) => (
-                    <li key={`${svc.name}-${idx}`} className="rounded-xl border border-slate-100 p-4">
+                    <li key={`${svc.name}-${idx}`} className="rounded-xl border border-line p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                          <p className="text-sm font-semibold text-slate-900">{svc.name}</p>
-                          <p className="mt-1 text-xs text-slate-500">{svc.category || 'Other'} · {String(svc.billingType || svc.unit).replaceAll('_', ' ')}</p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-semibold text-ink">{svc.name}</p>
+                            <StatusChip tone="neutral">{String(svc.billingType || svc.unit).replaceAll('_', ' ')}</StatusChip>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-500">{svc.category || 'Other'}</p>
                           {svc.capacityKg != null && <p className="mt-1 text-xs text-slate-500">Capacity: up to {svc.capacityKg} kg per load</p>}
                           {svc.notes && <p className="mt-2 text-sm leading-5 text-slate-600">{svc.notes}</p>}
                         </div>
-                        <span className="whitespace-nowrap text-sm font-semibold text-brand-700">{formatPeso(svc.referencePrice)} {svc.billingType === 'FLAT' ? 'flat rate' : `per ${svc.unit}`}</span>
+                        <span className="whitespace-nowrap text-sm font-semibold text-brand">{formatPeso(svc.referencePrice)} {svc.billingType === 'FLAT' ? 'flat rate' : `per ${svc.unit}`}</span>
                       </div>
                     </li>
                   ))}
@@ -535,12 +547,11 @@ function ShopDetailPage() {
               <p className="mt-4 text-xs leading-5 text-slate-400">
                 Prices are reference rates set by the shop owner and may vary. Contact the shop for confirmation.
               </p>
-            </div>
-            <div className="mt-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-              <h2 className="font-semibold text-slate-900">Add-ons</h2>
-              {!shop.addOns.length ? <p className="mt-4 text-sm text-slate-500">No active add-ons listed yet.</p> : <ul className="mt-4 grid gap-3 sm:grid-cols-2">{shop.addOns.map((item, idx) => <li key={`${item.name}-${idx}`} className="rounded-xl border border-slate-100 p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-slate-900">{item.name}</p><p className="mt-1 text-xs text-slate-500">{item.category} · per {item.unit}</p></div><span className="whitespace-nowrap text-sm font-semibold text-brand-700">{formatPeso(item.price)}</span></div></li>)}</ul>}
+            </Card>
+            <Card title="Add-ons" className="mt-5">
+              {!shop.addOns.length ? <p className="text-sm text-slate-500">No active add-ons listed yet.</p> : <ul className="grid gap-3 sm:grid-cols-2">{shop.addOns.map((item, idx) => <li key={`${item.name}-${idx}`} className="rounded-xl border border-line p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-ink">{item.name}</p><p className="mt-1 text-xs text-slate-500">{item.category} · per {item.unit}</p></div><span className="whitespace-nowrap text-sm font-semibold text-brand">{formatPeso(item.price)}</span></div></li>)}</ul>}
               <p className="mt-4 text-xs text-slate-400">Only active catalog items are shown. Stock information is private to the shop.</p>
-            </div>
+            </Card>
           </>
         )}
       </div>

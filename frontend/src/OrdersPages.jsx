@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, ClipboardList, Clock3, Copy, Droplets, ExternalLink, LoaderCircle, Package, Plus, RefreshCw, Search, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, ClipboardList, Copy, ExternalLink, LoaderCircle, Plus, RefreshCw, Search, Store } from 'lucide-react';
 import api, { apiErrorMessage } from './api.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Toast from './Toast.jsx';
@@ -13,7 +13,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import NewOrderForm, { NewOrderHeading } from './NewOrderForm.jsx';
 import InvoiceSection from './InvoiceSection.jsx';
 import { billingTypeBadgeLabel, formatOrderQuantity, quantityInputRules, previewOrderTotal } from './orderPricing.js';
-import { Card, EmptyState, ListRow, PageHeader, StatusChip } from './components/BentoUI.jsx';
+import { Card, EmptyState, ListRow, PageHeader, StatCard, StatusChip } from './components/BentoUI.jsx';
+import WelcomeHero, { WelcomeHeroAction, WelcomeHeroTitle, WelcomeSteps } from './components/WelcomeHero.jsx';
 
 export const LAUNDRY_STAGES = ['RECEIVED', 'WASHING', 'DRYING', 'FOLDING', 'READY', 'CLAIMED'];
 export const nextLaundryStage = (stage) => { const index = LAUNDRY_STAGES.indexOf(stage); return index >= 0 && index < LAUNDRY_STAGES.length - 1 ? LAUNDRY_STAGES[index + 1] : null; };
@@ -319,27 +320,35 @@ export function CustomerOrdersPage({ customerName = '' }) {
     }
   };
   return <div className="space-y-6">
-    <section className="hero-gradient relative overflow-hidden rounded-[20px] px-6 py-7 text-white shadow-soft sm:px-9 sm:py-9">
-      <div className="relative z-10 max-w-2xl"><p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-brand-100"><Droplets size={15} /> Customer workspace</p><h1 className="mt-4 text-3xl font-bold tracking-[-0.02em] sm:text-4xl">Welcome back, {firstName}.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-brand-100 sm:text-base">{'Keep up with the laundry orders linked to your verified account\u2014stage, shop, and payment status in one place.'}</p><Link to="/track-order" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-slate-900 transition hover:bg-brand-50">Track a walk-in order <ExternalLink size={15} /></Link></div>
-      <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-64 w-64 rounded-full border border-white/10 bg-white/5" /><div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-24 h-64 w-64 rounded-full border border-white/10" />
+    <WelcomeHero
+      eyebrow="Customer workspace"
+      title={<><span className="mb-3 block text-sm font-semibold text-brand-100">Welcome back, {firstName}.</span><WelcomeHeroTitle prefix="Spin it. Track it. " highlight="Wear it." /></>}
+      description="Find a laundry shop near you and follow your order from drop-off to pickup."
+      action={<WelcomeHeroAction to="/track-order">Track a walk-in order</WelcomeHeroAction>}
+    />
+    <WelcomeSteps />
+    <section aria-label="Order overview" className="grid gap-4 sm:grid-cols-3">
+      <StatCard label="Active orders" value={loading && result === null ? '\u2014' : snapshot.totalOrders} caption="Across your verified customer account" />
+      <StatCard label="In progress" value={loading && result === null ? '\u2014' : snapshot.inProgressOnPage} caption="On the currently loaded page" />
+      <StatCard label="Ready for pickup" value={loading && result === null ? '\u2014' : snapshot.readyOnPage} caption="On the currently loaded page" />
     </section>
-    <section aria-label="Order overview" className="grid gap-3 sm:grid-cols-3">
-      <article className="rounded-2xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand"><Package size={19} /></span><div><p className="text-xs font-medium text-slate-500">All linked orders</p><p className="mt-0.5 text-2xl font-semibold text-ink">{loading && result === null ? '\u2014' : snapshot.totalOrders}</p></div></div><p className="mt-3 text-xs text-slate-500">Across your verified customer account</p></article>
-      <article className="rounded-2xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-50 text-sky-700"><Clock3 size={19} /></span><div><p className="text-xs font-medium text-slate-500">In progress</p><p className="mt-0.5 text-2xl font-semibold text-ink">{loading && result === null ? '\u2014' : snapshot.inProgressOnPage}</p></div></div><p className="mt-3 text-xs text-slate-500">On the currently loaded page</p></article>
-      <article className="rounded-2xl border border-slate-100 bg-white p-4 shadow-soft sm:p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><BadgeCheck size={19} /></span><div><p className="text-xs font-medium text-slate-500">Ready for pickup</p><p className="mt-0.5 text-2xl font-semibold text-ink">{loading && result === null ? '\u2014' : snapshot.readyOnPage}</p></div></div><p className="mt-3 text-xs text-slate-500">On the currently loaded page</p></article>
-    </section>
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
-      <section id="orders" className="min-w-0 scroll-mt-24 rounded-3xl border border-slate-100 bg-white p-4 shadow-soft sm:p-6">
-        <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Your laundry</p><h2 className="mt-1 text-xl font-semibold text-ink">My orders</h2><p className="mt-1 text-sm text-slate-500">Orders linked to your verified account. Walk-in orders can be tracked separately.</p></div><button type="button" disabled={loading} onClick={() => setReload((n) => n + 1)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} />Refresh</button></div>
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <Card
+        id="orders"
+        className="min-w-0 scroll-mt-24"
+        title={<><span className="block text-xs font-bold uppercase tracking-[.16em] text-brand">Your laundry</span><span className="mt-1 block">My orders</span></>}
+        action={<button type="button" disabled={loading} onClick={() => setReload((n) => n + 1)} className="btn-secondary min-h-10 px-3 text-sm"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} />Refresh</button>}
+      >
+        <p className="mb-5 text-sm text-slate-500">Orders linked to your verified account. Walk-in orders can be tracked separately.</p>
         <ErrorMessage error={error || payError} retry={error ? () => setReload((n) => n + 1) : undefined} />
-        {loading ? <Loading label={'Loading your orders\u2026'} /> : error ? null : !rows.length ? <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-5 py-10 text-center sm:px-8"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-white text-brand shadow-sm"><ClipboardList size={25} /></span><h3 className="mt-4 text-lg font-semibold text-ink">No linked orders yet</h3><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">When you place an order, ask the shop to attach it using the exact email on your verified SpindleTrack account. It will appear here once linked.</p><Link to="/track-order" className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-700">Track a walk-in order <ArrowRight size={15} /></Link></div> : <>
+        {loading ? <Loading label={'Loading your orders\u2026'} /> : error ? null : !rows.length ? <EmptyState icon={ClipboardList} title="No linked orders yet" action={<Link to="/track-order" className="btn-primary min-h-10 px-4 text-sm">Track a walk-in order <ArrowRight size={15} /></Link>}>When you place an order, ask the shop to attach it using the exact email on your verified SpindleTrack account. It will appear here once linked.</EmptyState> : <>
           <div aria-live="polite" className="space-y-3">{rows.map((order) => <CustomerOrderCard key={order.id} order={order} onPayWithPayPal={payWithPayPal} payingOrderId={payingOrderId} />)}</div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="text-xs text-slate-500">{`${total} linked order${total === 1 ? '' : 's'} \u00b7 page ${page + 1} of ${pages}`}</p><div className="flex gap-2"><button type="button" disabled={page === 0 || loading} onClick={() => setPage((n) => Math.max(0, n - 1))} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-40">Previous</button><button type="button" disabled={page + 1 >= pages || loading} onClick={() => setPage((n) => Math.min(pages - 1, n + 1))} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-40">Next</button></div></div>
         </>}
-      </section>
+      </Card>
       <aside className="space-y-4">
-        <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft"><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Quick links</p><Link to="/track-order" className="mt-4 flex items-start gap-3 rounded-2xl border border-slate-100 p-3 transition hover:border-brand-200 hover:bg-brand-50/50"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand"><Search size={17} /></span><span><span className="block text-sm font-semibold text-ink">Track a walk-in order</span><span className="mt-1 block text-xs leading-5 text-slate-500">Use the order code and mobile number given to the shop.</span></span></Link><Link to="/register-shop" className="mt-3 flex items-start gap-3 rounded-2xl border border-slate-100 p-3 transition hover:border-brand-200 hover:bg-brand-50/50"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700"><Store size={17} /></span><span><span className="block text-sm font-semibold text-ink">Register your shop</span><span className="mt-1 block text-xs leading-5 text-slate-500">Own a laundry business? Submit it for review.</span></span></Link></section>
-        <section className="rounded-3xl border border-brand-100 bg-brand-50/70 p-5"><div className="flex items-center gap-2 text-sm font-semibold text-brand-950"><BadgeCheck size={17} /> Why an order may be missing</div><p className="mt-2 text-sm leading-6 text-brand-900/80">Account orders appear after shop staff link them to your exact verified email. Walk-in lookup is separate and asks for your order code and mobile number.</p></section>
+        <Card title="Quick links"><Link to="/track-order" className="mt-1 flex items-start gap-3 rounded-2xl border border-line p-3 transition hover:border-brand-200 hover:bg-brand-50/50"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand"><Search size={17} /></span><span><span className="block text-sm font-semibold text-ink">Track a walk-in order</span><span className="mt-1 block text-xs leading-5 text-slate-500">Use the order code and mobile number given to the shop.</span></span></Link><Link to="/register-shop" className="mt-3 flex items-start gap-3 rounded-2xl border border-line p-3 transition hover:border-brand-200 hover:bg-brand-50/50"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700"><Store size={17} /></span><span><span className="block text-sm font-semibold text-ink">Register your shop</span><span className="mt-1 block text-xs leading-5 text-slate-500">Own a laundry business? Submit it for review.</span></span></Link></Card>
+        <Card className="border-brand-100 bg-brand-50/70"><div className="flex items-center gap-2 text-sm font-semibold text-brand-950"><BadgeCheck size={17} /> Why an order may be missing</div><p className="mt-2 text-sm leading-6 text-brand-900/80">Account orders appear after shop staff link them to your exact verified email. Walk-in lookup is separate and asks for your order code and mobile number.</p></Card>
       </aside>
     </div>
   </div>;
