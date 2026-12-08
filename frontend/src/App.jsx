@@ -25,7 +25,9 @@ import {
 } from '@shared/services/emailVerificationAuth.js';
 import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
 import Toast from '@shared/components/Toast.jsx';
-import { AcceptInvitationPage, CustomerInvitationsPage, OwnerStaffPage } from './Step5BPages.jsx';
+import AcceptInvitationPage from '@features/welcome/pages/AcceptInvitationPage.jsx';
+import CustomerInvitationsPage from '@features/customer/pages/CustomerInvitationsPage.jsx';
+import OwnerStaffPage from '@features/owner/pages/OwnerStaffPage.jsx';
 import { CustomerOrdersPage, NewOrderPage, OrderDetailPage, OrdersListPage, OwnerOrdersPage, StaffOrdersPage } from './OrdersPages.jsx';
 import CustomerOrderDetailPage from '@features/customer/pages/CustomerOrderDetailPage.jsx';
 import { OwnerAddOnsPage, OwnerServicesAndAddOnsPage } from '@features/owner/pages/OwnerCatalogPages.jsx';
