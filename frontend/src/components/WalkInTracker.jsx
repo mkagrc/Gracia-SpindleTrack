@@ -75,7 +75,7 @@ function WalkInProgress({ result }) {
   );
 }
 
-export default function WalkInTracker({ idPrefix = 'walkin', detailsHref }) {
+export default function WalkInTracker({ idPrefix = 'walkin', detailsHref, title = 'Track your laundry' }) {
   const {
     orderCode,
     setOrderCode,
@@ -99,7 +99,7 @@ export default function WalkInTracker({ idPrefix = 'walkin', detailsHref }) {
 
   return (
     <div id={`${idPrefix}-tracker`} className="rounded-[28px] border border-white/15 bg-white/[0.12] p-6 text-white shadow-[0_30px_80px_rgba(2,6,23,0.45)] backdrop-blur-md">
-      <h2 className="text-lg font-semibold">Track your laundry</h2>
+      <h2 className="text-lg font-semibold">{title}</h2>
       {!result && (
         <p className="mt-1 text-xs leading-5 text-brand-200">
           Enter the order code and mobile number given by the shop.

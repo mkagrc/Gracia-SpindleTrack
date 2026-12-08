@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class CustomerOrderControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean ShopOrderService orders;
+    @MockitoBean ShopRatingService ratings;
     @MockitoBean FirebaseTokenVerifier verifier;
     @MockitoBean UserAccountRepository users;
 

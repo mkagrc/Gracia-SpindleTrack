@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, ClipboardList, Copy, ExternalLink, LoaderCircle, Navigation, Plus, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, ClipboardList, Copy, ExternalLink, LoaderCircle, Navigation, Plus, RefreshCw, Search, Shirt, ShoppingBag, Star, X } from 'lucide-react';
 import api, { apiErrorMessage } from './api.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Toast from './Toast.jsx';
@@ -13,8 +13,8 @@ import usePaymentSync from './usePaymentSync.js';
 import { QRCodeSVG } from 'qrcode.react';
 import NewOrderForm, { NewOrderHeading } from './NewOrderForm.jsx';
 import InvoiceSection from './InvoiceSection.jsx';
-import { billingTypeBadgeLabel, formatOrderQuantity, quantityInputRules, previewOrderTotal } from './orderPricing.js';
-import { Card, EmptyState, ListRow, PageHeader, StatCard, StatusChip } from './components/BentoUI.jsx';
+import { formatOrderQuantity, quantityInputRules, previewOrderTotal } from './orderPricing.js';
+import { BillingTag, Card, CountUp, EmptyState, FilterChips, ListRow, PageHeader, PaymentBadge, StageBadge, StatCard } from './components/BentoUI.jsx';
 import { pickLatestOrder, stageHeadline, summarizeCounts } from './homeDashboard.js';
 import { nearMeShopTarget, shopSearchTarget } from './welcomeSearch.js';
 import { CEBU_MUNICIPALITIES } from './cebuMunicipalities.js';
@@ -55,19 +55,83 @@ export function stageProgressPercent(stage) {
 }
 function Loading({ label = 'Loading orders\u2026' }) { return <div role="status" className="flex min-h-56 items-center justify-center gap-3 text-sm text-slate-500"><LoaderCircle size={20} className="animate-spin text-brand" />{label}</div>; }
 function ErrorMessage({ error, retry }) { return error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}{retry && <button type="button" onClick={retry} className="font-semibold underline">Try again</button>}</div> : null; }
-function StagePill({ stage }) { return <span className="inline-flex rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800">{stageName(stage)}</span>; }
-function PaymentPill({ status }) { const paid = status === 'PAID'; const pending = status === 'PENDING'; return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${paid ? 'bg-emerald-50 text-emerald-800' : pending ? 'bg-sky-50 text-sky-800' : 'bg-amber-50 text-amber-800'}`}>{paymentStatusLabel(status)}</span>; }
+function StagePill({ stage }) { return <StageBadge stage={stage} />; }
+function PaymentPill({ status }) { return <PaymentBadge status={status} />; }
 
 export function OrdersListPage({ readOnly = false }) {
-  const [stage, setStage] = useState(''); const [search, setSearch] = useState(''); const [page, setPage] = useState(0); const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [reload, setReload] = useState(0);
+  const [stage, setStage] = useState(''); const [search, setSearch] = useState('');
+  const [rows, setRows] = useState([]); const [total, setTotal] = useState(0);
+  const [nextPage, setNextPage] = useState(0); const [hasMore, setHasMore] = useState(false);
+  const [counts, setCounts] = useState({});
+  const [loading, setLoading] = useState(true); const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState(''); const [moreError, setMoreError] = useState('');
+  const [reload, setReload] = useState(0);
+  const listRef = useRef(null); const requestRef = useRef(0); const loadingMoreRef = useRef(false);
   const base = readOnly ? '/owner/orders' : '/staff/orders';
-  useEffect(() => { let active = true; setLoading(true); setError('');
-    api.get('/api/shops/orders', { params: { ...(stage ? { stage } : {}), ...(search.trim() ? { search: search.trim() } : {}), page } })
-      .then(({ data }) => { if (active) setResult(normalizePagedRows(data)); }).catch((reason) => { if (active) setError(apiErrorMessage(reason)); }).finally(() => { if (active) setLoading(false); });
+  const queryParams = (page) => ({ ...(stage ? { stage } : {}), ...(search.trim() ? { search: search.trim() } : {}), page });
+
+  useEffect(() => {
+    let active = true;
+    const requestId = requestRef.current + 1; requestRef.current = requestId;
+    setLoading(true); setLoadingMore(false); loadingMoreRef.current = false; setError(''); setMoreError(''); setRows([]); setTotal(0); setNextPage(0); setHasMore(false);
+    if (listRef.current) listRef.current.scrollTop = 0;
+    api.get('/api/shops/orders', { params: queryParams(0) })
+      .then(({ data }) => {
+        if (!active) return;
+        const first = normalizePagedRows(data);
+        setRows(first.content); setTotal(first.totalElements); setNextPage(1); setHasMore(first.totalPages > 1);
+      })
+      .catch((reason) => { if (active) setError(apiErrorMessage(reason)); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [stage, search, page, reload]);
-  const rows = Array.isArray(result?.content) ? result.content : []; const total = result?.totalElements || 0; const pages = Math.max(1, result?.totalPages || 1);
+  }, [stage, search, reload]);
+
+  const loadMore = async () => {
+    if (loading || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    const requestId = requestRef.current;
+    setLoadingMore(true);
+    try {
+      const { data } = await api.get('/api/shops/orders', { params: queryParams(nextPage) });
+      if (requestId !== requestRef.current) return;
+      const next = normalizePagedRows(data);
+      setRows((prev) => {
+        const seen = new Set(prev.map((row) => row.id));
+        return [...prev, ...next.content.filter((row) => !seen.has(row.id))];
+      });
+      setTotal(next.totalElements);
+      setNextPage((page) => page + 1);
+      setHasMore(nextPage + 1 < next.totalPages);
+    } catch (reason) {
+      if (requestId === requestRef.current) setMoreError(apiErrorMessage(reason, 'More orders could not be loaded.'));
+    } finally {
+      loadingMoreRef.current = false;
+      if (requestId === requestRef.current) setLoadingMore(false);
+    }
+  };
+  const handleScroll = (event) => {
+    const el = event.currentTarget;
+    if (moreError || !hasMore) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) void loadMore();
+  };
+
+  useEffect(() => {
+    let active = true;
+    const term = search.trim();
+    setCounts({});
+    Promise.all(LAUNDRY_STAGES.map((value) => api.get('/api/shops/orders', { params: { ...(term ? { search: term } : {}), stage: value, page: 0 } })
+      .then(({ data }) => [value, normalizePagedRows(data)?.totalElements])
+      .catch(() => [value, undefined])))
+      .then((entries) => { if (active) setCounts(Object.fromEntries(entries)); });
+    return () => { active = false; };
+  }, [search, reload]);
+  const countValues = LAUNDRY_STAGES.map((value) => counts[value]);
+  const countsReady = countValues.every((value) => Number.isFinite(value));
+  const chipItems = [
+    { value: '', label: 'All', count: countsReady ? countValues.reduce((sum, value) => sum + value, 0) : undefined },
+    ...LAUNDRY_STAGES.map((value) => ({ value, label: stageName(value), count: Number.isFinite(counts[value]) ? counts[value] : undefined })),
+  ];
+  const clearFilters = () => { setSearch(''); setStage(''); };
   return <>
     <PageHeader
       eyebrow={readOnly ? 'Owner workspace' : 'Staff workspace'}
@@ -76,71 +140,91 @@ export function OrdersListPage({ readOnly = false }) {
       action={!readOnly && <Link to="/staff/new-order" className="btn-accent min-h-11 px-4 text-sm"><Plus size={17} />New order</Link>}
     />
     <Card className="mb-5">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_210px_auto] sm:items-end">
-        <label className="block text-sm font-medium text-slate-700">Search by order code or customer name<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="e.g. O-000123 or customer name" className="field-input mt-1.5" /></label>
-        <label className="block text-sm font-medium text-slate-700">Laundry stage<select value={stage} onChange={(event) => { setStage(event.target.value); setPage(0); }} className="field-input mt-1.5"><option value="">All stages</option>{LAUNDRY_STAGES.map((value) => <option key={value} value={value}>{stageName(value)}</option>)}</select></label>
-        <button type="button" onClick={() => setReload((n) => n + 1)} disabled={loading} className="btn-secondary min-h-11 px-4 text-sm"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} />Refresh</button>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-0 flex-1 sm:max-w-sm">
+            <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order code or customer" aria-label="Search by order code or customer name" className="field-input pl-10 pr-10" />
+            {search && <button type="button" onClick={() => setSearch('')} aria-label="Clear search" className="interactive-base absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-ink"><X size={15} /></button>}
+          </div>
+          {readOnly && (
+            <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              All stages
+              <select value={stage} onChange={(event) => setStage(event.target.value)} aria-label="All stages" className="field-input min-h-10 w-auto py-1.5 text-sm font-medium normal-case tracking-normal">
+                <option value="">All stages</option>
+                {LAUNDRY_STAGES.map((value) => <option key={value} value={value}>{stageName(value)}</option>)}
+              </select>
+            </label>
+          )}
+          <button type="button" onClick={() => setReload((n) => n + 1)} disabled={loading} className="btn-secondary ml-auto min-h-10 px-4 text-sm"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} />Refresh</button>
+        </div>
+        <FilterChips items={chipItems} value={stage} onChange={setStage} ariaLabel="Filter by laundry stage" />
       </div>
     </Card>
     <ErrorMessage error={error} retry={() => setReload((n) => n + 1)} />
-    {loading ? <Loading /> : error ? null : !rows.length ? <EmptyState icon={ClipboardList} title="No orders found" className="mt-5">{search || stage ? 'Try another search or stage filter.' : 'Orders created for this shop will appear here.'}</EmptyState> : <section className="mt-5 overflow-hidden rounded-[26px] border border-line bg-surface shadow-soft">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4"><div><h2 className="card-title">Shop orders</h2><p className="mt-0.5 text-xs text-slate-500">{`${total} orders \u00b7 Newest first \u00b7 20 per page`}</p></div><span className="text-xs text-slate-500">Page {page + 1} of {pages}</span></div>
-      <div className="hidden overflow-x-auto md:block">
-        <table className="data-table min-w-[760px]">
-          <caption className="sr-only">Shop orders</caption>
-          <thead>
-            <tr className="border-b border-line">
-              <th scope="col" className="px-5 py-3">Order</th>
-              <th scope="col" className="px-4 py-3">Created</th>
-              <th scope="col" className="px-4 py-3">Service</th>
-              <th scope="col" className="px-4 py-3">Stage</th>
-              <th scope="col" className="px-4 py-3">Payment</th>
-              <th scope="col" className="px-5 py-3 text-right">Total</th>
-              <th scope="col" className="w-12 px-3 py-3"><span className="sr-only">Open</span></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line/70">
-            {rows.map((order) => {
-              const billing = billingTypeBadgeLabel(order);
-              const href = `${base}/${encodeURIComponent(order.id)}`;
-              return (
-                <tr key={order.id} className="group">
-                  <td className="px-5 py-3.5">
-                    <Link to={href} className="rounded font-semibold tabular-nums text-ink transition hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">{order.orderCode}</Link>
-                    <span className="mt-0.5 block truncate text-xs text-slate-500">{order.customerName || 'Customer'}</span>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500">{dateTime(order.createdAt)}</td>
-                  <td className="px-4 py-3.5">
-                    <span className="block text-sm text-ink">{order.serviceName || 'Laundry service'}</span>
-                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500"><OrderQuantityBadge order={order} />{billing && <StatusChip tone="neutral">{billing}</StatusChip>}</span>
-                  </td>
-                  <td className="px-4 py-3.5"><StagePill stage={order.stage} /></td>
-                  <td className="px-4 py-3.5"><PaymentPill status={order.paymentStatus} /></td>
-                  <td className="num whitespace-nowrap px-5 py-3.5 text-sm font-semibold text-ink">{money(order.totalPrice)}</td>
-                  <td className="px-3 py-3.5 text-right">
-                    <Link to={href} aria-label={`Open order ${order.orderCode}`} className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition group-hover:bg-brand-50 group-hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
-                      <ArrowRight size={16} aria-hidden="true" />
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+    {loading ? <Loading /> : error ? null : !rows.length ? <EmptyState icon={ClipboardList} title="No orders found" className="mt-5" action={(search || stage) ? <button type="button" onClick={clearFilters} className="btn-secondary min-h-10 px-4 text-sm">Clear filters</button> : undefined}>{search || stage ? 'Try another search or stage filter.' : 'Orders created for this shop will appear here.'}</EmptyState> : <section className="mt-5 overflow-hidden rounded-[26px] border border-line bg-surface shadow-soft">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4"><div><h2 className="card-title">Shop orders</h2><p className="mt-0.5 text-xs text-slate-500">{`${total} orders \u00b7 Newest first`}</p></div><span className="text-xs text-slate-500">{rows.length} loaded</span></div>
+      <div ref={listRef} onScroll={handleScroll} className="max-h-[68vh] overflow-auto">
+        <div className="hidden md:block">
+          <table className="data-table min-w-[760px]">
+            <caption className="sr-only">Shop orders</caption>
+            <thead className="sticky top-0 z-10 bg-surface shadow-[0_1px_0_0_rgba(15,23,42,0.08)]">
+              <tr className="border-b border-line">
+                <th scope="col" className="px-5 py-3">Order</th>
+                <th scope="col" className="px-4 py-3">Created</th>
+                <th scope="col" className="px-4 py-3">Service</th>
+                <th scope="col" className="px-4 py-3">Stage</th>
+                <th scope="col" className="px-4 py-3">Payment</th>
+                <th scope="col" className="px-5 py-3 text-right">Total</th>
+                <th scope="col" className="w-12 px-3 py-3"><span className="sr-only">Open</span></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line/70">
+              {rows.map((order) => {
+                const href = `${base}/${encodeURIComponent(order.id)}`;
+                return (
+                  <tr key={order.id} className="group">
+                    <td className="px-5 py-3.5">
+                      <Link to={href} className="rounded font-semibold tabular-nums text-ink transition hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">{order.orderCode}</Link>
+                      <span className="mt-0.5 block truncate text-xs text-slate-500">{order.customerName || 'Customer'}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500">{dateTime(order.createdAt)}</td>
+                    <td className="px-4 py-3.5">
+                      <span className="block text-sm text-ink">{order.serviceName || 'Laundry service'}</span>
+                      <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500"><BillingTag order={order} /><OrderQuantityBadge order={order} /></span>
+                    </td>
+                    <td className="px-4 py-3.5"><StagePill stage={order.stage} /></td>
+                    <td className="px-4 py-3.5"><PaymentPill status={order.paymentStatus} /></td>
+                    <td className="num whitespace-nowrap px-5 py-3.5 text-sm font-semibold text-ink">{money(order.totalPrice)}</td>
+                    <td className="px-3 py-3.5 text-right">
+                      <Link to={href} aria-label={`Open order ${order.orderCode}`} className="row-chevron inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition group-hover:bg-brand-50 group-hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+                        <ArrowRight size={16} aria-hidden="true" />
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="divide-y divide-line/70 md:hidden">{rows.map((order) => (
+          <ListRow
+            key={order.id}
+            to={`${base}/${encodeURIComponent(order.id)}`}
+            primary={`${order.orderCode} \u00b7 ${order.customerName || 'Customer'}`}
+            secondary={`${dateTime(order.createdAt)} \u00b7 ${order.serviceName || 'Laundry service'}`}
+            meta={<span className="flex flex-wrap items-center gap-1.5"><BillingTag order={order} /><OrderQuantityBadge order={order} /></span>}
+            status={<><StagePill stage={order.stage} /><PaymentPill status={order.paymentStatus} /></>}
+            amount={money(order.totalPrice)}
+          />
+        ))}</div>
+        <div className="flex items-center justify-center border-t border-line px-4 py-3 text-xs text-slate-500" role="status">
+          {loadingMore ? <span className="inline-flex items-center gap-2"><LoaderCircle size={14} className="animate-spin text-brand" />Loading more orders…</span>
+            : moreError ? <button type="button" onClick={() => { setMoreError(''); void loadMore(); }} className="font-semibold text-brand-800 underline underline-offset-2">{moreError} Try again</button>
+            : hasMore ? <span className="text-slate-400">Scroll for more</span>
+            : <span className="text-slate-400">End of list</span>}
+        </div>
       </div>
-      <div className="divide-y divide-line/70 md:hidden">{rows.map((order) => {
-        const billing = billingTypeBadgeLabel(order);
-        return <ListRow
-          key={order.id}
-          to={`${base}/${encodeURIComponent(order.id)}`}
-          primary={`${order.orderCode} · ${order.customerName || 'Customer'}`}
-          secondary={`${dateTime(order.createdAt)} \u00b7 ${order.serviceName || 'Laundry service'}`}
-          meta={<OrderQuantityBadge order={order} />}
-          status={<>{billing && <StatusChip tone="neutral">{billing}</StatusChip>}<StagePill stage={order.stage} /><PaymentPill status={order.paymentStatus} /></>}
-          amount={money(order.totalPrice)}
-        />;
-      })}</div>
-      <div className="flex items-center justify-between border-t border-line px-4 py-3"><p className="text-xs text-slate-500">Showing {rows.length} of {total}</p><div className="flex gap-2"><button type="button" disabled={page === 0} onClick={() => setPage((n) => Math.max(0, n - 1))} className="btn-secondary min-h-9 px-3 text-xs">Previous</button><button type="button" disabled={page + 1 >= pages} onClick={() => setPage((n) => Math.min(pages - 1, n + 1))} className="btn-secondary min-h-9 px-3 text-xs">Next</button></div></div>
     </section>}
   </>;
 }
@@ -319,6 +403,18 @@ export function CustomerOrdersPage({ customerName = '' }) {
     return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshVisible); };
   }, [page, reload]);
   const rows = Array.isArray(result?.content) ? result.content : []; const total = result?.totalElements ?? 0; const pages = Math.max(1, result?.totalPages || 1); const firstName = customerName.trim().split(/\s+/)[0] || 'there';
+  const [ratedOrders, setRatedOrders] = useState({});
+  useEffect(() => {
+    const claimed = rows.filter((row) => row?.stage === 'CLAIMED' && row?.id);
+    if (!claimed.length) { setRatedOrders({}); return undefined; }
+    let active = true;
+    void Promise.all(claimed.map((row) => (
+      api.get(`/api/me/orders/${encodeURIComponent(row.id)}/rating`)
+        .then(({ data }) => [row.id, Boolean(data && typeof data === 'object' && data.stars)])
+        .catch(() => [row.id, true])
+    ))).then((entries) => { if (active) setRatedOrders(Object.fromEntries(entries)); });
+    return () => { active = false; };
+  }, [result]);
   const latest = pickLatestOrder(rows);
   const counts = summarizeCounts(rows);
   const statsLoading = loading && result === null;
@@ -358,113 +454,142 @@ export function CustomerOrdersPage({ customerName = '' }) {
   const findShop = (event) => { event.preventDefault(); navigate(shopSearchTarget(municipality)); };
   return <>
     <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-      <header className="col-span-full flex flex-wrap items-end justify-between gap-4">
+    <section className="dashboard-hero">
+      <span aria-hidden="true" className="directory-orb directory-orb-1" />
+      <span aria-hidden="true" className="directory-orb directory-orb-2" />
+      <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
-          <p className="page-eyebrow">Customer workspace</p>
-          <h1 className="mt-2 text-[28px] font-bold leading-tight text-ink sm:text-[32px]">Welcome back, {firstName}.</h1>
-          <p className="mt-1 text-sm text-slate-500">Here is where your laundry stands today.</p>
+          <p className="dashboard-eyebrow">Customer workspace</p>
+          <h1 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">Welcome back, {firstName}.</h1>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-white/70">Here is where your laundry stands today.</p>
+          <Link to={shopSearchTarget()} className="btn-customer mt-5 inline-flex min-h-10 px-4 text-sm">
+            <Search size={15} aria-hidden="true" />Find a shop
+          </Link>
         </div>
-        <Link to={shopSearchTarget()} className="btn-accent min-h-11 shrink-0 px-5 text-sm"><Search size={16} aria-hidden="true" />Find a shop</Link>
-      </header>
+        <div className="grid shrink-0 grid-cols-2 gap-3 sm:gap-4">
+          <div className="hero-mini-stat">
+            <span className="hero-mini-icon" aria-hidden="true"><LoaderCircle size={16} className={loading ? 'animate-spin' : ''} /></span>
+            <p className="hero-mini-label">Active orders</p>
+            <p className="hero-mini-value">{statsLoading ? '\u2014' : <CountUp value={counts.active} format={(value) => String(Math.round(value))} />}</p>
+          </div>
+          <div className="hero-mini-stat">
+            <span className="hero-mini-icon" aria-hidden="true"><ShoppingBag size={16} /></span>
+            <p className="hero-mini-label">Ready for pickup</p>
+            <p className="hero-mini-value">{statsLoading ? '\u2014' : <CountUp value={counts.ready} format={(value) => String(Math.round(value))} />}</p>
+          </div>
+        </div>
+      </div>
+    </section>
 
-      {statsLoading ? (
-        <section aria-busy="true" aria-label="Loading your latest order" className="hero-card md:col-span-2 xl:col-span-3">
-          <div className="h-3 w-40 rounded-full bg-white/20" />
-          <div className="mt-4 h-9 w-2/3 rounded-xl bg-white/20" />
+    {statsLoading ? (
+      <section aria-busy="true" aria-label="Loading your latest order" className="latest-order-card mt-6">
+        <div className="latest-order-main">
+          <div className="h-4 w-44 rounded-full bg-white/20" />
+          <div className="mt-4 h-10 w-2/3 rounded-xl bg-white/20" />
           <div className="mt-3 h-4 w-52 rounded-full bg-white/10" />
-          <div className="mt-8 h-2 w-full rounded-full bg-white/10" />
-        </section>
-      ) : latest ? (
-        <section aria-labelledby="latest-order-heading" className="hero-card md:col-span-2 xl:col-span-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gold">Latest order · {latest.shopName || 'Laundry shop'}</p>
-          <h2 id="latest-order-heading" className="mt-2 text-3xl font-bold leading-tight sm:text-4xl">{stageHeadline(latest.stage)}</h2>
-          <p className="mt-2 text-sm text-brand-100">{latest.orderCode} · {latest.serviceName || 'Laundry service'}</p>
-          <HeroStageTracker stage={latest.stage} />
-          <div className="mt-6 flex flex-col gap-4 border-t border-white/20 pt-5 sm:flex-row sm:items-end sm:justify-between">
+        </div>
+        <div className="latest-order-side"><div className="h-2 w-full rounded-full bg-white/15" /></div>
+      </section>
+    ) : latest ? (
+      <section aria-labelledby="latest-order-heading" className="latest-order-card mt-6">
+        <div className="latest-order-main">
+          <span className="latest-order-pill">Latest order · {latest.shopName || 'Laundry shop'}</span>
+          <h2 id="latest-order-heading" className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">{stageHeadline(latest.stage)}</h2>
+          <p className="mt-2 text-sm text-white/70">{latest.orderCode} · {latest.serviceName || 'Laundry service'}</p>
+          <div className="mt-6 flex flex-col gap-4 border-t border-white/15 pt-5 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-200">Total</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums">{formatPeso(latest.totalPrice)}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">Total</p>
+              <p className="mt-1 text-3xl font-extrabold tabular-nums text-white">{formatPeso(latest.totalPrice)}</p>
             </div>
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
               <PaymentPill status={latest.paymentStatus} />
               {isPayPalCheckoutEligible(latest) && (
-                <button type="button" disabled={Boolean(payingOrderId)} onClick={() => void payWithPayPal(latest)} className="btn-accent min-h-11 w-full px-5 text-sm sm:w-auto">
+                <button type="button" disabled={Boolean(payingOrderId)} onClick={() => void payWithPayPal(latest)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-[#0A1F3C] shadow-sm transition hover:bg-white/90 disabled:opacity-60">
                   {payingOrderId === latest.id ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" /> : <ExternalLink size={15} aria-hidden="true" />}
                   {payingOrderId === latest.id ? 'Opening PayPal…' : 'Pay with PayPal'}
                 </button>
               )}
-              <Link to={`/customer/orders/${encodeURIComponent(latest.id)}`} className="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-white/40 px-5 text-sm font-semibold text-white transition hover:bg-white/10 sm:w-auto">
-                View order details
+              <Link to={`/customer/orders/${encodeURIComponent(latest.id)}`} className="glass-pill group inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-white/30 px-4 text-sm font-semibold text-white">
+                View order details <ArrowRight size={15} aria-hidden="true" className="transition-transform group-hover:translate-x-0.5" />
               </Link>
             </div>
           </div>
-        </section>
-      ) : (
-        <section aria-labelledby="latest-order-heading" className="hero-card md:col-span-2 xl:col-span-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-gold">Latest order</p>
-          <h2 id="latest-order-heading" className="mt-2 text-3xl font-bold leading-tight sm:text-4xl">No orders yet</h2>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-brand-100">Find a shop near you and drop off your first load.</p>
-          <Link to={shopSearchTarget()} className="btn-accent mt-6 min-h-11 px-5 text-sm"><Search size={16} aria-hidden="true" />Find a shop</Link>
-        </section>
-      )}
+        </div>
+        <div className="latest-order-side">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-200">Laundry progress</p>
+          <HeroStageTracker stage={latest.stage} />
+        </div>
+      </section>
+    ) : (
+      <section aria-labelledby="latest-order-heading" className="latest-order-card mt-6">
+        <div className="latest-order-main">
+          <span className="latest-order-pill">Latest order</span>
+          <h2 id="latest-order-heading" className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">No orders yet</h2>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-white/70">Find a shop near you and drop off your first load.</p>
+          <Link to={shopSearchTarget()} className="btn-customer mt-6 inline-flex min-h-10 px-5 text-sm"><Search size={15} aria-hidden="true" />Find a shop</Link>
+        </div>
+      </section>
+    )}
 
-      <div className="grid grid-cols-2 gap-4 xl:col-span-1 xl:grid-cols-1">
-        <StatCard label="Active orders" value={statsLoading ? '—' : counts.active} caption="From the orders listed in My orders" />
-        <StatCard label="Ready for pickup" value={statsLoading ? '—' : counts.ready} caption="From the orders listed in My orders" />
-      </div>
-
+    <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
       <Card
         id="orders"
-        className="min-w-0 scroll-mt-24 md:col-span-2 xl:col-span-3"
-        title={<><span className="block text-xs font-bold uppercase tracking-[.16em] text-brand">Your laundry</span><span className="mt-1 block">My orders</span></>}
-        action={<div className="flex flex-wrap items-center gap-2">{syncExpired && <button type="button" onClick={refreshPaymentSync} className="btn-secondary min-h-10 px-3 text-sm"><RefreshCw size={15} aria-hidden="true" />Refresh payment status</button>}<button type="button" disabled={loading} onClick={() => setReload((n) => n + 1)} className="btn-secondary min-h-10 px-3 text-sm"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} aria-hidden="true" />Refresh</button><Link to="/customer/orders" className="text-xs font-semibold text-brand hover:text-brand-800">View all</Link></div>}
+        className="min-w-0 scroll-mt-24"
+        title={<><span className="block text-[11px] font-bold uppercase tracking-[0.16em] text-[#1D4ED8]">Your laundry</span><span className="mt-1 block">My orders</span></>}
+        action={<div className="flex flex-wrap items-center gap-2">{syncExpired && <button type="button" onClick={refreshPaymentSync} className="btn-secondary min-h-9 px-3 text-xs"><RefreshCw size={14} aria-hidden="true" />Payment status</button>}<button type="button" disabled={loading} onClick={() => setReload((n) => n + 1)} className="btn-secondary min-h-9 px-3 text-xs"><RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />Refresh</button><Link to="/customer/orders" className="text-xs font-semibold text-[#1D4ED8] hover:text-[#2563EB]">View all</Link></div>}
       >
-        <p className="mb-5 text-sm text-slate-500">Orders linked to your verified account. Walk-in orders can be tracked separately.</p>
         <ErrorMessage error={error || payError} retry={error ? () => setReload((n) => n + 1) : undefined} />
-        {loading ? <Loading label={'Loading your orders\u2026'} /> : error ? null : !rows.length ? <EmptyState icon={ClipboardList} title="No orders yet." action={<Link to={shopSearchTarget()} className="btn-primary min-h-10 px-4 text-sm">Find a shop</Link>}>When you place an order, ask the shop to attach it using the exact email on your verified SpindleTrack account. It will appear here once linked.</EmptyState> : <>
-          <div aria-live="polite" className="divide-y divide-slate-100">
+        {loading ? <Loading label={'Loading your orders\u2026'} /> : error ? null : !rows.length ? <EmptyState icon={ClipboardList} title="No orders yet." action={<Link to={shopSearchTarget()} className="btn-customer min-h-10 px-4 text-sm">Find a shop</Link>}>When you place an order, ask the shop to attach it using the exact email on your verified SpindleTrack account. It will appear here once linked.</EmptyState> : <>
+          <div aria-live="polite" className="mt-1 divide-y divide-line/70">
             {rows.map((order) => (
-              <Link key={order.id} to={`/customer/orders/${encodeURIComponent(order.id)}`} className="flex min-h-14 items-center justify-between gap-3 rounded-xl px-3 py-3 transition hover:bg-slate-50">
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-ink">{order.orderCode}</span>
+              <Link key={order.id} to={`/customer/orders/${encodeURIComponent(order.id)}`} className="flex min-h-16 items-center gap-3 rounded-xl px-2 py-3 transition hover:bg-[#F6FAFE]">
+                <span className="order-chip" aria-hidden="true"><Shirt size={15} /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold tabular-nums text-ink">{order.orderCode}</span>
                   <span className="mt-0.5 block truncate text-xs text-slate-500">{order.shopName || 'Laundry shop'}</span>
                 </span>
-                <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                   <StagePill stage={order.stage} />
                   <PaymentPill status={order.paymentStatus} />
-                  <span className="text-sm font-semibold tabular-nums text-ink">{formatPeso(order.totalPrice)}</span>
+                  {order.stage === 'CLAIMED' && ratedOrders[order.id] === false && (
+                    <span className="rating-prompt"><Star size={11} aria-hidden="true" />Rate shop</span>
+                  )}
+                  <span className="ml-1 text-sm font-bold tabular-nums text-ink">{formatPeso(order.totalPrice)}</span>
                 </span>
               </Link>
             ))}
           </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="text-xs text-slate-500">{`${total} linked order${total === 1 ? '' : 's'} \u00b7 page ${page + 1} of ${pages}`}</p><div className="flex gap-2"><button type="button" disabled={page === 0 || loading} onClick={() => setPage((n) => Math.max(0, n - 1))} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-40">Previous</button><button type="button" disabled={page + 1 >= pages || loading} onClick={() => setPage((n) => Math.min(pages - 1, n + 1))} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-40">Next</button></div></div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4"><p className="text-xs text-slate-500">{`${total} linked order${total === 1 ? '' : 's'} \u00b7 page ${page + 1} of ${pages}`}</p><div className="flex gap-2"><button type="button" disabled={page === 0 || loading} onClick={() => setPage((n) => Math.max(0, n - 1))} className="btn-secondary min-h-9 px-3 text-xs disabled:opacity-40"><ArrowLeft size={13} />Previous</button><button type="button" disabled={page + 1 >= pages || loading} onClick={() => setPage((n) => Math.min(pages - 1, n + 1))} className="btn-secondary min-h-9 px-3 text-xs disabled:opacity-40">Next<ArrowRight size={13} /></button></div></div>
         </>}
       </Card>
 
-      <aside className="space-y-4 md:col-span-2 xl:col-span-1">
-        <Card title="Find a laundry shop">
-          <form onSubmit={findShop} className="space-y-3">
+      <aside className="space-y-4">
+        <section className="find-shop-card">
+          <h2 className="text-base font-bold text-ink">Find a laundry shop</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-500">Pick your municipality or let your location do the work.</p>
+          <form onSubmit={findShop} className="mt-4 space-y-3">
             <label htmlFor="customer-shop-municipality" className="sr-only">Municipality or city</label>
             <select id="customer-shop-municipality" value={municipality} onChange={(event) => setMunicipality(event.target.value)} className="field-input min-h-11 w-full">
               <option value="">Select your municipality / city</option>
               {CEBU_MUNICIPALITIES.map((name) => <option key={name} value={name}>{name}</option>)}
             </select>
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className="btn-accent min-h-11 flex-1 px-4 text-sm"><Search size={15} aria-hidden="true" />Find a shop</button>
-              <button type="button" onClick={() => navigate(nearMeShopTarget())} className="btn-secondary min-h-11 px-4 text-sm"><Navigation size={15} aria-hidden="true" />Near me</button>
+              <button type="submit" className="btn-customer min-h-10 flex-1 px-4 text-sm"><Search size={15} aria-hidden="true" />Find a shop</button>
+              <button type="button" onClick={() => navigate(nearMeShopTarget())} className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#BFD8F5] bg-white px-4 text-sm font-semibold text-[#1D4ED8] transition hover:bg-[#EAF2FE]"><Navigation size={14} aria-hidden="true" />Near me</button>
             </div>
           </form>
-        </Card>
-        <Card title="Quick links">
-          <Link to="/track-order" className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5 text-sm font-semibold text-ink transition hover:border-brand-200 hover:bg-brand-50/50">Track a walk-in order<ArrowRight size={15} className="text-brand" aria-hidden="true" /></Link>
-          <Link to="/register-shop" className="mt-2 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5 text-sm font-semibold text-ink transition hover:border-brand-200 hover:bg-brand-50/50">Register your shop<ArrowRight size={15} className="text-brand" aria-hidden="true" /></Link>
-        </Card>
+        </section>
+        <section className="quick-links-card">
+          <h2 className="text-sm font-bold text-white">Quick links</h2>
+          <Link to="/track-order" className="quick-link">Track a walk-in order<ArrowRight size={15} aria-hidden="true" /></Link>
+          <Link to="/register-shop" className="quick-link">Register your shop<ArrowRight size={15} aria-hidden="true" /></Link>
+        </section>
       </aside>
 
-      <div className="col-span-full rounded-[20px] border border-brand-100 bg-brand-50 px-5 py-4 text-sm leading-6 text-brand-900/80">
-        <span className="font-semibold text-brand-950">Order missing?</span> Account orders appear after shop staff link your verified email. Walk-in orders are tracked separately with the order code and mobile number.
+      <div className="col-span-full rounded-[18px] border border-[#DBEAFE] bg-[#EAF2FE] px-5 py-3.5 text-sm leading-6 text-[#1E3A8A]/80">
+        <span className="font-semibold text-ink">Order missing?</span> Account orders appear after shop staff link your verified email. Walk-in orders are tracked separately with the order code and mobile number.
       </div>
     </div>
   </>;
+
 }

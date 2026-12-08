@@ -4,7 +4,10 @@ import {
   ArrowRight,
   ClipboardList,
   LoaderCircle,
+  PackageCheck,
   Plus,
+  Search,
+  Sparkles,
   Store,
   Wrench,
   X,
@@ -16,7 +19,7 @@ import ConfirmDialog from './ConfirmDialog.jsx';
 import NewOrderForm from './NewOrderForm.jsx';
 import { formatPeso } from './formatters.js';
 import { normalizePagedRows, normalizeReadyOrderLists } from './orderPageData.js';
-import { Card, EmptyState, HeroCard, ListRow, PageHeader, PillTabs, StatCard, StatusChip } from './components/BentoUI.jsx';
+import { Card, CountUp, EmptyState, FilterChips, HeroCard, ListRow, PageHeader, PaymentBadge, PillTabs, StageBadge, StatCard } from './components/BentoUI.jsx';
 import { stageDisplayLabel } from './components/OrderStatusTracker.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
 
@@ -112,11 +115,11 @@ export function FloatingPanel({ id, title, description, onClose, children }) {
   );
 }
 
+const STAGE_ORDER = ['RECEIVED', 'WASHING', 'DRYING', 'FOLDING', 'READY', 'CLAIMED'];
+const STAGE_BAR_COLORS = { RECEIVED: '#94A3B8', WASHING: '#3B82F6', DRYING: '#6366F1', FOLDING: '#A855F7', READY: '#06B6D4', CLAIMED: '#22C55E' };
+
 function orderChips(order) {
-  const stageTone = order.stage === 'CLAIMED' ? 'success' : order.stage === 'READY' ? 'info' : 'brand';
-  const paymentTone = order.paymentStatus === 'PAID' ? 'success' : order.paymentStatus === 'PENDING' ? 'info' : 'warning';
-  const paymentText = order.paymentStatus === 'PAID' ? 'Paid' : order.paymentStatus === 'PENDING' ? 'Pending online' : 'Unpaid';
-  return <><StatusChip tone={stageTone}>{stageDisplayLabel(order.stage)}</StatusChip><StatusChip tone={paymentTone}>{paymentText}</StatusChip></>;
+  return <><StageBadge stage={order.stage} /><PaymentBadge status={order.paymentStatus} /></>;
 }
 
 export default function StaffDashboard({ initialPanel: initialPanelProp }) {
@@ -176,6 +179,10 @@ export default function StaffDashboard({ initialPanel: initialPanelProp }) {
   const shopStatus = shop?.status || session?.shopStatus;
   const initials = shopName.trim().split(/\s+/).slice(0, 2).map((word) => word[0].toUpperCase()).join('');
   const firstName = session?.fullName?.trim().split(/\s+/)[0] || 'there';
+  const stageCounts = overview
+    ? STAGE_ORDER.map((stage) => ({ stage, label: stageDisplayLabel(stage), count: overview.recentOrders.filter((order) => order.stage === stage).length })).filter((item) => item.count > 0)
+    : [];
+  const recentTotal = stageCounts.reduce((sum, item) => sum + item.count, 0);
 
   return (
     <>
@@ -191,20 +198,23 @@ export default function StaffDashboard({ initialPanel: initialPanelProp }) {
 
       <div className="bento-grid">
         <HeroCard
-          eyebrow="Shop"
+          eyebrow="Active shop"
           title={shopName}
-          description={shopStatus === 'ACTIVE' ? 'Your shop is active. Start a new order or jump into the queue.' : 'Your shop workspace is ready for daily laundry operations.'}
-          action={<button type="button" onClick={() => setOpenPanel('new-order')} className="btn-accent min-h-12 px-5 text-base"><Plus size={19} />New order</button>}
+          description={shopStatus === 'ACTIVE' ? 'Your shop is active. Start a new order or jump into the pickup queue.' : 'Your shop workspace is ready for daily laundry operations.'}
+          action={<div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setOpenPanel('new-order')} className="interactive-base inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-950 shadow-sm hover:bg-brand-50"><Plus size={17} />New order</button>
+            <Link to="/staff/unclaimed" className="interactive-base inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/40 px-4 text-sm font-semibold text-white hover:bg-white/10">Open queue <ArrowRight size={15} /></Link>
+          </div>}
         >
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white/10 text-lg font-bold ring-1 ring-white/20">{initials || <Store size={24} />}</span>
             {shopStatus && <StatusPill status={shopStatus} />}
           </div>
         </HeroCard>
-        <StatCard label="Services" value={overview ? overview.activeServices : '\u2014'} caption="Active services" to="/staff/services" />
-        <StatCard label="Add-ons" value={overview ? overview.activeAddOns : '\u2014'} caption="Active add-ons" to="/staff/services?tab=add-ons" />
-        <StatCard label="Orders" value={overview ? overview.orderCount : '\u2014'} caption="Shop orders" to="/staff/orders" />
-        <StatCard label="Pickup Queue" value={overview ? overview.awaitingPickup : '\u2014'} caption="Awaiting customer pickup" to="/staff/unclaimed" />
+        <StatCard label="Services" icon={Wrench} value={overview ? <CountUp value={overview.activeServices} format={(value) => String(Math.round(value))} fromZero /> : '\u2014'} caption="Active services" to="/staff/services" />
+        <StatCard label="Add-ons" icon={Sparkles} value={overview ? <CountUp value={overview.activeAddOns} format={(value) => String(Math.round(value))} fromZero /> : '\u2014'} caption="Active add-ons" to="/staff/services?tab=add-ons" />
+        <StatCard label="Orders" icon={ClipboardList} value={overview ? <CountUp value={overview.orderCount} format={(value) => String(Math.round(value))} fromZero /> : '\u2014'} caption="Shop orders" to="/staff/orders" />
+        <StatCard label="Pickup Queue" icon={PackageCheck} tone="navy" value={overview ? <CountUp value={overview.awaitingPickup} format={(value) => String(Math.round(value))} fromZero /> : '\u2014'} caption="Awaiting customer pickup" to="/staff/unclaimed" />
         <Card
           title="Recent orders"
           className="bento-col-4"
@@ -226,6 +236,27 @@ export default function StaffDashboard({ initialPanel: initialPanelProp }) {
                 />
               ))}
             </div>
+          )}
+        </Card>
+        <Card title="Recent stages" className="bento-col-4" action={<span className="text-xs text-slate-500">Based on the {overview?.recentOrders.length || 0} most recent orders</span>}>
+          {!overview ? <Loading label="Loading stage mix\u2026" /> : !stageCounts.length ? (
+            <EmptyState icon={PackageCheck} title="No stage activity yet">Stage progress from recent orders will appear here.</EmptyState>
+          ) : (
+            <>
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100" role="img" aria-label={stageCounts.map((item) => `${item.label}: ${item.count}`).join(', ')}>
+                {stageCounts.map((item) => (
+                  <span key={item.stage} style={{ width: `${(item.count / recentTotal) * 100}%`, backgroundColor: STAGE_BAR_COLORS[item.stage] }} className="h-full" />
+                ))}
+              </div>
+              <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
+                {stageCounts.map((item) => (
+                  <li key={item.stage} className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: STAGE_BAR_COLORS[item.stage] }} aria-hidden="true" />
+                    {item.label}<span className="font-semibold text-ink">{item.count}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </Card>
       </div>
@@ -252,6 +283,8 @@ export function StaffCatalogPage() {
   const [addOns, setAddOns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -268,40 +301,74 @@ export function StaffCatalogPage() {
     return () => { active = false; };
   }, [reload]);
 
+  useEffect(() => { setSearch(''); setCategory(''); }, [tab]);
+
   const rows = tab === 'services' ? services : addOns;
+  const categoryOf = (row) => row.category || 'Other';
+  const categories = Array.from(new Set(rows.map(categoryOf)));
+  const needle = search.trim().toLowerCase();
+  const visibleRows = rows.filter((row) => {
+    const name = (tab === 'services' ? row.name : row.itemName) || '';
+    const matchesSearch = !needle || name.toLowerCase().includes(needle) || categoryOf(row).toLowerCase().includes(needle);
+    return matchesSearch && (!category || categoryOf(row) === category);
+  });
+  const chipItems = [
+    { value: '', label: 'All', count: rows.length },
+    ...categories.map((name) => ({ value: name, label: name, count: rows.filter((row) => categoryOf(row) === name).length })),
+  ];
+  const RowIcon = tab === 'services' ? Wrench : Sparkles;
 
   return (
-    <>
+    <div className="mx-auto max-w-[980px]">
       <PageHeader eyebrow="Staff workspace" title="Services and Add-ons" description="View the active catalog your shop offers. Only the owner can change these items." />
       <Card>
-        <PillTabs
-          ariaLabel="Catalog sections"
-          value={tab}
-          onChange={(value) => setSearchParams(value === 'add-ons' ? { tab: 'add-ons' } : {}, { replace: true })}
-          items={CATALOG_TABS.map((item) => ({ ...item, count: item.value === 'services' ? services.length : addOns.length }))}
-        />
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <PillTabs
+              ariaLabel="Catalog sections"
+              value={tab}
+              onChange={(value) => setSearchParams(value === 'add-ons' ? { tab: 'add-ons' } : {}, { replace: true })}
+              items={CATALOG_TABS.map((item) => ({ ...item, count: item.value === 'services' ? services.length : addOns.length }))}
+            />
+            <div className="relative min-w-0 flex-1 sm:max-w-xs">
+              <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${tab}`} aria-label={`Search ${tab}`} className="field-input pl-10 pr-10" />
+              {search && <button type="button" onClick={() => setSearch('')} aria-label="Clear search" className="interactive-base absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-ink"><X size={15} /></button>}
+            </div>
+          </div>
+          {categories.length > 1 && <FilterChips items={chipItems} value={category} onChange={setCategory} ariaLabel="Filter by category" />}
+        </div>
         <div className="mt-5">
           {error ? <ErrorBox message={error} onRetry={() => setReload((value) => value + 1)} /> : loading ? <Loading label="Loading active catalog\u2026" /> : !rows.length ? (
             <EmptyState icon={Wrench} title={tab === 'services' ? 'No active services' : 'No active add-ons'}>Ask the shop owner to add or activate {tab === 'services' ? 'services' : 'add-ons'}.</EmptyState>
+          ) : !visibleRows.length ? (
+            <EmptyState icon={Search} title="No matches" action={<button type="button" onClick={() => { setSearch(''); setCategory(''); }} className="btn-secondary min-h-10 px-4 text-sm">Clear filters</button>}>Try a different search or category.</EmptyState>
           ) : (
-            <ul className="divide-y divide-line/70">
-              {rows.map((row) => {
+            <>
+            <ul className="max-h-[65vh] divide-y divide-line/70 overflow-y-auto">
+              {visibleRows.map((row) => {
                 const name = tab === 'services' ? row.name : row.itemName;
                 const price = tab === 'services' ? row.pricePerUnit : row.addOnPrice;
                 return (
-                  <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-ink">{name}</p>
-                      <p className="mt-0.5 text-xs text-slate-500">{row.category || 'Other'}{row.notes ? ` \u00b7 ${row.notes}` : ''}</p>
+                  <li key={row.id} className="flex min-h-[74px] flex-wrap items-center gap-3 py-3.5">
+                    <span className="stat-icon" aria-hidden="true"><RowIcon size={17} /></span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-ink" title={name}>{name}</p>
+                      <p className="mt-0.5 truncate text-xs text-slate-500" title={row.notes || categoryOf(row)}>{categoryOf(row)}{row.notes ? ` \u00b7 ${row.notes}` : ''}</p>
                     </div>
-                    <span className="text-sm font-semibold text-ink">{formatPeso(price)} <span className="font-normal text-slate-500">per {row.unit || 'unit'}</span></span>
+                    <span className="ml-auto text-right">
+                      <span className="block text-sm font-semibold tabular-nums text-ink">{formatPeso(price)}</span>
+                      <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Per {row.unit || 'unit'}</span>
+                    </span>
                   </li>
                 );
               })}
             </ul>
+            <p className="mt-3 text-xs text-slate-400">{visibleRows.length} total</p>
+            </>
           )}
         </div>
       </Card>
-    </>
+    </div>
   );
 }

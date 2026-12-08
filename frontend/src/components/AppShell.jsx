@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Building2, ClipboardList, FileCheck2, LayoutDashboard, Mail, Menu, PackageCheck,
+  Building2, ChevronRight, ClipboardList, FileCheck2, LayoutDashboard, Lock, Mail, Menu, PackageCheck,
   Plus, Store, Users, Wrench,
 } from 'lucide-react';
 import api, { apiErrorMessage } from '../api.js';
@@ -12,6 +12,8 @@ import { customerMenuForInvitations, dismissInvitationPrompt, undismissedInvitat
 import Brand from './Brand.jsx';
 import Sidebar from './Sidebar.jsx';
 import MobileDrawer from './MobileDrawer.jsx';
+import UserMenu from './UserMenu.jsx';
+import NotificationBell from './NotificationBell.jsx';
 
 const ROLE_LABEL = { PLATFORM_ADMIN: 'Platform admin', OWNER: 'Owner', STAFF: 'Staff', CUSTOMER: 'Customer' };
 
@@ -49,11 +51,115 @@ const NAV = {
 
 function humanRole(role) { return ROLE_LABEL[role] || role?.replaceAll('_', ' ') || 'Account'; }
 
+const STAFF_PAGE_NAMES = {
+  '/staff': 'Dashboard',
+  '/staff/new-order': 'New order',
+  '/staff/orders': 'Orders',
+  '/staff/unclaimed': 'Pickup Queue',
+  '/staff/services': 'Services and Add-ons',
+  '/profile': 'Profile',
+};
+function staffPageName(pathname) {
+  if (STAFF_PAGE_NAMES[pathname]) return STAFF_PAGE_NAMES[pathname];
+  if (pathname.startsWith('/staff/orders/')) return 'Order details';
+  return 'Workspace';
+}
+
+const OWNER_PAGE_NAMES = {
+  '/owner': 'Dashboard',
+  '/owner/orders': 'Orders',
+  '/owner/services': 'Services and Add-ons',
+  '/owner/add-ons': 'Services and Add-ons',
+  '/owner/staff': 'Staff',
+  '/owner/unclaimed': 'Pickup Queue',
+  '/owner/reports': 'Reports',
+  '/owner/profile': 'Shop Profile',
+  '/shop-registration': 'Registration status',
+  '/profile': 'Profile',
+};
+function ownerPageName(pathname) {
+  if (OWNER_PAGE_NAMES[pathname]) return OWNER_PAGE_NAMES[pathname];
+  if (pathname.startsWith('/owner/orders/')) return 'Order details';
+  return 'Workspace';
+}
+
+const ADMIN_PAGE_NAMES = {
+  '/admin': 'Platform overview',
+  '/admin/shops': 'Shops',
+  '/admin/users': 'Users',
+  '/profile': 'Profile',
+};
+function adminPageName(pathname) {
+  if (ADMIN_PAGE_NAMES[pathname]) return ADMIN_PAGE_NAMES[pathname];
+  if (pathname.startsWith('/admin/shops/')) return 'Shop details';
+  return 'Workspace';
+}
+
 function initialsFor(name, email) {
   const source = (name || email || 'Account').trim();
   const parts = source.split(/\s+/).filter(Boolean);
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function customerItemActive(item, location) {
+  if (item.hash) return location.pathname === item.path && location.hash === item.hash;
+  if (item.path === '/customer/orders') return location.pathname === item.path && !location.hash;
+  return location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
+}
+
+function CustomerHeader({ menu, pendingInvitations, user, onSignOut }) {
+  const location = useLocation();
+  const navRef = useRef(null);
+  const [pill, setPill] = useState({ left: 0, width: 0, ready: false });
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const active = navRef.current?.querySelector('[aria-current="page"]');
+      setPill(active
+        ? { left: active.offsetLeft, width: active.offsetWidth, ready: true }
+        : { left: 0, width: 0, ready: false });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [location.pathname, location.hash, menu.length]);
+
+  return (
+    <header className="customer-topbar">
+      <div className="customer-topbar-inner">
+        <Brand />
+        <nav ref={navRef} aria-label="Customer navigation" className="customer-nav">
+          <span
+            aria-hidden="true"
+            className={`customer-nav-pill ${pill.ready ? 'is-ready' : ''}`}
+            style={{ width: pill.width, transform: `translateX(${pill.left}px)` }}
+          />
+          {menu.map((item) => {
+            const Icon = item.icon;
+            const active = customerItemActive(item, location);
+            const badge = item.invitationBadge ? pendingInvitations.length : 0;
+            return (
+              <Link
+                key={item.label}
+                to={item.to}
+                aria-current={active ? 'page' : undefined}
+                className={`customer-nav-link ${active ? 'is-active' : ''}`}
+              >
+                <Icon size={16} aria-hidden="true" />
+                <span className="customer-nav-label">{item.label}</span>
+                {badge > 0 && <span className="sidebar-badge ml-0">{badge > 9 ? '9+' : badge}</span>}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="customer-topbar-user gap-1">
+          <NotificationBell />
+          <UserMenu variant="topbar" {...user} onSignOut={onSignOut} />
+        </div>
+      </div>
+    </header>
+  );
 }
 
 export default function AppShell({ children }) {
@@ -68,7 +174,12 @@ export default function AppShell({ children }) {
   const [promptDismissals, setPromptDismissals] = useState(0);
   const menuButtonRef = useRef(null);
   const role = session?.role || 'CUSTOMER';
-  const menu = role === 'CUSTOMER' ? customerMenuForInvitations(NAV.CUSTOMER, pendingInvitations) : NAV[role] || [];
+  const baseMenu = role === 'CUSTOMER' ? customerMenuForInvitations(NAV.CUSTOMER, pendingInvitations) : NAV[role] || [];
+  const menu = role === 'CUSTOMER' && session?.pendingShopId
+    ? baseMenu.map((item) => item.path === '/register-shop'
+      ? { ...item, label: 'Registration status', to: '/shop-registration', path: '/shop-registration', icon: FileCheck2 }
+      : item)
+    : baseMenu;
   const currentPrompt = useMemo(() => role === 'CUSTOMER' ? undismissedInvitations(pendingInvitations)[0] : null,
     [role, pendingInvitations, promptDismissals]);
   const name = session?.fullName || session?.name || firebaseUser?.displayName || 'Account';
@@ -132,12 +243,17 @@ export default function AppShell({ children }) {
   };
 
   const user = { name, email, initials, roleLabel: humanRole(role) };
+  const variant = role === 'STAFF' ? 'staff' : role === 'OWNER' ? 'owner' : role === 'PLATFORM_ADMIN' ? 'admin' : 'customer';
+  const shopName = session?.shop?.name || session?.shopName || 'Your shop';
+  const readOnlyCatalog = variant === 'staff' && location.pathname === '/staff/services';
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${variant === 'customer' ? 'customer-shell' : ''}`}>
       <Toast type={inviteToast?.type} message={inviteToast?.message} onDismiss={() => setInviteToast(null)} />
-      <Sidebar menu={menu} pendingInvitations={pendingInvitations} {...user} onSignOut={leave} />
-      <div className="app-shell-main-area">
+      {variant === 'customer'
+        ? <CustomerHeader menu={menu} pendingInvitations={pendingInvitations} user={user} onSignOut={leave} />
+        : <Sidebar menu={menu} pendingInvitations={pendingInvitations} {...user} onSignOut={leave} variant={variant} />}
+      <div className={`app-shell-main-area ${variant === 'owner' ? 'owner-canvas' : ''}`} data-variant={variant}>
         <header className="mobile-strip">
           <button
             ref={menuButtonRef}
@@ -152,9 +268,52 @@ export default function AppShell({ children }) {
           </button>
           <Brand compact />
         </header>
+        {variant === 'staff' && (
+          <div className="workspace-topbar">
+            <p className="topbar-crumb flex min-w-0 items-center gap-1.5">
+              <span>Staff workspace</span>
+              <ChevronRight size={14} aria-hidden="true" />
+              <b className="truncate">{staffPageName(location.pathname)}</b>
+            </p>
+            <div className="flex shrink-0 items-center gap-2">
+              {readOnlyCatalog ? (
+                <span className="topbar-pill topbar-pill-muted shrink-0"><Lock size={14} aria-hidden="true" /> Read-only</span>
+              ) : (
+                <span className="topbar-pill shrink-0"><span className="topbar-pill-dot" aria-hidden="true" /> <Store size={14} aria-hidden="true" /> <span className="max-w-[220px] truncate">{shopName}</span></span>
+              )}
+              <NotificationBell />
+            </div>
+          </div>
+        )}
+        {variant === 'owner' && (
+          <div className="workspace-topbar">
+            <p className="topbar-crumb flex min-w-0 items-center gap-1.5">
+              <span>Owner workspace</span>
+              <ChevronRight size={14} aria-hidden="true" />
+              <b className="truncate">{ownerPageName(location.pathname)}</b>
+            </p>
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="topbar-pill shrink-0"><span className="topbar-pill-dot" aria-hidden="true" /> <Store size={14} aria-hidden="true" /> <span className="max-w-[220px] truncate">{shopName}</span></span>
+              <NotificationBell />
+            </div>
+          </div>
+        )}
+        {variant === 'admin' && (
+          <div className="workspace-topbar">
+            <p className="topbar-crumb flex min-w-0 items-center gap-1.5">
+              <span>Platform administration</span>
+              <ChevronRight size={14} aria-hidden="true" />
+              <b className="truncate">{adminPageName(location.pathname)}</b>
+            </p>
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="topbar-pill shrink-0"><span className="topbar-pill-dot" aria-hidden="true" /> Platform admin</span>
+              <NotificationBell />
+            </div>
+          </div>
+        )}
         <main className="app-shell-main page-enter">{children}</main>
         <footer className="mt-auto border-t border-line bg-white px-4 py-4 text-xs text-slate-500 sm:px-6">
-          <div className="mx-auto max-w-[1280px]">SpindleTrack - Multi-shop laundry workspace</div>
+          <div className="mx-auto max-w-[1280px]">SpindleTrack · Multi-shop laundry workspace</div>
         </footer>
       </div>
       <MobileDrawer

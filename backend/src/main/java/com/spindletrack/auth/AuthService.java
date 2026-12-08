@@ -63,7 +63,7 @@ public class AuthService {
         // RTDB rules trust only claims minted here after resolving the authoritative Firestore account.
         users.setSessionClaims(identity.uid(), account.role(), account.shopId());
         return new AuthSessionResponse(account.id(), account.fullName(), account.email(), account.role(),
-                account.shopId(), account.shopStatus(), shop);
+                account.shopId(), account.shopStatus(), shop, account.pendingShopId());
     }
 
     public ProfileResponse getProfile(FirebasePrincipal principal) {

@@ -2,15 +2,22 @@ package com.spindletrack.auth;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -39,6 +46,17 @@ public class OwnerShopService {
      * profileImageUrl is non-null only when a profile image has been uploaded;
      * it points to the authenticated serve endpoint, not a public URL.
      */
+    /** One weekly opening-hours row. day: 0 = Monday … 6 = Sunday. */
+    public record OpenHoursEntry(
+            @Min(value = 0, message = "Day must be between 0 and 6.")
+            @Max(value = 6, message = "Day must be between 0 and 6.")
+            Integer day,
+            Boolean closed,
+            @Pattern(regexp = "([01]\\d|2[0-3]):[0-5]\\d", message = "Open time must be HH:mm.")
+            String open,
+            @Pattern(regexp = "([01]\\d|2[0-3]):[0-5]\\d", message = "Close time must be HH:mm.")
+            String close) {}
+
     public record ShopProfile(
             String id,
             String name,
@@ -49,18 +67,19 @@ public class OwnerShopService {
             Double longitude,
             String municipality,
             String province,
-            String profileImageUrl) {
+            String profileImageUrl,
+            List<OpenHoursEntry> openHours) {
 
         /** Backward-compatible compact constructor used by existing tests. */
         public ShopProfile(String id, String name, String address, String contactNumber, String status,
                 Double latitude, Double longitude) {
-            this(id, name, address, contactNumber, status, latitude, longitude, null, null, null);
+            this(id, name, address, contactNumber, status, latitude, longitude, null, null, null, null);
         }
 
         /** Compact constructor with municipality/province but no image (used by old code). */
         public ShopProfile(String id, String name, String address, String contactNumber, String status,
                 Double latitude, Double longitude, String municipality, String province) {
-            this(id, name, address, contactNumber, status, latitude, longitude, municipality, province, null);
+            this(id, name, address, contactNumber, status, latitude, longitude, municipality, province, null, null);
         }
     }
 
@@ -75,9 +94,16 @@ public class OwnerShopService {
             @DecimalMax(value =  "180.0", message = "Longitude must be between -180 and 180.")
             Double longitude,
             @Size(max = 160) String municipality,
-            @Size(max = 160) String province) {
+            @Size(max = 160) String province,
+            @Size(max = 7, message = "Provide at most one row per weekday.")
+            List<OpenHoursEntry> openHours) {
         public UpdateRequest(String name, String address, String contactNumber, Double latitude, Double longitude) {
-            this(name, address, contactNumber, latitude, longitude, null, null);
+            this(name, address, contactNumber, latitude, longitude, null, null, null);
+        }
+
+        public UpdateRequest(String name, String address, String contactNumber, Double latitude, Double longitude,
+                String municipality, String province) {
+            this(name, address, contactNumber, latitude, longitude, municipality, province, null);
         }
     }
 
@@ -106,6 +132,7 @@ public class OwnerShopService {
     public ShopProfile updateMine(String shopId, UpdateRequest request) {
         String id = requireShopId(shopId);
         validateCoordinates(request.latitude(), request.longitude());
+        List<Map<String, Object>> openHours = validateOpenHours(request.openHours());
         Firestore db = firebase.firestore();
         DocumentReference shopRef = db.collection("shops").document(id);
         FirestoreSupport.transact(db, tx -> {
@@ -120,6 +147,9 @@ public class OwnerShopService {
             fields.put("longitude", request.longitude());
             fields.put("municipality", normalizeOptionalText(request.municipality()));
             fields.put("province", normalizeOptionalText(request.province()));
+            if (openHours != null) {
+                fields.put("openHours", openHours);
+            }
             fields.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
             tx.update(shopRef, fields);
             return null;
@@ -246,6 +276,67 @@ public class OwnerShopService {
         }
     }
 
+    /**
+     * Validates weekly open hours and converts them to Firestore-friendly maps.
+     * Returns null when the caller omitted the field so existing values are preserved.
+     */
+    static List<Map<String, Object>> validateOpenHours(List<OpenHoursEntry> entries) {
+        if (entries == null) return null;
+        List<Map<String, Object>> rows = new ArrayList<>();
+        Set<Integer> seenDays = new HashSet<>();
+        for (OpenHoursEntry entry : entries) {
+            if (entry == null) continue;
+            Integer day = entry.day();
+            if (day == null || day < 0 || day > 6) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Open hours day must be between 0 and 6.");
+            }
+            if (!seenDays.add(day)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Open hours contain more than one row for the same day.");
+            }
+            boolean closed = Boolean.TRUE.equals(entry.closed());
+            String open = entry.open();
+            String close = entry.close();
+            if (!closed) {
+                if (open == null || close == null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Open and close times are required for open days.");
+                }
+                if (close.compareTo(open) <= 0) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Close time must be after open time.");
+                }
+            }
+            Map<String, Object> row = new HashMap<>();
+            row.put("day", day);
+            row.put("closed", closed);
+            row.put("open", open);
+            row.put("close", close);
+            rows.add(row);
+        }
+        rows.sort(java.util.Comparator.comparing(row -> (Integer) row.get("day")));
+        return rows;
+    }
+
+    /** Reads the stored weekly schedule; returns an empty list when none is set. */
+    static List<OpenHoursEntry> openHours(DocumentSnapshot shop) {
+        Object raw = shop.get("openHours");
+        if (!(raw instanceof List<?> list) || list.isEmpty()) return List.of();
+        List<OpenHoursEntry> entries = new ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> row)) continue;
+            Object dayValue = row.get("day");
+            Integer day = dayValue instanceof Number number ? number.intValue() : null;
+            Object closedValue = row.get("closed");
+            boolean closed = Boolean.TRUE.equals(closedValue);
+            Object openValue = row.get("open");
+            Object closeValue = row.get("close");
+            entries.add(new OpenHoursEntry(day, closed,
+                    openValue instanceof String text ? text : null,
+                    closeValue instanceof String text ? text : null));
+        }
+        entries.sort(java.util.Comparator.comparing(
+                entry -> entry.day() == null ? Integer.MAX_VALUE : entry.day()));
+        return List.copyOf(entries);
+    }
+
     private static String requireShopId(String shopId) {
         if (shopId == null || shopId.isBlank())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This owner account is not linked to a shop.");
@@ -269,7 +360,8 @@ public class OwnerShopService {
                 shop.getDouble("longitude"),
                 shop.getString("municipality"),
                 shop.getString("province"),
-                profileImageUrl(shop));
+                profileImageUrl(shop),
+                openHours(shop));
     }
 
     static String normalizeOptionalText(String value) {

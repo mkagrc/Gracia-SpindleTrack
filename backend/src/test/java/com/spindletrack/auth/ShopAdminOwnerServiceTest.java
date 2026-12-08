@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 
 import com.google.api.core.ApiFutures;
@@ -14,6 +15,8 @@ import com.google.cloud.firestore.CollectionReference;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Query;
+import com.google.cloud.firestore.QuerySnapshot;
 import com.google.cloud.firestore.Transaction;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -35,12 +38,24 @@ class ShopAdminOwnerServiceTest {
         when(db.collection("shopReviewHistory")).thenReturn(history);
         when(shops.document("shop-2")).thenReturn(shopRef);
         when(history.document()).thenReturn(historyRef);
+        CollectionReference users = mock(CollectionReference.class);
+        Query applicantQuery = mock(Query.class);
+        QuerySnapshot applicantRows = mock(QuerySnapshot.class);
+        when(db.collection("users")).thenReturn(users);
+        when(users.whereEqualTo("pendingShopId", "shop-2")).thenReturn(applicantQuery);
+        when(applicantQuery.get()).thenReturn(ApiFutures.immediateFuture(applicantRows));
+        when(applicantRows.getDocuments()).thenReturn(List.of());
+        Query ownerQuery = mock(Query.class);
+        QuerySnapshot ownerRows = mock(QuerySnapshot.class);
+        when(users.whereEqualTo("shopId", "shop-2")).thenReturn(ownerQuery);
+        when(ownerQuery.get()).thenReturn(ApiFutures.immediateFuture(ownerRows));
+        when(ownerRows.getDocuments()).thenReturn(List.of());
         when(snapshot.exists()).thenReturn(true);
         when(snapshot.getString("status")).thenReturn("PENDING");
         when(tx.get(shopRef)).thenReturn(ApiFutures.immediateFuture(snapshot));
         runTransaction(db, tx);
 
-        new AdminShopService(firebase, mock(ShopDocumentRepository.class))
+        new AdminShopService(firebase, mock(ShopDocumentRepository.class), mock(ShopDocumentPolicy.class), mock(RegistrationNotificationService.class))
                 .transition("shop-2", "REJECTED", "Missing permit", "admin-99");
 
         verify(tx).update(org.mockito.ArgumentMatchers.eq(shopRef), org.mockito.ArgumentMatchers.argThat(data ->
@@ -68,10 +83,11 @@ class ShopAdminOwnerServiceTest {
         when(snapshot.exists()).thenReturn(true);
         when(snapshot.getString("status")).thenReturn("ACTIVE");
         when(tx.get(shopRef)).thenReturn(ApiFutures.immediateFuture(snapshot));
+        when(shopRef.get()).thenReturn(ApiFutures.immediateFuture(snapshot));
         runTransaction(db, tx);
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
-                () -> new AdminShopService(firebase, mock(ShopDocumentRepository.class))
+                () -> new AdminShopService(firebase, mock(ShopDocumentRepository.class), mock(ShopDocumentPolicy.class), mock(RegistrationNotificationService.class))
                         .transition("shop-2", "APPROVED", null, "admin-99"));
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
         assertEquals("Cannot approved a shop with status ACTIVE.", error.getReason());

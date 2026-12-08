@@ -106,15 +106,32 @@ class NearbyShopDirectoryServiceTest {
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
     }
 
+    @Test
+    void activeShopsWithoutServicesAreHiddenFromNearbyResults() {
+        Fixture f = new Fixture();
+        f.addShop("shop-live", "Live Wash", "Poblacion", "ACTIVE", 10.3772, 123.9578, "Consolacion", "Cebu");
+        f.addShop("shop-empty", "Empty Wash", "Nangka", "ACTIVE", 10.3900, 123.9700, "Consolacion", "Cebu");
+        f.hideFromDirectory("shop-empty");
+
+        PublicShopDirectoryService.NearbyResult result = new PublicShopDirectoryService(f.firebase)
+                .nearbyGrouped(10.3772, 123.9578, "Consolacion", 15.0);
+
+        assertEquals(1, result.ownMunicipalityShops().size());
+        assertEquals("shop-live", result.ownMunicipalityShops().get(0).shopId());
+    }
+
     private static final class Fixture {
         final FirebaseAdminTokenVerifier firebase = mock(FirebaseAdminTokenVerifier.class);
         final List<DocumentSnapshot> activeDocs = new ArrayList<>();
+        final java.util.Set<String> bookableShopIds = new java.util.LinkedHashSet<>();
 
         Fixture() {
             Firestore db = mock(Firestore.class);
             CollectionReference shopsCollection = mock(CollectionReference.class);
+            CollectionReference svcsCollection = mock(CollectionReference.class);
             when(firebase.firestore()).thenReturn(db);
             when(db.collection("shops")).thenReturn(shopsCollection);
+            when(db.collection("services")).thenReturn(svcsCollection);
 
             Query activeQuery = mock(Query.class);
             QuerySnapshot activeSnapshot = mock(QuerySnapshot.class);
@@ -122,11 +139,25 @@ class NearbyShopDirectoryServiceTest {
             when(activeQuery.get()).thenReturn(ApiFutures.immediateFuture(activeSnapshot));
             when(activeSnapshot.getDocuments()).thenAnswer(inv -> List.copyOf(activeDocs));
 
+            Query allActiveServiceQuery = mock(Query.class);
+            QuerySnapshot allActiveServiceSnapshot = mock(QuerySnapshot.class);
+            when(svcsCollection.whereEqualTo("active", true)).thenReturn(allActiveServiceQuery);
+            when(allActiveServiceQuery.get()).thenReturn(ApiFutures.immediateFuture(allActiveServiceSnapshot));
+            when(allActiveServiceSnapshot.getDocuments()).thenAnswer(inv -> bookableShopIds.stream().map(id -> {
+                DocumentSnapshot row = mock(DocumentSnapshot.class);
+                when(row.getString("shopId")).thenReturn(id);
+                return row;
+            }).toList());
+
             DocumentReference missingRef = mock(DocumentReference.class);
             DocumentSnapshot missingDoc = mock(DocumentSnapshot.class);
             when(missingDoc.exists()).thenReturn(false);
             when(missingRef.get()).thenReturn(ApiFutures.immediateFuture(missingDoc));
             when(shopsCollection.document(anyString())).thenReturn(missingRef);
+        }
+
+        void hideFromDirectory(String id) {
+            bookableShopIds.remove(id);
         }
 
         void addShop(String id, String name, String address, String status,
@@ -144,6 +175,7 @@ class NearbyShopDirectoryServiceTest {
             when(doc.getString("province")).thenReturn(province);
             if ("ACTIVE".equals(status)) {
                 activeDocs.add(doc);
+                bookableShopIds.add(id);
             }
         }
     }

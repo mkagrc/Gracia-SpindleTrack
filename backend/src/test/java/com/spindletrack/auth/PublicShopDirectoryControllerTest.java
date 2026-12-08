@@ -33,6 +33,7 @@ class PublicShopDirectoryControllerTest {
     @MockitoBean NominatimReverseGeocoder   geocoder;
     @MockitoBean RegistrationRateLimitService rateLimit;
     @MockitoBean PublicClientAddressResolver  addressResolver;
+    @MockitoBean ShopRatingService ratings;
 
     // Required by SecurityConfig / FirebaseBearerAuthenticationFilter
     @MockitoBean FirebaseTokenVerifier verifier;

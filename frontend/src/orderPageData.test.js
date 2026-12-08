@@ -81,7 +81,7 @@ test('public shop list and detail service collections are normalized before rend
   ]);
   assert.deepEqual(normalizePublicShopList({ content: [] }), []);
   assert.deepEqual(normalizePublicShopDetail({ shopId: 'shop-1', services: {} }), {
-    shopId: 'shop-1', services: [], addOns: [],
+    shopId: 'shop-1', services: [], addOns: [], openHours: [],
   });
 });
 

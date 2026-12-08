@@ -6,5 +6,9 @@ public record ValidatedShopDocument(
         MultipartFile file,
         ShopDocumentType type,
         String originalFilename,
-        long sizeBytes) {
+        long sizeBytes,
+        ShopDocumentCategory category) {
+    public ValidatedShopDocument withCategory(ShopDocumentCategory value) {
+        return new ValidatedShopDocument(file, type, originalFilename, sizeBytes, value);
+    }
 }

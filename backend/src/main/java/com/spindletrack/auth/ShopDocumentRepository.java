@@ -86,7 +86,7 @@ public class ShopDocumentRepository {
             DocumentSnapshot docSnapshot = FirestoreSupport.await(tx.get(document));
             if (!shopSnapshot.exists() || !docSnapshot.exists()) return false;
             if (!shopId.equals(docSnapshot.getString("shopId")) || !uploadedBy.equals(docSnapshot.getString("uploadedBy"))
-                    || !"REJECTED".equals(shopSnapshot.getString("status"))) return false;
+                    || !isEditable(shopSnapshot.getString("status"))) return false;
             long count = shopSnapshot.getLong("documentCount") == null ? 0 : shopSnapshot.getLong("documentCount");
             if (count <= 1) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -96,6 +96,33 @@ public class ShopDocumentRepository {
             tx.update(shop, "documentCount", Math.max(0, count - 1), "updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
             return true;
         });
+    }
+
+    public boolean replace(String shopId, String documentId, String uploadedBy, ShopDocumentCreate replacement) {
+        Firestore db = firebase.firestore();
+        DocumentReference shop = db.collection("shops").document(shopId);
+        DocumentReference document = db.collection(COLLECTION).document(documentId);
+        return FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop));
+            DocumentSnapshot docSnapshot = FirestoreSupport.await(tx.get(document));
+            if (!shopSnapshot.exists() || !docSnapshot.exists()) return false;
+            if (!shopId.equals(docSnapshot.getString("shopId")) || !uploadedBy.equals(docSnapshot.getString("uploadedBy"))
+                    || !isEditable(shopSnapshot.getString("status"))) return false;
+            Map<String, Object> data = new HashMap<>();
+            data.put("documentType", replacement.documentType());
+            data.put("originalFilename", replacement.originalFilename());
+            data.put("storedFilename", replacement.storedFilename());
+            data.put("contentType", replacement.contentType());
+            data.put("sizeBytes", replacement.sizeBytes());
+            data.put("uploadedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            tx.update(document, data);
+            tx.update(shop, "updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            return true;
+        });
+    }
+
+    private static boolean isEditable(String status) {
+        return "REJECTED".equals(status) || "CHANGES_REQUESTED".equals(status);
     }
 
     private ShopDocumentRecord toRecord(DocumentSnapshot snapshot) {
