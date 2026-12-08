@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class OwnerShopControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean OwnerShopService shops;
+    @MockitoBean ShopRatingService ratings;
     @MockitoBean FirebaseTokenVerifier verifier;
     @MockitoBean UserAccountRepository users;
 

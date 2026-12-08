@@ -23,8 +23,12 @@ import org.springframework.web.multipart.MultipartFile;
 @PreAuthorize("hasRole('OWNER')")
 public class OwnerShopController {
     private final OwnerShopService shops;
+    private final ShopRatingService ratings;
 
-    public OwnerShopController(OwnerShopService shops) { this.shops = shops; }
+    public OwnerShopController(OwnerShopService shops, ShopRatingService ratings) {
+        this.shops = shops;
+        this.ratings = ratings;
+    }
 
     // ── Shop profile ──────────────────────────────────────────────────────────
 
@@ -38,6 +42,13 @@ public class OwnerShopController {
             @Valid @RequestBody OwnerShopService.UpdateRequest request,
             @AuthenticationPrincipal FirebasePrincipal principal) {
         return shops.updateMine(principal.shopId(), request);
+    }
+
+    /** Read-only rating summary for the signed-in owner's shop. */
+    @GetMapping("/ratings")
+    public ShopRatingService.ShopRatingSummary ratingSummary(
+            @AuthenticationPrincipal FirebasePrincipal principal) {
+        return ratings.shopSummary(principal.shopId());
     }
 
     // ── Profile image (upload / delete) ─────────────────────────────────────

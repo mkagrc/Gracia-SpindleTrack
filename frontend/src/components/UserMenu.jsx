@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronUp, LogOut, ShieldCheck, UserRound } from 'lucide-react';
+import { ChevronDown, ChevronUp, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 
-export default function UserMenu({ name, email, initials, roleLabel, onSignOut }) {
+export default function UserMenu({ name, email, initials, roleLabel, onSignOut, variant = 'sidebar' }) {
+  const topbar = variant === 'topbar';
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
@@ -37,7 +38,7 @@ export default function UserMenu({ name, email, initials, roleLabel, onSignOut }
   useEffect(() => { setOpen(false); }, [location.pathname, location.search, location.hash]);
 
   return (
-    <div ref={wrapRef} className="sidebar-user-wrap">
+    <div ref={wrapRef} className={topbar ? 'topbar-user-wrap' : 'sidebar-user-wrap'}>
       <button
         ref={buttonRef}
         type="button"
@@ -46,14 +47,16 @@ export default function UserMenu({ name, email, initials, roleLabel, onSignOut }
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); } }}
-        className="sidebar-user-button"
+        className={topbar ? 'topbar-user-button' : 'sidebar-user-button'}
       >
-        <span className="sidebar-avatar" aria-hidden="true">{initials}</span>
+        <span className={topbar ? 'topbar-avatar' : 'sidebar-avatar'} aria-hidden="true">{initials}</span>
         <span className="sidebar-user-meta">
           <span className="block truncate text-sm font-semibold text-ink">{name}</span>
           <span className="block truncate text-[11px] font-medium text-slate-500">{roleLabel}</span>
         </span>
-        <ChevronUp size={15} aria-hidden="true" className={`sidebar-user-chevron text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        {topbar
+          ? <ChevronDown size={15} aria-hidden="true" className={`sidebar-user-chevron text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+          : <ChevronUp size={15} aria-hidden="true" className={`sidebar-user-chevron text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />}
       </button>
       {open && (
         <div ref={menuRef} role="menu" aria-label="Account menu" className="user-menu-popover dropdown-in">

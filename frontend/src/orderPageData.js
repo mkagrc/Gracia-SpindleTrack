@@ -94,7 +94,19 @@ export function normalizePublicShopDetail(value) {
     ...normalizeShopRecord(source),
     services: asRecords(source.services),
     addOns: asRecords(source.addOns),
+    openHours: normalizeOpenHours(source.openHours),
   };
+}
+
+export function normalizeOpenHours(value) {
+  return asRecords(value)
+    .map((row) => ({
+      day: Number(row.day),
+      closed: Boolean(row.closed),
+      open: asText(row.open),
+      close: asText(row.close),
+    }))
+    .filter((row) => Number.isInteger(row.day) && row.day >= 0 && row.day <= 6);
 }
 
 export function normalizePublicNearbyResult(value) {

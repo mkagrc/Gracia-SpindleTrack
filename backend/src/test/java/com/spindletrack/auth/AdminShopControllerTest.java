@@ -36,12 +36,12 @@ class AdminShopControllerTest {
     @Test
     void everyAdminRouteIsForbiddenForOwnerStaffAndCustomer() throws Exception {
         List<String> gets = List.of("/api/admin/shops", "/api/admin/shops/shop-a");
-        List<String> posts = List.of("/api/admin/shops/shop-a/approve", "/api/admin/shops/shop-a/reject", "/api/admin/shops/shop-a/deactivate", "/api/admin/shops/shop-a/activate");
+        List<String> posts = List.of("/api/admin/shops/shop-a/approve", "/api/admin/shops/shop-a/reject", "/api/admin/shops/shop-a/request-changes", "/api/admin/shops/shop-a/deactivate", "/api/admin/shops/shop-a/activate");
         for (String role : List.of("OWNER", "STAFF", "CUSTOMER")) {
             for (String path : gets) mvc.perform(get(path).with(authentication(auth(role)))).andExpect(status().isForbidden());
             for (String path : posts) {
                 var request = post(path).with(authentication(auth(role)));
-                if (path.endsWith("/reject")) request.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"No permit\"}");
+                if (path.endsWith("/reject") || path.endsWith("/request-changes")) request.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"No permit\"}");
                 mvc.perform(request).andExpect(status().isForbidden());
             }
         }
@@ -54,10 +54,12 @@ class AdminShopControllerTest {
         mvc.perform(get("/api/admin/shops/shop-a").with(authentication(auth("PLATFORM_ADMIN")))).andExpect(status().isOk());
         mvc.perform(post("/api/admin/shops/shop-a/approve").with(authentication(auth("PLATFORM_ADMIN")))).andExpect(status().isOk());
         mvc.perform(post("/api/admin/shops/shop-a/reject").with(authentication(auth("PLATFORM_ADMIN"))).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Missing registration\"}")).andExpect(status().isOk());
+        mvc.perform(post("/api/admin/shops/shop-a/request-changes").with(authentication(auth("PLATFORM_ADMIN"))).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Add a clearer permit scan\"}")).andExpect(status().isOk());
         mvc.perform(post("/api/admin/shops/shop-a/deactivate").with(authentication(auth("PLATFORM_ADMIN")))).andExpect(status().isOk());
         mvc.perform(post("/api/admin/shops/shop-a/activate").with(authentication(auth("PLATFORM_ADMIN")))).andExpect(status().isOk());
         verify(shops).transition("shop-a", "APPROVED", null, "user-7");
         verify(shops).transition("shop-a", "REJECTED", "Missing registration", "user-7");
+        verify(shops).transition("shop-a", "CHANGES_REQUESTED", "Add a clearer permit scan", "user-7");
         verify(shops).transition("shop-a", "DEACTIVATED", null, "user-7");
         verify(shops).transition("shop-a", "ACTIVE", null, "user-7");
     }
@@ -66,8 +68,12 @@ class AdminShopControllerTest {
     void rejectReasonIsRequiredAndLimitedToFiveHundredCharacters() throws Exception {
         mvc.perform(post("/api/admin/shops/shop-a/reject").with(authentication(auth("PLATFORM_ADMIN"))).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"  \"}"))
                 .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/admin/shops/shop-a/request-changes").with(authentication(auth("PLATFORM_ADMIN"))).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"\"}"))
+                .andExpect(status().isBadRequest());
         String tooLong = "x".repeat(501);
         mvc.perform(post("/api/admin/shops/shop-a/reject").with(authentication(auth("PLATFORM_ADMIN"))).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + tooLong + "\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/admin/shops/shop-a/request-changes").with(authentication(auth("PLATFORM_ADMIN"))).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + tooLong + "\"}"))
                 .andExpect(status().isBadRequest());
     }
 }

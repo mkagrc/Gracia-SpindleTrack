@@ -27,7 +27,7 @@ class ShopRegistrationDocumentAccessTest {
     void setUp() {
         registrations = new ShopRegistrationService(mock(FirebaseAdminTokenVerifier.class),
                 users, new ShopRegistrationEligibility(), documents,
-                new ShopDocumentPolicy(new ShopDocumentValidator()), storage, new ShopDocumentAccessPolicy());
+                new ShopDocumentPolicy(new ShopDocumentValidator()), storage, new ShopDocumentAccessPolicy(), mock(RegistrationNotificationService.class));
         when(documents.findById("doc-a")).thenReturn(Optional.of(new ShopDocumentRecord(
                 "doc-a", "shop-7", "OTHER", "permit.pdf", "7a3e1f68-1348-42ae-b2b9-6029d4e6cd8f.pdf",
                 "application/pdf", 8L, "user-41", LocalDateTime.now())));

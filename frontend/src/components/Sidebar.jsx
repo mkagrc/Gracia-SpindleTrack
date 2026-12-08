@@ -35,11 +35,14 @@ export function SidebarLink({ item, pendingInvitations = [], onNavigate }) {
   );
 }
 
-export default function Sidebar({ menu, pendingInvitations, name, email, initials, roleLabel, onSignOut }) {
+export default function Sidebar({ menu, pendingInvitations, name, email, initials, roleLabel, onSignOut, variant }) {
+  const toned = variant === 'staff' || variant === 'owner' || variant === 'admin';
+  const caption = variant === 'admin' ? 'Platform' : 'Manage';
   return (
-    <aside className="app-sidebar" aria-label="Sidebar">
-      <div className="sidebar-brand"><Brand /></div>
+    <aside className="app-sidebar" data-variant={variant} aria-label="Sidebar">
+      <div className="sidebar-brand"><Brand onDark={toned} variant={variant} /></div>
       <nav aria-label="Main navigation" className="sidebar-nav">
+        <p className="sidebar-caption">{caption}</p>
         {menu.map((item) => (
           <SidebarLink key={item.label} item={item} pendingInvitations={pendingInvitations} />
         ))}

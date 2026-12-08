@@ -85,6 +85,10 @@ public class OrderNotificationDispatcher {
             DocumentSnapshot row = FirestoreSupport.await(event.get());
             if (row.getString("correlationId") != null && !row.getString("correlationId").isBlank())
                 correlationId = row.getString("correlationId");
+            if (row.getString("template") != null && !row.getString("template").isBlank()) {
+                dispatchTemplated(db, event, claim, eventId, correlationId, row);
+                return;
+            }
             String shopId = row.getString("shopId"), orderId = row.getString("orderId"), customerId = row.getString("customerUserId");
             DocumentSnapshot order = FirestoreSupport.await(db.collection("orders").document(orderId).get());
             if ("UNCLAIMED".equals(row.getString("eventType")) && (!order.exists()
@@ -115,6 +119,21 @@ public class OrderNotificationDispatcher {
         } catch (RuntimeException exception) {
             retry(db, event, eventId, claim, correlationId, exception);
         }
+    }
+
+    private void dispatchTemplated(Firestore db, DocumentReference event, String claim, String eventId,
+            String correlationId, DocumentSnapshot row) {
+        String email = row.getString("recipientEmail");
+        String subject = row.getString("subject");
+        String html = row.getString("html");
+        if (email == null || email.isBlank() || subject == null || html == null) {
+            complete(db, event, claim, "SKIPPED", "");
+            return;
+        }
+        String messageId = brevo.send(eventId, email, row.getString("recipientName"), subject, html,
+                row.getString("text") == null ? "" : row.getString("text"));
+        complete(db, event, claim, "SENT", messageId);
+        log.info("email_outbox_sent correlationId={}", correlationId);
     }
 
     public void retryDeadLetter(FirebasePrincipal principal, String eventId) {

@@ -6,8 +6,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class ShopRegistrationEligibility {
-    public void requireEligible(UserAccount account, boolean hasAttachedOrders) {
-        if (!"CUSTOMER".equals(account.role()) || account.shopId() != null || hasAttachedOrders) {
+    public void requireEligible(UserAccount account) {
+        if (!"CUSTOMER".equals(account.role()) || account.shopId() != null || account.pendingShopId() != null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Please use another account.");
         }
     }

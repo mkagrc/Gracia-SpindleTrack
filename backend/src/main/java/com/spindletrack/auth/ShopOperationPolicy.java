@@ -8,6 +8,9 @@ public final class ShopOperationPolicy {
         if (!"OWNER".equals(role) && !"STAFF".equals(role)) {
             return true;
         }
+        if (path != null && path.startsWith("/api/me/")) {
+            return true;
+        }
         if ("ACTIVE".equals(shopStatus)) {
             return true;
         }
@@ -29,6 +32,9 @@ public final class ShopOperationPolicy {
             return true;
         }
         if ("PUT".equals(method) && "/api/shops/mine/registration".equals(path)) {
+            return true;
+        }
+        if ("POST".equals(method) && "/api/shops/mine/registration/withdraw".equals(path)) {
             return true;
         }
         if ("DELETE".equals(method) && path != null
