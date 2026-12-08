@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronUp, LogOut, ShieldCheck, UserRound } from 'lucide-react';
+import { ChevronDown, ChevronUp, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 
-export default function UserMenu({ name, email, initials, roleLabel, onSignOut }) {
+export default function UserMenu({ name, email, initials, roleLabel, onSignOut, variant = 'sidebar', profilePath = '/profile', minimal = false }) {
+  const topbar = variant === 'topbar';
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
@@ -37,7 +38,7 @@ export default function UserMenu({ name, email, initials, roleLabel, onSignOut }
   useEffect(() => { setOpen(false); }, [location.pathname, location.search, location.hash]);
 
   return (
-    <div ref={wrapRef} className="sidebar-user-wrap">
+    <div ref={wrapRef} className={topbar ? 'topbar-user-wrap' : 'sidebar-user-wrap'}>
       <button
         ref={buttonRef}
         type="button"
@@ -46,14 +47,16 @@ export default function UserMenu({ name, email, initials, roleLabel, onSignOut }
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); } }}
-        className="sidebar-user-button"
+        className={topbar ? 'topbar-user-button' : 'sidebar-user-button'}
       >
-        <span className="sidebar-avatar" aria-hidden="true">{initials}</span>
+        <span className={topbar ? 'topbar-avatar' : 'sidebar-avatar'} aria-hidden="true">{initials}</span>
         <span className="sidebar-user-meta">
           <span className="block truncate text-sm font-semibold text-ink">{name}</span>
           <span className="block truncate text-[11px] font-medium text-slate-500">{roleLabel}</span>
         </span>
-        <ChevronUp size={15} aria-hidden="true" className={`sidebar-user-chevron text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        {topbar
+          ? <ChevronDown size={15} aria-hidden="true" className={`sidebar-user-chevron text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+          : <ChevronUp size={15} aria-hidden="true" className={`sidebar-user-chevron text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />}
       </button>
       {open && (
         <div ref={menuRef} role="menu" aria-label="Account menu" className="user-menu-popover dropdown-in">
@@ -62,23 +65,27 @@ export default function UserMenu({ name, email, initials, roleLabel, onSignOut }
             <p className="mt-0.5 truncate text-xs text-slate-500">{email}</p>
           </div>
           <div className="p-2">
-            <Link role="menuitem" to="/profile" onClick={() => close(false)} className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
-              <UserRound size={16} aria-hidden="true" /> View profile
+            <Link role="menuitem" to={profilePath} onClick={() => close(false)} className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              <UserRound size={16} aria-hidden="true" /> {minimal ? 'Profile' : 'View profile'}
             </Link>
-            <Link role="menuitem" to="/profile?changePassword=1" onClick={() => close(false)} className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
-              <ShieldCheck size={16} aria-hidden="true" /> Change password
-            </Link>
-            <div className="mx-2 my-2 rounded-xl bg-brand-50 p-3 text-xs leading-5 text-brand-900">
-              <span className="flex items-center gap-1.5 font-semibold"><ShieldCheck size={14} /> Private by design</span>
-              <p className="mt-1 text-brand-800/80">Your access is limited to the role and shop assigned to your account.</p>
-            </div>
+            {!minimal && (
+              <>
+                <Link role="menuitem" to={`${profilePath}?changePassword=1`} onClick={() => close(false)} className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                  <ShieldCheck size={16} aria-hidden="true" /> Change password
+                </Link>
+                <div className="mx-2 my-2 rounded-xl bg-brand-50 p-3 text-xs leading-5 text-brand-900">
+                  <span className="flex items-center gap-1.5 font-semibold"><ShieldCheck size={14} /> Private by design</span>
+                  <p className="mt-1 text-brand-800/80">Your access is limited to the role and shop assigned to your account.</p>
+                </div>
+              </>
+            )}
             <button
               type="button"
               role="menuitem"
               onClick={async () => { setOpen(false); await onSignOut(); }}
               className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-rose-700 hover:bg-rose-50"
             >
-              <LogOut size={16} aria-hidden="true" /> Sign out
+              <LogOut size={16} aria-hidden="true" /> {minimal ? 'Logout' : 'Sign out'}
             </button>
           </div>
         </div>

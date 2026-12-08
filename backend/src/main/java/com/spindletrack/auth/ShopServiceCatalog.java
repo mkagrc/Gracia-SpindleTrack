@@ -69,18 +69,24 @@ public class ShopServiceCatalog {
 
     public ShopService create(String shopId, ServiceRequest request) {
         String ownerShop = requireShop(shopId); validate(request);
-        Firestore db = firebase.firestore(); DocumentReference shop = db.collection("shops").document(ownerShop); DocumentReference ref = db.collection(COLLECTION).document();
-        Instant now = Instant.now(); Map<String,Object> values = values(ownerShop, request, true);
-        FirestoreSupport.transact(db, tx -> { requireActiveShop(FirestoreSupport.await(tx.get(shop))); tx.create(ref, values); return null; });
         String billing = request.billingTypeValue();
+        BigDecimal capacityKg = "PER_LOAD".equals(billing) ? request.capacityKg() : null;
+        BigDecimal minimumKg = "PER_KG".equals(billing) ? request.minimumKg() : null;
+        Firestore db = firebase.firestore(); DocumentReference shop = db.collection("shops").document(ownerShop); DocumentReference ref = db.collection(COLLECTION).document();
+        Instant now = Instant.now(); Map<String,Object> values = values(ownerShop, request, capacityKg, minimumKg, true);
+        FirestoreSupport.transact(db, tx -> { requireActiveShop(FirestoreSupport.await(tx.get(shop))); tx.create(ref, values); return null; });
         return new ShopService(ref.getId(), request.name().trim(), money(request.pricePerUnit()), derivedUnit(billing), true, now,
-                category(request.category()), billing, request.capacityKg(), request.minimumKg(), clean(request.notes()));
+                category(request.category()), billing, capacityKg, minimumKg, clean(request.notes()));
     }
 
     public ShopService update(String shopId, String serviceId, ServiceRequest request) {
-        String ownerShop = requireShop(shopId); validate(request); Firestore db = firebase.firestore();
+        String ownerShop = requireShop(shopId); validate(request);
+        String billing = request.billingTypeValue();
+        BigDecimal capacityKg = "PER_LOAD".equals(billing) ? request.capacityKg() : null;
+        BigDecimal minimumKg = "PER_KG".equals(billing) ? request.minimumKg() : null;
+        Firestore db = firebase.firestore();
         DocumentReference shop = db.collection("shops").document(ownerShop); DocumentReference ref = db.collection(COLLECTION).document(requireId(serviceId));
-        FirestoreSupport.transact(db, tx -> { requireActiveShop(FirestoreSupport.await(tx.get(shop))); DocumentSnapshot current = FirestoreSupport.await(tx.get(ref)); requireOwned(current, ownerShop); tx.update(ref, values(ownerShop, request, false)); return null; });
+        FirestoreSupport.transact(db, tx -> { requireActiveShop(FirestoreSupport.await(tx.get(shop))); DocumentSnapshot current = FirestoreSupport.await(tx.get(ref)); requireOwned(current, ownerShop); tx.update(ref, values(ownerShop, request, capacityKg, minimumKg, false)); return null; });
         return map(FirestoreSupport.await(ref.get()));
     }
 
@@ -99,16 +105,24 @@ public class ShopServiceCatalog {
                 category(snapshot.getString("category")), billing, decimal(snapshot.get("capacityKg")), decimal(snapshot.get("minimumKg")), first(snapshot.getString("notes"), ""));
     }
 
-    private static Map<String,Object> values(String shopId, ServiceRequest request, boolean create) {
-        String billing = request.billingTypeValue(); Map<String,Object> v = new HashMap<>(); v.put("shopId", shopId); v.put("name", request.name().trim()); v.put("pricePerUnit", request.pricePerUnit().doubleValue()); v.put("unit", derivedUnit(billing)); v.put("category", category(request.category())); v.put("billingType", billing); v.put("capacityKg", request.capacityKg()); v.put("minimumKg", request.minimumKg()); v.put("notes", clean(request.notes())); v.put("active", request.active() == null || request.active()); v.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp()); if (create) v.put("createdAt", com.google.cloud.firestore.FieldValue.serverTimestamp()); return v;
+    private static Map<String,Object> values(String shopId, ServiceRequest request, BigDecimal capacityKg, BigDecimal minimumKg, boolean create) {
+        String billing = request.billingTypeValue(); Map<String,Object> v = new HashMap<>(); v.put("shopId", shopId); v.put("name", request.name().trim()); v.put("pricePerUnit", request.pricePerUnit().doubleValue()); v.put("unit", derivedUnit(billing)); v.put("category", category(request.category())); v.put("billingType", billing); v.put("capacityKg", capacityKg == null ? null : capacityKg.doubleValue()); v.put("minimumKg", minimumKg == null ? null : minimumKg.doubleValue()); v.put("notes", clean(request.notes())); v.put("active", request.active() == null || request.active()); v.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp()); if (create) v.put("createdAt", com.google.cloud.firestore.FieldValue.serverTimestamp()); return v;
     }
     static void validate(ServiceRequest request) {
         if (request == null || request.pricePerUnit() == null || request.pricePerUnit().compareTo(BigDecimal.ZERO) < 0 || request.pricePerUnit().compareTo(new BigDecimal("100000.00")) > 0 || request.pricePerUnit().scale() > 2) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Price must be from 0.00 to 100000.00 and have at most 2 decimal places.");
         String billing = request.billingTypeValue(); if (!BILLING_TYPES.contains(billing)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid billing type."); if (request.category() == null || !CATEGORIES.contains(request.category())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid service category.");
-        if (request.capacityKg() != null && (request.capacityKg().compareTo(BigDecimal.ZERO) <= 0 || request.capacityKg().compareTo(new BigDecimal("999.99")) > 0 || request.capacityKg().scale() > 2)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Capacity must be greater than zero, at most 999.99, and have at most 2 decimal places.");
-        if (request.minimumKg() != null && (request.minimumKg().compareTo(BigDecimal.ZERO) <= 0 || request.minimumKg().compareTo(new BigDecimal("999.99")) > 0 || request.minimumKg().scale() > 2)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Minimum weight must be greater than zero, at most 999.99, and have at most 2 decimal places.");
-        if (request.capacityKg() != null && !"PER_LOAD".equals(billing)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Capacity is only available for per-load services.");
-        if (request.minimumKg() != null && !"PER_KG".equals(billing)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Minimum weight is only available for per-kilogram services.");
+        if ("PER_LOAD".equals(billing)) {
+            BigDecimal capacity = request.capacityKg();
+            if (capacity == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Capacity per load (kg) is required and must be greater than 0.");
+            if (capacity.compareTo(BigDecimal.ZERO) <= 0 || capacity.compareTo(new BigDecimal("100.00")) > 0 || capacity.scale() > 2)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Capacity per load (kg) must be greater than 0, no more than 100, and have at most 2 decimal places.");
+        }
+        if ("PER_KG".equals(billing)) {
+            BigDecimal minimum = request.minimumKg();
+            if (minimum == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Minimum chargeable weight (kg) is required and must be greater than 0.");
+            if (minimum.compareTo(BigDecimal.ZERO) <= 0 || minimum.compareTo(new BigDecimal("999.99")) > 0 || minimum.scale() > 2)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Minimum chargeable weight (kg) must be greater than 0, no more than 999.99, and have at most 2 decimal places.");
+        }
     }
     private static String normalizeBillingType(String value) { if (value == null) return "PER_KG"; return switch (value.toLowerCase()) { case "kg" -> "PER_KG"; case "load" -> "PER_LOAD"; case "piece" -> "PER_PIECE"; default -> value.toUpperCase(); }; }
     private static String derivedUnit(String billing) { return switch (billing) { case "PER_LOAD" -> "load"; case "PER_PIECE" -> "piece"; case "FLAT" -> "flat"; default -> "kg"; }; }

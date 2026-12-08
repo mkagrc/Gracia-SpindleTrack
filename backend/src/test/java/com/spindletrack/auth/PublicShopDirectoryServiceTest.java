@@ -101,6 +101,30 @@ class PublicShopDirectoryServiceTest {
                 .noneMatch(component -> List.of("stockOnHand", "stockDeductionPerUnit", "trackStock").contains(component.getName())));
     }
 
+    @Test
+    void searchHidesActiveShopsThatHaveNoActiveServices() {
+        ServiceFixture f = new ServiceFixture();
+        f.addShop("shop-bookable", "Bookable Wash", "Manila", "ACTIVE", null, null);
+        f.addShop("shop-empty", "Empty Wash", "Makati", "ACTIVE", null, null);
+        f.hideFromDirectory("shop-empty");
+
+        List<PublicShopDirectoryService.PublicShopSummary> results =
+                new PublicShopDirectoryService(f.firebase).search("", null, null, 0);
+
+        assertEquals(List.of("shop-bookable"), results.stream()
+                .map(PublicShopDirectoryService.PublicShopSummary::shopId).toList());
+    }
+
+    @Test
+    void detailReturnsNotFoundWhenActiveShopHasNoActiveServices() {
+        ServiceFixture f = new ServiceFixture();
+        f.addShop("shop-empty", "Empty Wash", "Manila", "ACTIVE", null, null);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> new PublicShopDirectoryService(f.firebase).detail("shop-empty"));
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+    }
+
     // ── Sorting ───────────────────────────────────────────────────────────────
 
     @Test
@@ -245,6 +269,7 @@ class PublicShopDirectoryServiceTest {
         private final List<DocumentSnapshot> activeDocs = new ArrayList<>();
         private final List<DocumentSnapshot> activeServiceDocs = new java.util.ArrayList<>();
         private final List<DocumentSnapshot> activeAddOnDocs = new java.util.ArrayList<>();
+        private final java.util.Set<String> bookableShopIds = new java.util.LinkedHashSet<>();
 
         ServiceFixture() {
             when(firebase.firestore()).thenReturn(db);
@@ -275,6 +300,15 @@ class PublicShopDirectoryServiceTest {
             when(activeSvcQuery.get()).thenReturn(ApiFutures.immediateFuture(emptySvcSnapshot));
             when(emptySvcSnapshot.getDocuments()).thenAnswer(inv -> List.copyOf(activeServiceDocs));
 
+            // Global query used by the public visibility rule: shops with >= 1 active service
+            Query allActiveServiceQuery = mock(Query.class);
+            QuerySnapshot allActiveServiceSnapshot = mock(QuerySnapshot.class);
+            when(svcsCollection.whereEqualTo(eq("active"), eq(true))).thenReturn(allActiveServiceQuery);
+            when(allActiveServiceQuery.get()).thenReturn(ApiFutures.immediateFuture(allActiveServiceSnapshot));
+            when(allActiveServiceSnapshot.getDocuments()).thenAnswer(inv -> bookableShopIds.stream()
+                    .map(ServiceFixture::serviceDocFor)
+                    .toList());
+
             Query shopAddOnQuery = mock(Query.class);
             Query activeAddOnQuery = mock(Query.class);
             QuerySnapshot emptyAddOnSnapshot = mock(QuerySnapshot.class);
@@ -303,7 +337,10 @@ class PublicShopDirectoryServiceTest {
             when(doc.getString("province")).thenReturn(province);
 
             docsByShopId.put(id, doc);
-            if ("ACTIVE".equals(status)) activeDocs.add(doc);
+            if ("ACTIVE".equals(status)) {
+                activeDocs.add(doc);
+                bookableShopIds.add(id);
+            }
 
             // Wire individual document reference for detail() calls
             DocumentReference ref = mock(DocumentReference.class);
@@ -311,8 +348,18 @@ class PublicShopDirectoryServiceTest {
             when(ref.get()).thenReturn(ApiFutures.immediateFuture(doc));
         }
 
-        void addService(String name, String unit, double price, String category) {
-            addService(name, unit, price, category, true);
+        /** Simulates an ACTIVE shop that has no active service catalog, so it stays hidden publicly. */
+        void hideFromDirectory(String id) {
+            bookableShopIds.remove(id);
+        }
+
+        private static DocumentSnapshot serviceDocFor(String shopId) {
+            DocumentSnapshot row = mock(DocumentSnapshot.class);
+            when(row.getString("shopId")).thenReturn(shopId);
+            return row;
+        }
+
+        void addService(String name, String unit, double price, String category) {            addService(name, unit, price, category, true);
         }
 
         void addService(String name, String unit, double price, String category, boolean active) {

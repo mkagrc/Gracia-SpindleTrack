@@ -69,10 +69,24 @@ public class OwnerOperationsService {
         }
     }
     public record ReadyAndClaimedResult(List<ReadyOrder> unclaimed, List<ClaimedOrder> claimed) {}
-    public record DailyMetric(String date, int orderCount, BigDecimal income) {}
-    public record MonthlyMetric(String month, int orderCount, BigDecimal income) {}
+    public record DailyMetric(String date, int orderCount, BigDecimal income, int paidOrderCount) {
+        public DailyMetric(String date, int orderCount, BigDecimal income) { this(date, orderCount, income, 0); }
+    }
+    public record MonthlyMetric(String month, int orderCount, BigDecimal income, int paidOrderCount) {
+        public MonthlyMetric(String month, int orderCount, BigDecimal income) { this(month, orderCount, income, 0); }
+    }
+    public record PaymentMethodTotal(String method, int count, BigDecimal amount) {}
+    public record ReportTransaction(String orderCode, String customerName, String serviceName,
+            String paymentMethod, BigDecimal amount, Instant paidAt) {}
     public record OwnerReport(DailyMetric today, MonthlyMetric thisMonth, List<DailyMetric> busiestDays,
-            List<DailyMetric> daily, List<MonthlyMetric> monthly, String from, String to, int year, String timezone) {
+            List<DailyMetric> daily, List<MonthlyMetric> monthly, String from, String to, int year, String timezone,
+            DailyMetric yesterday, BigDecimal rangeIncome, int rangePaidOrders, BigDecimal averageOrderValue,
+            List<PaymentMethodTotal> paymentMethods, List<ReportTransaction> transactions) {
+        public OwnerReport(DailyMetric today, MonthlyMetric thisMonth, List<DailyMetric> busiestDays,
+                List<DailyMetric> daily, List<MonthlyMetric> monthly, String from, String to, int year, String timezone) {
+            this(today, thisMonth, busiestDays, daily, monthly, from, to, year, timezone,
+                    null, BigDecimal.ZERO, 0, BigDecimal.ZERO, List.of(), List.of());
+        }
         public OwnerReport(DailyMetric today, MonthlyMetric thisMonth, List<DailyMetric> busiestDays) {
             this(today, thisMonth, busiestDays, List.of(), List.of(), null, null, 0, "Asia/Manila");
         }
@@ -193,11 +207,21 @@ public class OwnerOperationsService {
         requireActive(db, shopId);
         Map<LocalDate, Integer> ordersByDay = new HashMap<>();
         Map<LocalDate, BigDecimal> incomeByDay = new HashMap<>();
+        Map<LocalDate, Integer> paidOrdersByDay = new HashMap<>();
         Map<YearMonth, Integer> ordersByMonth = new HashMap<>();
         Map<YearMonth, BigDecimal> incomeByMonth = new HashMap<>();
+        Map<YearMonth, Integer> paidOrdersByMonth = new HashMap<>();
+        Map<String, Integer> paidCountByMethod = new HashMap<>();
+        Map<String, BigDecimal> paidAmountByMethod = new HashMap<>();
+        Map<String, DocumentSnapshot> ordersById = new HashMap<>();
+        List<ReportTransaction> transactions = new ArrayList<>();
+        BigDecimal rangeIncome = BigDecimal.ZERO;
+        int rangePaidOrders = 0;
+        LocalDate yesterday = today.minusDays(1);
 
         QuerySnapshot orders = FirestoreSupport.await(db.collection(ORDERS).whereEqualTo("shopId", shopId).get());
         for (DocumentSnapshot order : orders.getDocuments()) {
+            ordersById.put(order.getId(), order);
             LocalDateTime created = FirestoreSupport.dateTime(order.get("createdAt"));
             if (created == null) continue;
             LocalDate date = localDate(created, zone);
@@ -213,31 +237,64 @@ public class OwnerOperationsService {
             if (paidAt == null) continue;
             BigDecimal amount = Money.fromFirestore(payment.get("amountCentavos"), payment.get("amount"));
             LocalDate date = localDate(paidAt, zone);
+            YearMonth month = YearMonth.from(date);
             incomeByDay.merge(date, amount, BigDecimal::add);
-            incomeByMonth.merge(YearMonth.from(date), amount, BigDecimal::add);
+            incomeByMonth.merge(month, amount, BigDecimal::add);
+            paidOrdersByDay.merge(date, 1, Integer::sum);
+            paidOrdersByMonth.merge(month, 1, Integer::sum);
+            if (date.isBefore(rangeFrom) || date.isAfter(rangeTo)) continue;
+            DocumentSnapshot order = payment.getString("orderId") == null ? null : ordersById.get(payment.getString("orderId"));
+            String method = payment.getString("method");
+            if (method == null || method.isBlank()) method = order == null ? null : order.getString("paymentMethod");
+            if (method == null || method.isBlank()) method = "OTHER";
+            paidCountByMethod.merge(method, 1, Integer::sum);
+            paidAmountByMethod.merge(method, amount, BigDecimal::add);
+            rangeIncome = rangeIncome.add(amount);
+            rangePaidOrders++;
+            if (order != null) {
+                transactions.add(new ReportTransaction(order.getString("orderCode"), order.getString("customerName"),
+                        order.getString("serviceName"), method, amount, paidAt.toInstant(ZoneOffset.UTC)));
+            } else {
+                transactions.add(new ReportTransaction(null, null, null, method, amount, paidAt.toInstant(ZoneOffset.UTC)));
+            }
         }
+        transactions.sort(Comparator.comparing(ReportTransaction::paidAt, Comparator.nullsLast(Comparator.reverseOrder())));
 
         List<DailyMetric> daily = new ArrayList<>();
         for (LocalDate d = rangeFrom; !d.isAfter(rangeTo); d = d.plusDays(1)) {
-            daily.add(new DailyMetric(d.toString(), ordersByDay.getOrDefault(d, 0), incomeByDay.getOrDefault(d, BigDecimal.ZERO)));
+            daily.add(new DailyMetric(d.toString(), ordersByDay.getOrDefault(d, 0),
+                    incomeByDay.getOrDefault(d, BigDecimal.ZERO), paidOrdersByDay.getOrDefault(d, 0)));
         }
         List<MonthlyMetric> monthly = new ArrayList<>();
         for (int month = 1; month <= 12; month++) {
             YearMonth ym = YearMonth.of(reportYear, month);
-            monthly.add(new MonthlyMetric(ym.toString(), ordersByMonth.getOrDefault(ym, 0), incomeByMonth.getOrDefault(ym, BigDecimal.ZERO)));
+            monthly.add(new MonthlyMetric(ym.toString(), ordersByMonth.getOrDefault(ym, 0),
+                    incomeByMonth.getOrDefault(ym, BigDecimal.ZERO), paidOrdersByMonth.getOrDefault(ym, 0)));
         }
         List<DailyMetric> busiest = new ArrayList<>();
         for (LocalDate d = today.minusDays(29); !d.isAfter(today); d = d.plusDays(1)) {
             int count = ordersByDay.getOrDefault(d, 0);
-            if (count > 0) busiest.add(new DailyMetric(d.toString(), count, incomeByDay.getOrDefault(d, BigDecimal.ZERO)));
+            if (count > 0) busiest.add(new DailyMetric(d.toString(), count,
+                    incomeByDay.getOrDefault(d, BigDecimal.ZERO), paidOrdersByDay.getOrDefault(d, 0)));
         }
         busiest.sort(Comparator.comparingInt(DailyMetric::orderCount).reversed().thenComparing(DailyMetric::date));
+        List<PaymentMethodTotal> paymentMethods = new ArrayList<>();
+        paidAmountByMethod.forEach((method, amount) ->
+                paymentMethods.add(new PaymentMethodTotal(method, paidCountByMethod.getOrDefault(method, 0), amount)));
+        paymentMethods.sort(Comparator.comparing(PaymentMethodTotal::amount).reversed());
+        BigDecimal averageOrderValue = rangePaidOrders == 0 ? BigDecimal.ZERO
+                : rangeIncome.divide(BigDecimal.valueOf(rangePaidOrders), 2, java.math.RoundingMode.HALF_UP);
         YearMonth thisMonth = YearMonth.from(today);
         return new OwnerReport(
-                new DailyMetric(today.toString(), ordersByDay.getOrDefault(today, 0), incomeByDay.getOrDefault(today, BigDecimal.ZERO)),
-                new MonthlyMetric(thisMonth.toString(), ordersByMonth.getOrDefault(thisMonth, 0), incomeByMonth.getOrDefault(thisMonth, BigDecimal.ZERO)),
+                new DailyMetric(today.toString(), ordersByDay.getOrDefault(today, 0),
+                        incomeByDay.getOrDefault(today, BigDecimal.ZERO), paidOrdersByDay.getOrDefault(today, 0)),
+                new MonthlyMetric(thisMonth.toString(), ordersByMonth.getOrDefault(thisMonth, 0),
+                        incomeByMonth.getOrDefault(thisMonth, BigDecimal.ZERO), paidOrdersByMonth.getOrDefault(thisMonth, 0)),
                 List.copyOf(busiest.stream().limit(5).toList()), List.copyOf(daily), List.copyOf(monthly),
-                rangeFrom.toString(), rangeTo.toString(), reportYear, zone.getId());
+                rangeFrom.toString(), rangeTo.toString(), reportYear, zone.getId(),
+                new DailyMetric(yesterday.toString(), ordersByDay.getOrDefault(yesterday, 0),
+                        incomeByDay.getOrDefault(yesterday, BigDecimal.ZERO), paidOrdersByDay.getOrDefault(yesterday, 0)),
+                rangeIncome, rangePaidOrders, averageOrderValue, List.copyOf(paymentMethods), List.copyOf(transactions));
     }
 
     private static LocalDate localDate(LocalDateTime utcDateTime, ZoneId zone) {

@@ -79,7 +79,8 @@ class ShopServiceCatalogTest {
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class, () ->
                 new ShopServiceCatalog(firebase).update("shop-A", "service-id-not-numeric",
-                        new ShopServiceCatalog.ServiceRequest("Changed", java.math.BigDecimal.ONE, "kg")));
+                        new ShopServiceCatalog.ServiceRequest("Changed", java.math.BigDecimal.ONE, "kg", "Other",
+                                "PER_KG", null, new java.math.BigDecimal("1.00"), "", true)));
 
         assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
         verify(transaction, never()).update(any(DocumentReference.class), any());
@@ -95,9 +96,10 @@ class ShopServiceCatalogTest {
                     ShopServiceCatalog.validate(new ShopServiceCatalog.ServiceRequest("Wash", invalid, "kg")));
             assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
         }
-        ShopServiceCatalog.validate(new ShopServiceCatalog.ServiceRequest("Promotion", java.math.BigDecimal.ZERO, "kg"));
+        ShopServiceCatalog.validate(new ShopServiceCatalog.ServiceRequest("Promotion", java.math.BigDecimal.ZERO, "kg", "Other",
+                "PER_KG", null, new java.math.BigDecimal("1.00"), "", true));
         assertThrows(ResponseStatusException.class, () -> ShopServiceCatalog.validate(
-                new ShopServiceCatalog.ServiceRequest("Wash", java.math.BigDecimal.ONE, "kg", null,
+                new ShopServiceCatalog.ServiceRequest("Wash", java.math.BigDecimal.ONE, "kg", "Wash",
                         "PER_KG", null, null, "", true)));
         for (java.math.BigDecimal invalidMetadata : List.of(java.math.BigDecimal.ZERO,
                 new java.math.BigDecimal("1.001"), new java.math.BigDecimal("1000.00"))) {
@@ -110,6 +112,21 @@ class ShopServiceCatalogTest {
                         "PER_KG", null, new java.math.BigDecimal("1.001"), "", true)));
         assertThrows(ResponseStatusException.class, () -> catalog.update("shop-string-A", "service-id",
                 new ShopServiceCatalog.ServiceRequest("Wash", new java.math.BigDecimal("100000.001"), "kg")));
+    }
+
+    @Test
+    void perKgServiceRequiresPositiveMinimumChargeableWeight() {
+        ResponseStatusException missing = assertThrows(ResponseStatusException.class, () ->
+                ShopServiceCatalog.validate(new ShopServiceCatalog.ServiceRequest("Wash", java.math.BigDecimal.ONE, "kg", "Wash",
+                        "PER_KG", null, null, "", true)));
+        assertEquals(HttpStatus.BAD_REQUEST, missing.getStatusCode());
+        assertEquals("Minimum chargeable weight (kg) is required and must be greater than 0.", missing.getReason());
+
+        ResponseStatusException zero = assertThrows(ResponseStatusException.class, () ->
+                ShopServiceCatalog.validate(new ShopServiceCatalog.ServiceRequest("Wash", java.math.BigDecimal.ONE, "kg", "Wash",
+                        "PER_KG", null, java.math.BigDecimal.ZERO, "", true)));
+        assertEquals(HttpStatus.BAD_REQUEST, zero.getStatusCode());
+        assertEquals("Minimum chargeable weight (kg) must be greater than 0, no more than 999.99, and have at most 2 decimal places.", zero.getReason());
     }
 
     private static QueryDocumentSnapshot service(String id, String name, boolean active) {

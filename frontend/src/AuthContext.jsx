@@ -51,7 +51,7 @@ export function AuthProvider({ children }) {
     const existing = inFlight.current.get(user.uid);
     if (existing) return existing;
 
-    const request = api.post('/api/auth/session')
+    const request = api.post('/api/auth/session', null, { timeout: 20000 })
       .then(({ data }) => {
         sessionUid.current = user.uid;
         setSession(data);
@@ -96,6 +96,15 @@ export function AuthProvider({ children }) {
     setLoading(true);
     syncSession(user).catch(() => {}).finally(() => setLoading(false));
   }), [syncSession]);
+
+  useEffect(() => {
+    if (!loading) return undefined;
+    const timer = window.setTimeout(() => {
+      setLoading(false);
+      setSessionError((current) => current || 'Checking your account is taking longer than expected. Refresh the page to try again.');
+    }, 15000);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
 
   useEffect(() => {
     if (!firebaseUser || !session || sessionUid.current !== firebaseUser.uid) return undefined;

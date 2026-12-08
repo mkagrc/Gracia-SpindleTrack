@@ -37,14 +37,16 @@ public class PublicShopDirectoryService {
             String municipality,
             String province,
             BigDecimal distanceKm,
-            String profileImageUrl) {
+            String profileImageUrl,
+            Double ratingAverage,
+            int ratingCount) {
         public PublicShopSummary(String shopId, String name, String address, String contactNumber,
                 Double latitude, Double longitude, BigDecimal distanceKm) {
-            this(shopId, name, address, contactNumber, latitude, longitude, null, null, distanceKm, null);
+            this(shopId, name, address, contactNumber, latitude, longitude, null, null, distanceKm, null, null, 0);
         }
     }
 
-    /** Public shop detail: same as summary plus active services. */
+    /** Public shop detail: same as summary plus active services and weekly open hours. */
     public record PublicShopDetail(
             String shopId,
             String name,
@@ -56,10 +58,13 @@ public class PublicShopDirectoryService {
             String province,
             List<PublicServiceEntry> services,
             List<PublicAddOnEntry> addOns,
-            String profileImageUrl) {
+            String profileImageUrl,
+            List<OwnerShopService.OpenHoursEntry> openHours,
+            Double ratingAverage,
+            int ratingCount) {
         public PublicShopDetail(String shopId, String name, String address, String contactNumber,
                 Double latitude, Double longitude, List<PublicServiceEntry> services) {
-            this(shopId, name, address, contactNumber, latitude, longitude, null, null, services, List.of(), null);
+            this(shopId, name, address, contactNumber, latitude, longitude, null, null, services, List.of(), null, List.of(), null, 0);
         }
     }
 
@@ -70,9 +75,10 @@ public class PublicShopDirectoryService {
             String category,
             String billingType,
             BigDecimal capacityKg,
+            BigDecimal minimumKg,
             String notes) {
         public PublicServiceEntry(String name, String unit, BigDecimal referencePrice) {
-            this(name, unit, referencePrice, "Other", OrderPricing.billingType(null, unit), null, "");
+            this(name, unit, referencePrice, "Other", OrderPricing.billingType(null, unit), null, null, "");
         }
     }
 
@@ -89,7 +95,16 @@ public class PublicShopDirectoryService {
             String municipality,
             String province,
             BigDecimal distanceKm,
-            String profileImageUrl) {}
+            String profileImageUrl,
+            Double ratingAverage,
+            int ratingCount) {
+        public NearbyShopSummary(String shopId, String name, String address, String contactNumber,
+                Double latitude, Double longitude, String municipality, String province,
+                BigDecimal distanceKm, String profileImageUrl) {
+            this(shopId, name, address, contactNumber, latitude, longitude, municipality, province,
+                    distanceKm, profileImageUrl, null, 0);
+        }
+    }
 
     /** One nearby municipality/city group in the grouped nearby search response. */
     public record MunicipalityGroup(String municipality, List<NearbyShopSummary> shops) {}
@@ -141,11 +156,13 @@ public class PublicShopDirectoryService {
         Firestore db = firebase.firestore();
         QuerySnapshot snapshot = FirestoreSupport.await(
                 db.collection("shops").whereEqualTo("status", "ACTIVE").get());
+        java.util.Set<String> bookableShopIds = shopIdsWithActiveServices(db);
 
         List<PublicShopSummary> results = new ArrayList<>();
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase();
 
         for (DocumentSnapshot doc : snapshot.getDocuments()) {
+            if (!bookableShopIds.contains(doc.getId())) continue;
             String name    = doc.getString("name");
             String address = doc.getString("address");
             if (name == null) name = "";
@@ -169,7 +186,9 @@ public class PublicShopDirectoryService {
                     doc.getString("municipality"),
                     doc.getString("province"),
                     distance,
-                    OwnerShopService.profileImageUrl(doc)));
+                    OwnerShopService.profileImageUrl(doc),
+                    ShopRatingService.averageOf(doc),
+                    ShopRatingService.countOf(doc)));
         }
 
         // Sort: by distance when caller gave coords; else alphabetically by name
@@ -211,9 +230,12 @@ public class PublicShopDirectoryService {
             if (svc.getString("name") == null) continue;
             ShopServiceCatalog.ShopService service = ShopServiceCatalog.map(svc);
             services.add(new PublicServiceEntry(service.name(), service.unit(), service.pricePerUnit(),
-                    service.category(), service.billingType(), service.capacityKg(), service.notes()));
+                    service.category(), service.billingType(), service.capacityKg(), service.minimumKg(), service.notes()));
         }
         services.sort(Comparator.comparing(PublicServiceEntry::name, String.CASE_INSENSITIVE_ORDER));
+        if (services.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shop was not found.");
+        }
 
         QuerySnapshot addOnsSnapshot = FirestoreSupport.await(db.collection("addOns")
                 .whereEqualTo("shopId", shopId).whereEqualTo("active", true).get());
@@ -235,7 +257,10 @@ public class PublicShopDirectoryService {
                 shop.getString("municipality"),
                 shop.getString("province"),
                 List.copyOf(services), List.copyOf(addOns),
-                OwnerShopService.profileImageUrl(shop));
+                OwnerShopService.profileImageUrl(shop),
+                OwnerShopService.openHours(shop),
+                ShopRatingService.averageOf(shop),
+                ShopRatingService.countOf(shop));
     }
 
     /**
@@ -264,12 +289,14 @@ public class PublicShopDirectoryService {
         Firestore db = firebase.firestore();
         QuerySnapshot snapshot = FirestoreSupport.await(
                 db.collection("shops").whereEqualTo("status", "ACTIVE").get());
+        java.util.Set<String> bookableShopIds = shopIdsWithActiveServices(db);
 
         List<NearbyShopSummary> ownShops = new ArrayList<>();
         Map<String, List<NearbyShopSummary>> nearbyByMuni = new LinkedHashMap<>();
         Map<String, BigDecimal> sortDistanceByShopId = new java.util.HashMap<>();
 
         for (DocumentSnapshot doc : snapshot.getDocuments()) {
+            if (!bookableShopIds.contains(doc.getId())) continue;
             String name = nullToEmpty(doc.getString("name"));
             String address = nullToEmpty(doc.getString("address"));
             String contact = nullToEmpty(doc.getString("contactNumber"));
@@ -302,7 +329,9 @@ public class PublicShopDirectoryService {
                     shopLat, shopLng,
                     shopMuni != null ? shopMuni : OwnerShopService.normalizeOptionalText(rawShopMuni),
                     shopProv, displayDistance,
-                    OwnerShopService.profileImageUrl(doc));
+                    OwnerShopService.profileImageUrl(doc),
+                    ShopRatingService.averageOf(doc),
+                    ShopRatingService.countOf(doc));
             if (sortDistance != null) {
                 sortDistanceByShopId.put(doc.getId(), sortDistance);
             }
@@ -380,5 +409,17 @@ public class PublicShopDirectoryService {
 
     private static String nullToEmpty(String value) {
         return value == null ? "" : value;
+    }
+
+    /** A shop is publicly bookable only when it has at least one active service. */
+    private static java.util.Set<String> shopIdsWithActiveServices(Firestore db) {
+        QuerySnapshot services = FirestoreSupport.await(
+                db.collection("services").whereEqualTo("active", true).get());
+        java.util.Set<String> shopIds = new java.util.HashSet<>();
+        for (DocumentSnapshot service : services.getDocuments()) {
+            String shopId = service.getString("shopId");
+            if (shopId != null) shopIds.add(shopId);
+        }
+        return shopIds;
     }
 }

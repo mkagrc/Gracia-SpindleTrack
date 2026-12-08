@@ -58,12 +58,13 @@ public class AuthService {
 
         AuthSessionResponse.ShopInfo shop = null;
         if (account.shopId() != null && ("OWNER".equals(account.role()) || "STAFF".equals(account.role()))) {
-            shop = new AuthSessionResponse.ShopInfo(account.shopId(), users.findShopName(account.shopId()).orElse(""), account.shopStatus());
+            shop = new AuthSessionResponse.ShopInfo(account.shopId(), users.findShopName(account.shopId()).orElse(""),
+                    account.shopStatus(), users.findShopImageUrl(account.shopId()).orElse(null));
         }
         // RTDB rules trust only claims minted here after resolving the authoritative Firestore account.
         users.setSessionClaims(identity.uid(), account.role(), account.shopId());
         return new AuthSessionResponse(account.id(), account.fullName(), account.email(), account.role(),
-                account.shopId(), account.shopStatus(), shop);
+                account.shopId(), account.shopStatus(), shop, account.pendingShopId());
     }
 
     public ProfileResponse getProfile(FirebasePrincipal principal) {

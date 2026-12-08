@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { KeyRound, Mail, Save, ShieldCheck, UserRound } from 'lucide-react';
+import {
+  BadgeCheck, Check, Clock3, Eye, EyeOff, KeyRound, LoaderCircle, Mail, MapPin, Phone, Save, ShieldCheck, UserRound, X,
+} from 'lucide-react';
 import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import Toast from './Toast.jsx';
-import { Card, PageHeader } from './components/BentoUI.jsx';
+import { Card } from './components/BentoUI.jsx';
 import {
   GOOGLE_ONLY_PASSWORD_MESSAGE,
   friendlyPasswordError,
@@ -12,15 +14,28 @@ import {
   validateNewPassword,
 } from './passwordAuth.js';
 
-const inputClass =
-  'field-input mt-1.5';
+const inputClass = 'field-input mt-1.5';
 const prettyRole = (role) =>
   (role || 'Account').replaceAll('_', ' ').replace(/\b\w/g, (l) => l.toUpperCase());
 const displayDate = (value) =>
   value
     ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'long' }).format(new Date(value))
     : 'Not available';
+const displayDateTime = (value) => {
+  if (!value) return 'Not available';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime())
+    ? 'Not available'
+    : new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short' }).format(parsed);
+};
 const initialOf = (value) => (value || 'A').trim().charAt(0).toUpperCase();
+
+const ROLE_EYEBROW = {
+  PLATFORM_ADMIN: 'Platform administration',
+  OWNER: 'Owner workspace',
+  STAFF: 'Staff workspace',
+  CUSTOMER: 'Customer account',
+};
 
 function Field({ label, value, onChange, ...props }) {
   return (
@@ -31,30 +46,104 @@ function Field({ label, value, onChange, ...props }) {
   );
 }
 
-// ── Inline change-password form ───────────────────────────────────────────────
-function ChangePasswordForm({ firebaseUser }) {
+function passwordChecks(value) {
+  const password = String(value || '');
+  return [
+    { key: 'length', label: 'At least 8 characters', ok: password.length >= 8 },
+    { key: 'upper', label: 'One uppercase letter', ok: /[A-Z]/.test(password) },
+    { key: 'number', label: 'One number', ok: /\d/.test(password) },
+    { key: 'symbol', label: 'One symbol', ok: /[^A-Za-z0-9]/.test(password) },
+  ];
+}
+
+function PasswordField({ id, label, value, onChange, autoComplete, visible, onToggle }) {
+  return (
+    <label className="block text-sm font-medium text-slate-700" htmlFor={id}>
+      {label}
+      <span className="relative mt-1.5 block">
+        <input
+          id={id}
+          type={visible ? 'text' : 'password'}
+          value={value}
+          onChange={onChange}
+          autoComplete={autoComplete}
+          className="field-input pr-11"
+        />
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          aria-pressed={visible}
+          className="absolute right-1 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+        >
+          {visible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+        </button>
+      </span>
+    </label>
+  );
+}
+
+// ── Change-password modal ─────────────────────────────────────────────────────
+function ChangePasswordModal({ firebaseUser, onClose, onSuccess }) {
   const { changeEmailPassword, sendPasswordResetLink } = useAuth();
+  const dialogRef = useRef(null);
   const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' });
+  const [visible, setVisible] = useState({ current: false, next: false, confirm: false });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState(null);
   const [resetBusy, setResetBusy] = useState(false);
   const [resetError, setResetError] = useState('');
   const [resetMessage, setResetMessage] = useState('');
 
-  const set = (key) => (e) => setPasswords((v) => ({ ...v, [key]: e.target.value }));
   const googleOnly = !isEmailPasswordUser(firebaseUser);
+  const checks = passwordChecks(passwords.next);
+  const passed = checks.filter((item) => item.ok).length;
+  const strength = passed <= 1 ? 'Weak' : passed < 4 ? 'Fair' : 'Strong';
+  const matches = passwords.confirm.length > 0 && passwords.next === passwords.confirm;
+  const valid = !googleOnly
+    && passwords.current.length > 0
+    && passed === 4
+    && matches;
 
-  const submit = async (e) => {
-    e.preventDefault();
+  const set = (key) => (event) => setPasswords((value) => ({ ...value, [key]: event.target.value }));
+  const toggle = (key) => () => setVisible((value) => ({ ...value, [key]: !value[key] }));
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const previous = document.activeElement;
+    const node = dialogRef.current;
+    const focusables = () => Array.from(
+      node?.querySelectorAll('button, input, [href], select, textarea, [tabindex]:not([tabindex="-1"])') || [],
+    ).filter((element) => !element.disabled);
+    focusables()[0]?.focus();
+    const onKey = (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); onCloseRef.current(); return; }
+      if (event.key !== 'Tab') return;
+      const items = focusables();
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      previous?.focus?.();
+    };
+  }, []);
+
+  const submit = async (event) => {
+    event.preventDefault();
     if (!passwords.current) { setError('Enter your current password.'); return; }
     const validation = validateNewPassword(passwords.current, passwords.next, passwords.confirm);
     if (validation) { setError(validation); return; }
+    if (passed !== 4) { setError('Meet every password requirement before continuing.'); return; }
     setBusy(true); setError('');
     try {
       await changeEmailPassword(passwords.current, passwords.next);
-      setPasswords({ current: '', next: '', confirm: '' });
-      setToast({ type: 'success', message: 'Your password was updated.' });
+      onSuccess();
     } catch (reason) {
       setError(friendlyPasswordError(reason));
     } finally {
@@ -76,93 +165,129 @@ function ChangePasswordForm({ firebaseUser }) {
   };
 
   return (
-    <div>
-      <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
-
-      {googleOnly ? (
-        <div className="space-y-4">
-          <p className="rounded-2xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900">
-            {GOOGLE_ONLY_PASSWORD_MESSAGE}
-          </p>
-          <button
-            type="button"
-            onClick={sendSetPasswordLink}
-            disabled={resetBusy}
-            className="btn-secondary min-h-11 w-full sm:w-auto"
-          >
-            <Mail size={16} />
-            {resetBusy ? 'Sending…' : 'Set a password'}
+    <div
+      className="profile-modal-backdrop"
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="change-password-title" className="profile-modal">
+        <div className="profile-modal-head">
+          <span className="profile-modal-icon" aria-hidden="true"><KeyRound size={19} /></span>
+          <div className="min-w-0 flex-1">
+            <h2 id="change-password-title" className="text-lg font-bold text-[#0A1F3C]">Change password</h2>
+            <p className="mt-0.5 text-xs leading-5 text-slate-500">Update the password used to sign in to SpindleTrack.</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close change password dialog" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600">
+            <X size={18} aria-hidden="true" />
           </button>
-          {resetMessage && (
-            <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
-              {resetMessage}
-            </p>
-          )}
-          {resetError && (
-            <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
-              {resetError}
-            </p>
+        </div>
+
+        {googleOnly ? (
+          <div className="profile-modal-body space-y-4">
+            <p className="rounded-2xl border border-sky-100 bg-sky-50 p-4 text-sm leading-6 text-sky-900">{GOOGLE_ONLY_PASSWORD_MESSAGE}</p>
+            <button type="button" onClick={sendSetPasswordLink} disabled={resetBusy} className="btn-secondary min-h-11 w-full">
+              <Mail size={16} aria-hidden="true" />
+              {resetBusy ? 'Sending…' : 'Send set-password email'}
+            </button>
+            {resetMessage && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{resetMessage}</p>}
+            {resetError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{resetError}</p>}
+          </div>
+        ) : (
+          <form id="change-password-form" onSubmit={submit} className="profile-modal-body space-y-4">
+            {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+            <PasswordField id="current-password" label="Current password" value={passwords.current} onChange={set('current')} autoComplete="current-password" visible={visible.current} onToggle={toggle('current')} />
+            <PasswordField id="new-password" label="New password" value={passwords.next} onChange={set('next')} autoComplete="new-password" visible={visible.next} onToggle={toggle('next')} />
+
+            <div>
+              <div className="flex items-center justify-between text-xs font-semibold">
+                <span className="text-slate-500">Password strength</span>
+                <span className={strength === 'Strong' ? 'text-emerald-700' : strength === 'Fair' ? 'text-amber-700' : 'text-rose-700'} aria-live="polite">{strength}</span>
+              </div>
+              <div className="profile-strength-track mt-1.5" role="presentation">
+                <span className={`profile-strength-fill is-${strength.toLowerCase()}`} style={{ width: `${(passed / 4) * 100}%` }} />
+              </div>
+              <ul className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
+                {checks.map((item) => (
+                  <li key={item.key} className={`profile-check ${item.ok ? 'is-met' : ''}`}>
+                    <Check size={13} aria-hidden="true" />{item.label}
+                  </li>
+                ))}
+                <li className={`profile-check ${matches ? 'is-met' : ''}`}><Check size={13} aria-hidden="true" />Passwords match</li>
+              </ul>
+            </div>
+
+            <PasswordField id="confirm-password" label="Confirm new password" value={passwords.confirm} onChange={set('confirm')} autoComplete="new-password" visible={visible.confirm} onToggle={toggle('confirm')} />
+          </form>
+        )}
+
+        <div className="profile-modal-footer">
+          <button type="button" onClick={onClose} className="btn-secondary min-h-11 px-4 text-sm">Cancel</button>
+          {!googleOnly && (
+            <button type="submit" form="change-password-form" disabled={!valid || busy} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0A1F3C] px-5 text-sm font-semibold text-white transition hover:bg-[#123A6B] disabled:cursor-not-allowed disabled:opacity-50">
+              {busy ? <><LoaderCircle size={16} className="animate-spin" aria-hidden="true" />Updating…</> : 'Update password'}
+            </button>
           )}
         </div>
-      ) : (
-        <form onSubmit={submit} className="space-y-4">
-          {error && (
-            <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
-              {error}
-            </p>
-          )}
-          <Field
-            label="Current password"
-            type="password"
-            autoComplete="current-password"
-            value={passwords.current}
-            onChange={set('current')}
-          />
-          <Field
-            label="New password"
-            type="password"
-            autoComplete="new-password"
-            value={passwords.next}
-            onChange={set('next')}
-          />
-          <p className="-mt-2 text-xs text-slate-500">
-            At least 8 characters with one letter and one number.
-          </p>
-          <Field
-            label="Confirm new password"
-            type="password"
-            autoComplete="new-password"
-            value={passwords.confirm}
-            onChange={set('confirm')}
-          />
-          <button type="submit" disabled={busy} className="btn-primary min-h-11 w-full sm:w-auto">
-            <KeyRound size={16} />
-            {busy ? 'Updating…' : 'Change password'}
-          </button>
-        </form>
-      )}
+      </div>
     </div>
   );
 }
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function ProfilePage() {
-  const { session, firebaseUser } = useAuth();
+  const { session, firebaseUser, syncSession } = useAuth();
   const [searchParams] = useSearchParams();
-  const securityRef = useRef(null);
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({ fullName: '', mobileNumber: '', address: '' });
+  const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [stats, setStats] = useState(null);
 
   const changePasswordRequested = searchParams.get('changePassword') === '1';
+  const isAdmin = session?.role === 'PLATFORM_ADMIN';
 
   useEffect(() => {
-    if (!changePasswordRequested) return;
-    securityRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [changePasswordRequested, loading]);
+    if (changePasswordRequested) setPasswordOpen(true);
+  }, [changePasswordRequested]);
+
+  useEffect(() => {
+    if (!isAdmin) return undefined;
+    let active = true;
+    const load = async () => {
+      try {
+        const [shopsResponse, usersResponse] = await Promise.all([
+          api.get('/api/admin/shops', { params: { page: 0 } }),
+          api.get('/api/admin/users', { params: { page: 0 } }),
+        ]);
+        const first = shopsResponse.data || {};
+        let shops = Array.isArray(first.content) ? first.content : [];
+        const size = first.size || 20;
+        const total = first.totalElements || shops.length;
+        const pages = Math.min(25, Math.max(1, Math.ceil(total / size)));
+        if (pages > 1) {
+          const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, index) => (
+            api.get('/api/admin/shops', { params: { page: index + 1 } })
+              .then(({ data }) => (Array.isArray(data?.content) ? data.content : []))
+              .catch(() => [])
+          )));
+          shops = [...shops, ...rest.flat()];
+        }
+        if (!active) return;
+        setStats({
+          shops: total,
+          users: usersResponse.data?.totalElements || 0,
+          orders: shops.reduce((sum, shop) => sum + (Number(shop.orderCount) || 0), 0),
+        });
+      } catch {
+        if (active) setStats(null);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [isAdmin]);
 
   useEffect(() => {
     let active = true;
@@ -187,10 +312,26 @@ export default function ProfilePage() {
 
   const save = async (e) => {
     e.preventDefault();
+    const fullName = form.fullName.trim();
+    const mobileNumber = form.mobileNumber.trim();
+    const address = form.address.trim();
+    if (!fullName) { setError('Full name is required.'); return; }
+    if (mobileNumber) {
+      const digits = mobileNumber.replace(/\D/g, '');
+      if (!/^[0-9+()\s-]+$/.test(mobileNumber) || digits.length < 7 || digits.length > 15) {
+        setError('Enter a valid mobile number (7 to 15 digits).');
+        return;
+      }
+    }
     setSaving(true); setError('');
     try {
-      const { data } = await api.put('/api/me/profile', form);
-      setProfile(data || { ...profile, ...form });
+      const { data } = await api.put('/api/me/profile', { fullName, mobileNumber, address });
+      setForm({ fullName, mobileNumber, address });
+      setProfile(data || { ...profile, fullName, mobileNumber, address });
+      setEditing(false);
+      if (firebaseUser) {
+        try { await syncSession(firebaseUser); } catch { /* the saved profile still stands */ }
+      }
       setToast({ type: 'success', message: 'Profile updated.' });
     } catch (reason) {
       setError(apiErrorMessage(reason, 'Your profile could not be updated.'));
@@ -199,96 +340,163 @@ export default function ProfilePage() {
     }
   };
 
+  const cancelEdit = () => {
+    setForm({
+      fullName: profile?.fullName || profile?.name || session?.fullName || '',
+      mobileNumber: profile?.mobileNumber || profile?.phone || '',
+      address: profile?.address || '',
+    });
+    setEditing(false);
+  };
+
   if (loading) return <div role="status" className="py-12 text-sm text-slate-500">Loading profile…</div>;
 
   const displayName = form.fullName || profile?.fullName || session?.fullName || '';
   const email = profile?.email || firebaseUser?.email || session?.email || 'Not available';
+  const role = session?.role;
+  const emailVerified = firebaseUser?.emailVerified;
+  const lastSignIn = firebaseUser?.metadata?.lastSignInTime;
 
   return (
     <>
       <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
 
-      <PageHeader
-        eyebrow="Your account"
-        title="Profile"
-        description="Keep your contact details and sign-in security up to date."
-      />
-
-      {error && (
-        <div role="alert" className="mb-5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-          {error}
-        </div>
-      )}
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        {/* Personal details */}
-        <Card className="flex flex-col">
-          <div className="mb-6 flex items-center gap-3">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand text-lg font-semibold text-white">
-              {initialOf(displayName)}
-            </span>
-            <div>
-              <h2 className="card-title">Personal details</h2>
-              <p className="text-xs text-slate-500">Role: {prettyRole(session?.role)}</p>
+      <section className="profile-banner mb-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="profile-avatar" aria-hidden="true">{initialOf(displayName)}</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-200">{ROLE_EYEBROW[role] || 'Your account'}</p>
+            <h1 className="mt-1 truncate text-2xl font-extrabold text-white sm:text-3xl">{displayName || 'Your profile'}</h1>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <span className="profile-pill">{prettyRole(role)}</span>
+              <span className="profile-pill"><span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />Active</span>
             </div>
           </div>
+        </div>
 
-          <dl className="mb-5 grid gap-3 rounded-2xl bg-slate-50 p-4 sm:grid-cols-2">
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Email</dt>
-              <dd className="mt-1 flex items-center gap-2 break-all text-sm text-slate-700">
-                <Mail size={14} className="shrink-0 text-slate-400" />
-                {email}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Member since</dt>
-              <dd className="mt-1 text-sm text-slate-700">
-                {displayDate(
-                  profile?.createdAt || profile?.accountCreatedAt || firebaseUser?.metadata?.creationTime
-                )}
-              </dd>
-            </div>
-          </dl>
+        {isAdmin && (
+          <div className="mt-5 grid grid-cols-3 gap-3">
+            {[
+              { label: 'Shops', value: stats?.shops },
+              { label: 'Users', value: stats?.users },
+              { label: 'Orders', value: stats?.orders },
+            ].map((item) => (
+              <div key={item.label} className="profile-stat-glass">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-100">{item.label}</p>
+                <p className="mt-1 text-xl font-extrabold tabular-nums text-white sm:text-2xl">{item.value == null ? '\u2014' : item.value.toLocaleString()}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
-          <form onSubmit={save} className="flex flex-1 flex-col space-y-4">
-            <Field label="Full name" required maxLength={160} value={form.fullName} onChange={update('fullName')} />
-            <Field label="Mobile number" type="tel" maxLength={32} value={form.mobileNumber} onChange={update('mobileNumber')} />
-            <label className="block text-sm font-medium text-slate-700">
-              Address
-              <textarea
-                rows={3}
-                maxLength={500}
-                value={form.address}
-                onChange={update('address')}
-                className={`${inputClass} py-3`}
-              />
-            </label>
-            <footer className="mt-auto border-t border-line pt-5">
-              <button type="submit" disabled={saving} className="btn-primary min-h-11 w-full sm:w-auto">
-                <Save size={16} />
-                {saving ? 'Saving…' : 'Save profile'}
-              </button>
-            </footer>
-          </form>
+      {error && (
+        <div role="alert" className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</div>
+      )}
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2"><UserRound size={18} className="text-cyan-700" aria-hidden="true" /><h2 className="card-title">Personal details</h2></div>
+            {editing && <span className="text-xs font-semibold text-cyan-800">Editing</span>}
+          </div>
+
+          {editing ? (
+            <form onSubmit={save} className="mt-5 space-y-4">
+              <Field label="Full name" required maxLength={160} value={form.fullName} onChange={update('fullName')} />
+              <Field label="Mobile number" type="tel" maxLength={32} value={form.mobileNumber} onChange={update('mobileNumber')} />
+              <label className="block text-sm font-medium text-slate-700">
+                Address
+                <textarea rows={3} maxLength={500} value={form.address} onChange={update('address')} className={`${inputClass} py-3`} />
+              </label>
+              <div className="flex flex-wrap gap-2 border-t border-[#EEF3F9] pt-5">
+                <button type="button" onClick={cancelEdit} disabled={saving} className="btn-secondary min-h-11 px-4 text-sm">Cancel</button>
+                <button type="submit" disabled={saving} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0A1F3C] px-5 text-sm font-semibold text-white transition hover:bg-[#123A6B] disabled:opacity-50">
+                  <Save size={16} aria-hidden="true" />{saving ? 'Saving…' : 'Save changes'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <dl className="mt-5 grid gap-3 sm:grid-cols-2">
+                <div className="profile-tile">
+                  <span className="profile-tile-icon" aria-hidden="true"><UserRound size={15} /></span>
+                  <div className="min-w-0"><dt className="profile-tile-label">Full name</dt><dd className="mt-0.5 break-words text-sm font-semibold text-ink">{displayName || 'Not set'}</dd></div>
+                </div>
+                <div className="profile-tile">
+                  <span className="profile-tile-icon" aria-hidden="true"><Mail size={15} /></span>
+                  <div className="min-w-0"><dt className="profile-tile-label">Email</dt><dd className="mt-0.5 flex flex-wrap items-center gap-1.5 break-all text-sm font-semibold text-ink">{email}{emailVerified && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-800"><BadgeCheck size={12} aria-hidden="true" />Verified</span>}</dd></div>
+                </div>
+                <div className="profile-tile">
+                  <span className="profile-tile-icon" aria-hidden="true"><ShieldCheck size={15} /></span>
+                  <div className="min-w-0"><dt className="profile-tile-label">Role</dt><dd className="mt-0.5 text-sm font-semibold text-ink">{prettyRole(role)}</dd></div>
+                </div>
+                <div className="profile-tile">
+                  <span className="profile-tile-icon" aria-hidden="true"><Phone size={15} /></span>
+                  <div className="min-w-0"><dt className="profile-tile-label">Mobile</dt><dd className="mt-0.5 text-sm font-semibold text-ink">{form.mobileNumber || 'Not set'}</dd></div>
+                </div>
+                <div className="profile-tile sm:col-span-2">
+                  <span className="profile-tile-icon" aria-hidden="true"><MapPin size={15} /></span>
+                  <div className="min-w-0"><dt className="profile-tile-label">Address</dt><dd className="mt-0.5 text-sm font-semibold text-ink">{form.address || 'Not set'}</dd></div>
+                </div>
+                <div className="profile-tile sm:col-span-2">
+                  <span className="profile-tile-icon" aria-hidden="true"><Clock3 size={15} /></span>
+                  <div className="min-w-0"><dt className="profile-tile-label">Member since</dt><dd className="mt-0.5 text-sm font-semibold text-ink">{displayDate(profile?.createdAt || profile?.accountCreatedAt || firebaseUser?.metadata?.creationTime)}</dd></div>
+                </div>
+              </dl>
+              <div className="mt-6 flex flex-wrap gap-2 border-t border-[#EEF3F9] pt-5">
+                <button type="button" onClick={() => setEditing(true)} className="btn-secondary min-h-11 px-4 text-sm">Edit details</button>
+                <button type="button" onClick={() => setPasswordOpen(true)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0A1F3C] px-5 text-sm font-semibold text-white transition hover:bg-[#123A6B]">
+                  <KeyRound size={16} aria-hidden="true" />Change password
+                </button>
+              </div>
+            </>
+          )}
         </Card>
 
-        {/* Security */}
-        <div ref={securityRef} className={`scroll-mt-24 ${changePasswordRequested ? 'rounded-[26px] ring-2 ring-brand/30' : ''}`}>
+        <div className="space-y-4">
           <Card>
-            <div className="mb-5 flex items-center gap-3">
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand">
-                <ShieldCheck size={22} />
-              </span>
-              <div>
-                <h2 className="card-title">Security</h2>
-                <p className="text-xs text-slate-500">Change the password used to sign in.</p>
-              </div>
-            </div>
-            <ChangePasswordForm firebaseUser={firebaseUser} />
+            <h2 className="card-title">Account summary</h2>
+            <ul className="mt-4 space-y-3.5">
+              <li className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2 text-sm text-slate-600"><BadgeCheck size={16} className="text-emerald-600" aria-hidden="true" />Status</span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />Active</span>
+              </li>
+              <li className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2 text-sm text-slate-600"><Mail size={16} className="text-cyan-700" aria-hidden="true" />Email verified</span>
+                <span className={`text-xs font-semibold ${emailVerified ? 'text-emerald-700' : 'text-amber-700'}`}>{emailVerified ? 'Verified' : 'Not verified'}</span>
+              </li>
+              <li className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2 text-sm text-slate-600"><Clock3 size={16} className="text-slate-500" aria-hidden="true" />Last sign-in</span>
+                <span className="text-right text-xs font-medium text-slate-600">{displayDateTime(lastSignIn)}</span>
+              </li>
+            </ul>
           </Card>
+
+          {isAdmin && (
+            <section className="profile-access-card">
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-200">Admin access</p>
+              <p className="mt-1.5 text-sm leading-6 text-white/70">Full platform oversight: approvals, shop profiles, accounts, and ratings.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {['Approvals', 'Shops', 'Users', 'Ratings'].map((item) => (
+                  <span key={item} className="profile-access-chip">{item}</span>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </div>
+
+      {passwordOpen && (
+        <ChangePasswordModal
+          firebaseUser={firebaseUser}
+          onClose={() => setPasswordOpen(false)}
+          onSuccess={() => {
+            setPasswordOpen(false);
+            setToast({ type: 'success', message: 'Your password was updated.' });
+          }}
+        />
+      )}
     </>
   );
 }

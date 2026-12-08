@@ -17,16 +17,19 @@ public class PublicShopDirectoryController {
     private final NominatimReverseGeocoder geocoder;
     private final RegistrationRateLimitService rateLimit;
     private final PublicClientAddressResolver addressResolver;
+    private final ShopRatingService ratings;
 
     public PublicShopDirectoryController(
             PublicShopDirectoryService directory,
             NominatimReverseGeocoder geocoder,
             RegistrationRateLimitService rateLimit,
-            PublicClientAddressResolver addressResolver) {
+            PublicClientAddressResolver addressResolver,
+            ShopRatingService ratings) {
         this.directory       = directory;
         this.geocoder        = geocoder;
         this.rateLimit       = rateLimit;
         this.addressResolver = addressResolver;
+        this.ratings         = ratings;
     }
 
     /** Public shop list — no authentication required. */
@@ -70,5 +73,15 @@ public class PublicShopDirectoryController {
             HttpServletRequest request) {
         rateLimit.recordPublicShopDirectoryAttempt(addressResolver.resolve(request));
         return directory.detail(shopId);
+    }
+
+    /** Public rating summary and recent reviews for a shop. */
+    @GetMapping("/{shopId}/ratings")
+    public ShopRatingService.ShopRatingSummary ratingSummary(
+            @PathVariable String shopId,
+            HttpServletRequest request) {
+        rateLimit.recordPublicShopDirectoryAttempt(addressResolver.resolve(request));
+        directory.detail(shopId);
+        return ratings.shopSummary(shopId);
     }
 }

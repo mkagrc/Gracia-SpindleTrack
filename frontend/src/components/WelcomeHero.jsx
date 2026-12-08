@@ -1,27 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ChevronDown, Droplets, Navigation, Search } from 'lucide-react';
-import { CEBU_MUNICIPALITIES } from '../cebuMunicipalities.js';
-import { loadServedMunicipalities } from '../homeDashboard.js';
-import { searchShops } from '../publicShopDirectory.js';
-import { pickActiveShops } from '../walkInTracker.js';
-import { nearMeShopTarget, shopSearchTarget } from '../welcomeSearch.js';
+import {
+  Activity, ArrowRight, ChevronDown, Droplets, MapPin, Search, ShoppingBag, Sparkles, Star, WashingMachine,
+} from 'lucide-react';
+import { getShopDetail, searchShops } from '../publicShopDirectory.js';
+import { formatPeso } from '../formatters.js';
+import { shopOpenNow } from '../openHours.js';
+import { CountUp } from './BentoUI.jsx';
+import ShopImage from './common/ShopImage.jsx';
 import WalkInTracker from './WalkInTracker.jsx';
 
-const BUBBLES = [
-  { left: '8%', size: 22, duration: '17s', delay: '-3s' },
-  { left: '21%', size: 14, duration: '21s', delay: '-9s' },
-  { left: '35%', size: 30, duration: '19s', delay: '-14s' },
-  { left: '58%', size: 18, duration: '16s', delay: '-6s', extra: true },
-  { left: '70%', size: 38, duration: '20s', delay: '-11s', extra: true },
-  { left: '84%', size: 16, duration: '15s', delay: '-2s', extra: true },
-  { left: '93%', size: 26, duration: '18s', delay: '-8s', extra: true },
-];
-
 const HOW_IT_WORKS = [
-  { number: '01', title: 'Drop off', copy: 'Hand your laundry to a nearby shop.' },
-  { number: '02', title: 'Track every stage', copy: 'Follow progress with your order code.' },
-  { number: '03', title: 'Pick up', copy: 'Collect when your order is ready.' },
+  { number: 1, title: 'Drop off', copy: 'Hand your laundry to a nearby shop and keep your order code.', icon: MapPin },
+  { number: 2, title: 'Track every stage', copy: 'Follow washing, drying, folding and readiness in real time.', icon: Activity },
+  { number: 3, title: 'Pick up', copy: 'Collect your laundry as soon as the shop marks it ready.', icon: ShoppingBag },
 ];
 
 const FAQ_ITEMS = [
@@ -43,25 +35,74 @@ const FAQ_ITEMS = [
   },
 ];
 
-function HeroDecorations() {
+function useInView(ref, { threshold = 0.2 } = {}) {
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    if (typeof IntersectionObserver === 'undefined') { setInView(true); return undefined; }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setInView(true);
+        observer.disconnect();
+      }
+    }, { threshold });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [ref, threshold]);
+  return inView;
+}
+
+function useActivePartnerCount() {
+  const [count, setCount] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        let total = 0;
+        for (let page = 0; page < 20; page += 1) {
+          const batch = await searchShops({ page });
+          const rows = Array.isArray(batch) ? batch : [];
+          total += rows.length;
+          if (rows.length < 20) break;
+        }
+        if (active) setCount(total);
+      } catch {
+        if (active) setFailed(true);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+  return { count, failed };
+}
+
+function HeroUnderline({ className = '' }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 150 12" preserveAspectRatio="none" className={`welcome-draw-underline ${className}`}>
+      <path d="M3 8.5C30 3.5 74 2.5 147 6.5" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function Bubbles() {
+  const bubbles = [
+    { left: '6%', size: 26, duration: '19s', delay: '-4s' },
+    { left: '18%', size: 14, duration: '23s', delay: '-11s' },
+    { left: '32%', size: 36, duration: '21s', delay: '-16s' },
+    { left: '48%', size: 18, duration: '17s', delay: '-7s' },
+    { left: '63%', size: 44, duration: '24s', delay: '-13s' },
+    { left: '78%', size: 16, duration: '18s', delay: '-2s' },
+    { left: '92%', size: 28, duration: '20s', delay: '-9s' },
+  ];
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      <span
-        className="welcome-blob left-[-8%] top-[-12%] h-72 w-72 bg-blue-500/30"
-        style={{ animationDelay: '-4s', opacity: 0.4 }}
-      />
-      <span
-        className="welcome-blob left-[38%] top-[42%] h-64 w-64 bg-indigo-400/30"
-        style={{ animationDelay: '-9s', opacity: 0.28 }}
-      />
-      <span
-        className="welcome-blob hidden h-56 w-56 bg-gold/25 md:block"
-        style={{ animationDelay: '-12s', opacity: 0.18, right: '6%', top: '8%' }}
-      />
-      {BUBBLES.map((bubble) => (
+      <span className="welcome-bubble-soft left-[-6%] top-[10%] h-72 w-72" />
+      <span className="welcome-bubble-soft right-[-4%] top-[-8%] h-96 w-96" style={{ animationDelay: '-8s' }} />
+      {bubbles.map((bubble) => (
         <span
           key={bubble.left}
-          className={`welcome-bubble ${bubble.extra ? 'welcome-bubble-extra' : ''}`}
+          className="welcome-bubble-light"
           style={{
             left: bubble.left,
             width: bubble.size,
@@ -71,31 +112,13 @@ function HeroDecorations() {
           }}
         />
       ))}
-      <svg
-        viewBox="0 0 240 240"
-        className="absolute -bottom-10 right-[2%] hidden h-[340px] w-[340px] opacity-[0.22] md:block"
-      >
-        <circle cx="120" cy="120" r="112" fill="none" stroke="rgb(255 255 255 / 0.5)" strokeWidth="2" />
-        <g className="welcome-drum-inner">
-          <circle cx="120" cy="120" r="76" fill="none" stroke="rgb(255 255 255 / 0.45)" strokeWidth="1.5" />
-          <circle cx="120" cy="74" r="15" fill="rgb(255 255 255 / 0.16)" />
-          <circle cx="164" cy="128" r="15" fill="rgb(255 255 255 / 0.16)" />
-          <circle cx="120" cy="166" r="15" fill="rgb(255 255 255 / 0.16)" />
-          <circle cx="76" cy="128" r="15" fill="rgb(255 255 255 / 0.16)" />
-        </g>
-      </svg>
     </div>
   );
 }
 
 export default function WelcomeHero() {
   const navigate = useNavigate();
-  const [municipality, setMunicipality] = useState('');
-  const findShop = () => navigate(shopSearchTarget(municipality));
-  const search = (event) => {
-    event.preventDefault();
-    findShop();
-  };
+  const { count: partnerCount, failed: partnerCountFailed } = useActivePartnerCount();
 
   const focusTrackerField = () => {
     const field = document.getElementById('welcome-order-code');
@@ -107,114 +130,67 @@ export default function WelcomeHero() {
   };
 
   return (
-    <section className="hero-gradient relative w-full overflow-hidden text-white">
-      <HeroDecorations />
-      <div className="relative z-10 mx-auto grid w-full max-w-[1120px] gap-12 px-5 pb-20 pt-14 sm:px-8 md:grid-cols-[1.15fr_1fr] md:items-center md:pb-24 md:pt-[84px]">
+    <section className="welcome-hero relative w-full overflow-hidden">
+      <Bubbles />
+      <div className="relative z-10 mx-auto grid w-full max-w-[1180px] gap-14 px-5 pb-20 pt-16 sm:px-8 md:grid-cols-[1.08fr_0.92fr] md:items-center md:pb-24 md:pt-20">
         <div className="min-w-0">
-          <span
-            className="welcome-fade-up inline-flex items-center gap-2 rounded-full border border-brand-200/50 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white"
-            style={{ '--fade-delay': '0s' }}
-          >
-            <Droplets size={15} aria-hidden="true" />Laundry tracking, made simple
+          <span className="welcome-fade-up inline-flex items-center gap-2 rounded-full border border-cyan-200 bg-cyan-50 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-800" style={{ '--fade-delay': '0s' }}>
+            <Droplets size={14} aria-hidden="true" />Laundry tracking platform
           </span>
 
-          <h1 className="mt-6 text-[40px] font-bold leading-[1.05] sm:text-[52px] lg:text-[58px]">
-            <span className="welcome-fade-up mr-[0.25em] inline-block" style={{ '--fade-delay': '0s' }}>Spin it.</span>
-            <span className="welcome-fade-up mr-[0.25em] inline-block" style={{ '--fade-delay': '0.15s' }}>Track it.</span>
-            <span className="welcome-fade-up relative inline-block text-gold" style={{ '--fade-delay': '0.3s' }}>
-              Wear it.
-              <span aria-hidden="true" className="welcome-underline-bar absolute -bottom-1 left-0 h-1 w-full rounded-full bg-gold" />
+          <h1 className="mt-6 max-w-[560px] text-[42px] font-extrabold leading-[1.06] tracking-tight text-[#0A1F3C] sm:text-[54px] lg:text-[60px]">
+            <span className="welcome-word">
+              <span className="welcome-word-inner" style={{ '--word-delay': '0.05s' }}>
+                Spin it.
+                <WashingMachine size={34} aria-hidden="true" className="welcome-drum-icon ml-2 inline-block align-[-0.1em] text-[#0A1F3C]/70" />
+                <HeroUnderline className="welcome-word-underline text-[#0A1F3C]/35" />
+              </span>
+            </span>{' '}
+            <span className="welcome-word">
+              <span className="welcome-word-inner welcome-gradient-blue" style={{ '--word-delay': '0.3s' }}>
+                Track it.
+                <HeroUnderline className="welcome-word-underline text-[#2563EB]/50" />
+              </span>
+            </span>{' '}
+            <span className="welcome-word">
+              <span className="welcome-word-inner welcome-gradient-teal" style={{ '--word-delay': '0.55s' }}>
+                Wear it.
+                <HeroUnderline className="welcome-word-underline text-[#0E9AA7]/55" />
+              </span>
             </span>
           </h1>
 
-          <p
-            className="welcome-fade-up mt-5 max-w-[500px] text-lg leading-[1.55] text-brand-100"
-            style={{ '--fade-delay': '0.5s' }}
-          >
-            Find a laundry shop near you and follow your order from drop-off to pickup.
+          <p className="welcome-fade-up mt-6 max-w-[500px] text-lg leading-[1.6] text-slate-600" style={{ '--fade-delay': '0.7s' }}>
+            Find a laundry shop near you and track your laundry from drop-off to pickup.
           </p>
 
-          <form
-            onSubmit={search}
-            className="welcome-fade-up mt-8 w-full max-w-[560px] rounded-[20px] bg-white p-2 shadow-[0_24px_60px_rgba(2,6,23,0.35)] sm:rounded-[28px]"
-            style={{ '--fade-delay': '0.7s' }}
-          >
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <label htmlFor="welcome-municipality" className="sr-only">Municipality or city</label>
-              <select
-                id="welcome-municipality"
-                value={municipality}
-                onChange={(event) => setMunicipality(event.target.value)}
-                className="min-h-12 w-full min-w-0 cursor-pointer truncate rounded-full border-0 bg-transparent px-4 text-sm font-medium text-slate-900 outline-none transition focus-visible:ring-2 focus-visible:ring-brand-300 sm:w-auto sm:flex-1"
-              >
-                <option value="">Select your municipality / city</option>
-                {CEBU_MUNICIPALITIES.map((name) => <option key={name} value={name}>{name}</option>)}
-              </select>
-              <span aria-hidden="true" className="hidden h-6 w-px shrink-0 bg-slate-200 sm:block" />
-              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                <button
-                  type="button"
-                  onClick={() => navigate(nearMeShopTarget())}
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold text-brand transition hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 sm:w-auto sm:flex-none"
-                >
-                  <Navigation size={16} aria-hidden="true" />Use my location
-                </button>
-                <button type="submit" className="welcome-shine btn-accent min-h-12 w-full whitespace-nowrap px-6 sm:w-auto sm:flex-none">
-                  <Search size={16} aria-hidden="true" />Find a shop
-                </button>
-              </div>
-            </div>
-          </form>
-
-          <div className="welcome-fade-up mt-5" style={{ '--fade-delay': '0.9s' }}>
-            <button
-              type="button"
-              onClick={focusTrackerField}
-              className="inline-flex w-fit items-center text-sm font-bold text-white underline decoration-gold decoration-[3px] underline-offset-4 transition hover:text-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
-            >
-              Have an order code? Track it here
+          <div className="welcome-fade-up mt-8 flex flex-wrap items-center gap-3" style={{ '--fade-delay': '0.85s' }}>
+            <button type="button" onClick={focusTrackerField} className="welcome-cta-primary">
+              <Search size={17} aria-hidden="true" />Track your laundry
+            </button>
+            <button type="button" onClick={() => navigate('/shops')} className="welcome-cta-secondary">
+              <MapPin size={17} aria-hidden="true" />Find a shop
             </button>
           </div>
-        </div>
 
-        <div className="welcome-float relative w-full max-w-[420px] justify-self-center md:justify-self-end">
-          <WalkInTracker idPrefix="welcome" detailsHref="/track-order" />
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export function WelcomeTicker() {
-  const [municipalities, setMunicipalities] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    loadServedMunicipalities()
-      .then((list) => { if (active) setMunicipalities(list); })
-      .catch(() => { if (active) setMunicipalities(null); });
-    return () => { active = false; };
-  }, []);
-
-  if (!municipalities) return null;
-
-  return (
-    <section aria-label="Municipalities with active shops" className="welcome-marquee border-b border-slate-200 bg-white">
-      <div className="mx-auto flex w-full max-w-[1120px] items-center gap-4 px-5 sm:px-8">
-        <p className="shrink-0 py-3 text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">Now serving</p>
-        <div className="relative flex-1 overflow-hidden py-3">
-          <div className="welcome-marquee-track">
-            {[0, 1].map((copy) => (
-              <ul key={copy} aria-hidden={copy === 1 ? 'true' : undefined} className="flex shrink-0 items-center">
-                {municipalities.map((name) => (
-                  <li key={`${copy}-${name}`} className="flex items-center whitespace-nowrap text-sm font-medium text-slate-700">
-                    {name}
-                    <span aria-hidden="true" className="mx-3 text-gold">·</span>
-                  </li>
-                ))}
-              </ul>
-            ))}
+          <div className="welcome-fade-up mt-10 flex items-center gap-4" style={{ '--fade-delay': '1s' }}>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-500">Partner shops</p>
+            <p className="text-2xl font-extrabold tabular-nums text-[#0A1F3C]">
+              {partnerCountFailed ? (
+                <span className="text-base font-semibold text-slate-400" aria-label="Partner shop count unavailable">—</span>
+              ) : partnerCount === null ? (
+                <span className="inline-block h-6 w-10 animate-pulse rounded-md bg-slate-200 align-middle" aria-label="Loading partner shop count" />
+              ) : partnerCount === 0 ? (
+                <span className="text-base font-semibold text-slate-500">Be the first shop</span>
+              ) : (
+                <CountUp value={partnerCount} duration={900} />
+              )}
+            </p>
           </div>
+        </div>
+
+        <div className="welcome-float relative w-full max-w-[440px] justify-self-center md:justify-self-end">
+          <WalkInTracker idPrefix="welcome" detailsHref="/track-order" title="Where's my order?" />
         </div>
       </div>
     </section>
@@ -222,18 +198,22 @@ export function WelcomeTicker() {
 }
 
 export function WelcomeSteps() {
+  const ref = useRef(null);
+  const inView = useInView(ref, { threshold: 0.25 });
+
   return (
     <section aria-labelledby="welcome-how-heading">
-      <h2 id="welcome-how-heading" className="sr-only">How it works</h2>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {HOW_IT_WORKS.map(({ number, title, copy }) => (
-          <article
-            key={number}
-            className="rounded-[20px] border border-line bg-white p-6 shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-soft"
-          >
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-sm font-bold text-brand">{number}</span>
-            <h3 className="mt-4 text-base font-semibold text-ink">{title}</h3>
-            <p className="mt-1 text-sm leading-6 text-slate-500">{copy}</p>
+      <div className="max-w-2xl">
+        <p className="page-eyebrow">How it works</p>
+        <h2 id="welcome-how-heading" className="mt-2 text-3xl font-extrabold tracking-tight text-[#0A1F3C]">Three steps from basket to wardrobe</h2>
+      </div>
+      <div ref={ref} className={`welcome-steps mt-8 grid gap-5 sm:grid-cols-3 ${inView ? 'is-in-view' : ''}`}>
+        {HOW_IT_WORKS.map(({ number, title, copy, icon: Icon }, index) => (
+          <article key={number} className="welcome-step-card" style={{ '--step-delay': `${index * 120}ms` }}>
+            <span className="welcome-step-number" aria-hidden="true">{number}</span>
+            <span className="welcome-step-icon"><Icon size={19} aria-hidden="true" /></span>
+            <h3 className="mt-5 text-lg font-bold text-[#0A1F3C]">{title}</h3>
+            <p className="mt-1.5 text-sm leading-6 text-slate-600">{copy}</p>
           </article>
         ))}
       </div>
@@ -242,52 +222,113 @@ export function WelcomeSteps() {
 }
 
 export function WelcomeActiveShops() {
-  const [shops, setShops] = useState([]);
+  const [shops, setShops] = useState(null);
+  const ref = useRef(null);
+  const inView = useInView(ref, { threshold: 0.1 });
 
   useEffect(() => {
     let active = true;
-    searchShops({ page: 0 })
-      .then((batch) => { if (active) setShops(pickActiveShops(batch, 3)); })
-      .catch(() => { if (active) setShops([]); });
+    (async () => {
+      try {
+        const batch = await searchShops({ page: 0 });
+        const first = (Array.isArray(batch) ? batch : []).slice(0, 6);
+        const details = await Promise.allSettled(first.map((shop) => getShopDetail(shop.shopId)));
+        if (!active) return;
+        setShops(first.map((shop, index) => {
+          const detail = details[index].status === 'fulfilled' ? details[index].value : null;
+          const prices = (detail?.services || [])
+            .map((service) => Number(service.referencePrice))
+            .filter((value) => Number.isFinite(value) && value > 0);
+          return {
+            ...shop,
+            openHours: detail?.openHours || [],
+            startingPrice: prices.length ? Math.min(...prices) : null,
+            services: detail?.services || [],
+          };
+        }));
+      } catch {
+        if (active) setShops([]);
+      }
+    })();
     return () => { active = false; };
   }, []);
 
-  if (!shops.length) return null;
-
   return (
-    <section aria-labelledby="welcome-shops-heading" className="mt-10">
+    <section id="active-shops" ref={ref} aria-labelledby="welcome-shops-heading" className={`mt-16 scroll-mt-24 ${inView ? 'is-in-view' : ''}`}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="page-eyebrow">Around your city</p>
-          <h2 id="welcome-shops-heading" className="mt-2 text-2xl font-semibold text-ink sm:text-3xl">Active shops</h2>
+          <p className="page-eyebrow">Near you</p>
+          <h2 id="welcome-shops-heading" className="mt-2 text-3xl font-extrabold tracking-tight text-[#0A1F3C]">Active shops</h2>
         </div>
-        <Link to="/shops" className="inline-flex items-center gap-1 text-sm font-semibold text-brand transition hover:text-brand-800">
+        <Link to="/shops" className="inline-flex items-center gap-1 text-sm font-bold text-cyan-800 transition hover:text-cyan-900">
           View all shops<ArrowRight size={15} aria-hidden="true" />
         </Link>
       </div>
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        {shops.map((shop) => {
-          const location = [shop.municipality, shop.province].filter(Boolean).join(', ');
-          return (
-            <article
-              key={shop.shopId || shop.name}
-              className="rounded-[20px] border border-line bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-soft"
-            >
-              <h3 className="truncate text-base font-semibold text-ink">{shop.name}</h3>
-              {location && <p className="mt-1 text-xs font-medium text-slate-500">{location}</p>}
-              {shop.address && <p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-600">{shop.address}</p>}
-              {shop.shopId && (
-                <Link
-                  to={`/shops/${encodeURIComponent(shop.shopId)}`}
-                  className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand transition hover:text-brand-800"
-                >
-                  View details<ArrowRight size={14} aria-hidden="true" />
-                </Link>
-              )}
-            </article>
-          );
-        })}
-      </div>
+
+      {shops === null ? (
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((key) => (
+            <div key={key} className="rounded-[20px] border border-[#E3EAF2] bg-white p-5 shadow-sm">
+              <div className="skeleton h-11 w-11 rounded-2xl" />
+              <div className="skeleton mt-4 h-4 w-3/4 rounded" />
+              <div className="skeleton mt-2 h-3 w-1/2 rounded" />
+              <div className="skeleton mt-4 h-3 w-full rounded" />
+            </div>
+          ))}
+        </div>
+      ) : shops.length === 0 ? (
+        <div className="mt-5 rounded-[20px] border border-dashed border-[#CBD8E6] bg-white px-6 py-10 text-center">
+          <p className="text-sm font-semibold text-slate-700">No active shops yet</p>
+          <p className="mt-1 text-sm text-slate-500">Register your shop to be the first one customers can find.</p>
+          <Link to="/register-shop" className="btn-primary mt-4 min-h-10 px-4 text-sm">Register your shop</Link>
+        </div>
+      ) : (
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {shops.map((shop, index) => {
+            const open = shopOpenNow(shop.openHours);
+            return (
+              <Link
+                key={shop.shopId || shop.name}
+                to={`/shops/${encodeURIComponent(shop.shopId)}`}
+                className="welcome-shop-card"
+                style={{ '--shop-delay': `${index * 90}ms` }}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <ShopImage shop={shop} variant="thumb" className="shadow-sm" />
+                  {open !== null && (
+                    <span className={`status-pill ${open ? 'status-pill-active' : 'status-pill-closed'}`}>
+                      <span className="status-dot" aria-hidden="true" />{open ? 'Open now' : 'Closed'}
+                    </span>
+                  )}
+                </div>
+                <h3 className="mt-4 truncate text-base font-bold text-[#0A1F3C]">{shop.name}</h3>
+                <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                  <MapPin size={13} aria-hidden="true" />
+                  <span className="truncate">{[shop.address, shop.municipality].filter(Boolean).join(', ') || 'Address not set'}</span>
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                  {shop.ratingAverage != null && shop.ratingCount > 0 ? (
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#0A1F3C]">
+                      <Star size={13} className="fill-amber-400 text-amber-400" aria-hidden="true" />
+                      {Number(shop.ratingAverage).toFixed(1)}
+                      <span className="font-medium text-slate-500">({shop.ratingCount})</span>
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">No ratings yet</span>
+                  )}
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span className="font-semibold text-cyan-800">
+                    {shop.startingPrice != null ? <>Starting at {formatPeso(shop.startingPrice)}</> : 'Ask the shop for prices'}
+                  </span>
+                </div>
+                <span className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-cyan-800">
+                  View shop<ArrowRight size={14} aria-hidden="true" />
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }
@@ -296,9 +337,12 @@ export function WelcomeFaq() {
   const [openIndex, setOpenIndex] = useState(null);
 
   return (
-    <section aria-labelledby="welcome-faq-heading" className="mt-10">
-      <h2 id="welcome-faq-heading" className="text-2xl font-semibold text-ink sm:text-3xl">Frequently asked questions</h2>
-      <div className="mt-4 divide-y divide-line rounded-[20px] border border-line bg-white">
+    <section id="faq" aria-labelledby="welcome-faq-heading" className="mt-16 scroll-mt-24">
+      <div className="max-w-2xl">
+        <p className="page-eyebrow">FAQ</p>
+        <h2 id="welcome-faq-heading" className="mt-2 text-3xl font-extrabold tracking-tight text-[#0A1F3C]">Frequently asked questions</h2>
+      </div>
+      <div className="mt-5 divide-y divide-[#E3EAF2] rounded-[20px] border border-[#E3EAF2] bg-white shadow-sm">
         {FAQ_ITEMS.map((item, index) => {
           const expanded = openIndex === index;
           const panelId = `welcome-faq-panel-${index}`;
@@ -312,7 +356,7 @@ export function WelcomeFaq() {
                   aria-expanded={expanded}
                   aria-controls={panelId}
                   onClick={() => setOpenIndex(expanded ? null : index)}
-                  className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-semibold text-ink transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-300"
+                  className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-semibold text-[#0A1F3C] transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
                 >
                   {item.question}
                   <ChevronDown
@@ -342,14 +386,21 @@ export function WelcomeFaq() {
 
 export function WelcomeOwnerBanner() {
   return (
-    <section className="mt-6 rounded-[28px] bg-brand-950 px-6 py-8 text-white sm:px-10 sm:py-10 md:flex md:items-center md:justify-between md:gap-8">
+    <section className="welcome-owner-banner mt-16 overflow-hidden rounded-[28px] px-6 py-10 text-white sm:px-10 md:flex md:items-center md:justify-between md:gap-8">
       <div>
-        <h2 className="text-2xl font-semibold leading-tight sm:text-3xl">Own a laundry shop?</h2>
-        <p className="mt-2 max-w-xl text-sm leading-6 text-brand-100">
+        <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-cyan-200">
+          <Sparkles size={14} aria-hidden="true" />For shop owners
+        </p>
+        <h2 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight">Own a laundry shop?</h2>
+        <p className="mt-2 max-w-xl text-sm leading-6 text-white/70">
           Register your shop to manage orders, staff and payments in one workspace.
         </p>
       </div>
-      <Link to="/register-shop" className="btn-accent mt-5 min-h-11 shrink-0 px-6 sm:mt-6 md:mt-0">Get started</Link>
+      <Link to="/register-shop" className="welcome-owner-cta mt-6 shrink-0 md:mt-0">
+        Register your shop<ArrowRight size={16} aria-hidden="true" />
+      </Link>
     </section>
   );
 }
+
+

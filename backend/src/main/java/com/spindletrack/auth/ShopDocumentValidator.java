@@ -31,7 +31,7 @@ public class ShopDocumentValidator {
             if (type == null) {
                 throw badRequest("Only JPG, PNG, or PDF documents are accepted; file content did not match.");
             }
-            return new ValidatedShopDocument(file, type, safeDisplayName(file.getOriginalFilename()), size);
+            return new ValidatedShopDocument(file, type, safeDisplayName(file.getOriginalFilename()), size, null);
         } catch (IOException exception) {
             throw badRequest("The uploaded document could not be read.");
         }

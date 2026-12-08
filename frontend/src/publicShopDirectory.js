@@ -6,7 +6,9 @@
 const BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8080';
 
 async function directoryFetch(path) {
-  const res = await fetch(`${BASE}${path}`);
+  const res = await fetch(`${BASE}${path}`, {
+    signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
+  });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     const err = new Error(body?.message || `Request failed (${res.status})`);
@@ -30,6 +32,10 @@ export function searchShops({ search = '', lat, lng, page = 0 } = {}) {
 
 export function getShopDetail(shopId) {
   return directoryFetch(`/api/public/shops/${encodeURIComponent(shopId)}`);
+}
+
+export function getShopRatings(shopId) {
+  return directoryFetch(`/api/public/shops/${encodeURIComponent(shopId)}/ratings`);
 }
 
 /**

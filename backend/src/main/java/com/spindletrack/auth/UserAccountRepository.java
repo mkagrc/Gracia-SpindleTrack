@@ -66,6 +66,12 @@ public class UserAccountRepository {
         return shop.exists() ? Optional.ofNullable(shop.getString("name")) : Optional.empty();
     }
 
+    public Optional<String> findShopImageUrl(String shopId) {
+        if (shopId == null) return Optional.empty();
+        DocumentSnapshot shop = FirestoreSupport.await(firebase.firestore().collection(SHOPS).document(shopId).get());
+        return shop.exists() ? Optional.ofNullable(OwnerShopService.profileImageUrl(shop)) : Optional.empty();
+    }
+
     public void insertFirebaseUser(String uid, String displayName, String email, String role) {
         Firestore db = firebase.firestore();
         String normalized = normalizeEmail(email);
@@ -213,7 +219,8 @@ public class UserAccountRepository {
                 firstNonBlank(snapshot.getString("displayName"), snapshot.getString("fullName")),
                 firstNonBlank(snapshot.getString("email"), snapshot.getString("normalizedEmail")),
                 snapshot.getString("role"), Boolean.TRUE.equals(snapshot.getBoolean("active")), shopId, shopStatus,
-                snapshot.getString("mobileNumber"), snapshot.getString("address"), createdAt);
+                snapshot.getString("mobileNumber"), snapshot.getString("address"), createdAt,
+                snapshot.getString("pendingShopId"));
     }
 
     private DocumentReference lookup(String kind, String value) { return firebase.firestore().collection(LOOKUPS).document(hash(kind + ":" + value)); }

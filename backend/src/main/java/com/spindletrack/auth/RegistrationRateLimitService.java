@@ -22,6 +22,9 @@ public class RegistrationRateLimitService {
     private static final long ORDER_LOOKUP_MAX_ATTEMPTS = 5L;
     private static final long SHOP_DIRECTORY_WINDOW_SECONDS = 60L;
     private static final long SHOP_DIRECTORY_MAX_ATTEMPTS = 60L;
+    private static final long INVOICE_LOOKUP_WINDOW_SECONDS = 10 * 60L;
+    private static final long INVOICE_LOOKUP_MAX_ATTEMPTS = 5L;
+    private static final String INVOICE_LOCK_MESSAGE = "Too many invoice attempts. Please wait 10 minutes and try again.";
     private final FirebaseAdminTokenVerifier firebase;
 
     public RegistrationRateLimitService(FirebaseAdminTokenVerifier firebase) {
@@ -82,6 +85,40 @@ public class RegistrationRateLimitService {
      */
     public void recordPublicOrderLookupFailure(String remoteAddress) {
         recordPublicOrderLookupAttempt(remoteAddress, Instant.now());
+    }
+
+    /** Blocks invoice lookups for an exhausted IP or order code without writing. */
+    public void checkInvoiceLookupLimit(String remoteAddress, String orderCode) {
+        checkSlidingWindow("invoiceIp", remoteAddress, INVOICE_LOOKUP_WINDOW_SECONDS,
+                INVOICE_LOOKUP_MAX_ATTEMPTS, INVOICE_LOCK_MESSAGE);
+        checkSlidingWindow("invoiceCode", orderCode, INVOICE_LOOKUP_WINDOW_SECONDS,
+                INVOICE_LOOKUP_MAX_ATTEMPTS, INVOICE_LOCK_MESSAGE);
+    }
+
+    /** Counts a failed invoice attempt against both the IP and the order code. */
+    public void recordInvoiceLookupFailure(String remoteAddress, String orderCode) {
+        Instant now = Instant.now();
+        recordSlidingWindow(remoteAddress, "invoiceIp", INVOICE_LOOKUP_WINDOW_SECONDS,
+                INVOICE_LOOKUP_MAX_ATTEMPTS, INVOICE_LOCK_MESSAGE, now);
+        recordSlidingWindow(orderCode, "invoiceCode", INVOICE_LOOKUP_WINDOW_SECONDS,
+                INVOICE_LOOKUP_MAX_ATTEMPTS, INVOICE_LOCK_MESSAGE, now);
+    }
+
+    private void checkSlidingWindow(String prefix, String key,
+            long windowSeconds, long maxAttempts, String errorMessage) {
+        String hash = hashAddress(key == null || key.isBlank() ? "unknown" : key);
+        DocumentReference ref = firebase.firestore().collection("shopRegistrationRateLimits")
+                .document(prefix + "_" + hash);
+        DocumentSnapshot current = FirestoreSupport.await(ref.get());
+        if (!current.exists()) return;
+        Long previousStart = current.getLong("windowStartEpoch");
+        Long previousCount = current.getLong("attemptCount");
+        if (previousStart == null || previousCount == null) return;
+        long now = Instant.now().getEpochSecond();
+        if (now < previousStart || now - previousStart >= windowSeconds) return;
+        if (previousCount >= maxAttempts) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, errorMessage);
+        }
     }
 
     public void recordPublicShopDirectoryAttempt(String remoteAddress) {

@@ -12,13 +12,13 @@ class ShopRegistrationEligibilityTest {
 
     @Test
     void unassociatedCustomerCanRegister() {
-        assertDoesNotThrow(() -> eligibility.requireEligible(account("CUSTOMER", null), false));
+        assertDoesNotThrow(() -> eligibility.requireEligible(account("CUSTOMER", null, null)));
     }
 
     @Test
-    void customerWithAttachedOrdersMustUseAnotherAccount() {
+    void customerWithAnOpenApplicationCannotRegisterASecondShop() {
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
-                () -> eligibility.requireEligible(account("CUSTOMER", null), true));
+                () -> eligibility.requireEligible(account("CUSTOMER", null, "shop-pending")));
         assertEquals("Please use another account.", exception.getReason());
     }
 
@@ -26,7 +26,7 @@ class ShopRegistrationEligibilityTest {
     void ownerStaffAndPlatformAdminCannotRegisterAnotherShop() {
         for (String role : new String[] {"OWNER", "STAFF", "PLATFORM_ADMIN"}) {
             ResponseStatusException exception = assertThrows(ResponseStatusException.class,
-                    () -> eligibility.requireEligible(account(role, "shop-1"), false));
+                    () -> eligibility.requireEligible(account(role, "shop-1", null)));
             assertEquals("Please use another account.", exception.getReason());
         }
     }
@@ -34,11 +34,12 @@ class ShopRegistrationEligibilityTest {
     @Test
     void customerAlreadyAssociatedWithAShopCannotRegisterAnotherShop() {
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
-                () -> eligibility.requireEligible(account("CUSTOMER", "shop-1"), false));
+                () -> eligibility.requireEligible(account("CUSTOMER", "shop-1", null)));
         assertEquals("Please use another account.", exception.getReason());
     }
 
-    private static UserAccount account(String role, String shopId) {
-        return new UserAccount("user-1", "firebase-uid", "Test User", "test@example.com", role, true, shopId, null);
+    private static UserAccount account(String role, String shopId, String pendingShopId) {
+        return new UserAccount("user-1", "firebase-uid", "Test User", "test@example.com", role, true, shopId,
+                null, null, null, null, pendingShopId);
     }
 }

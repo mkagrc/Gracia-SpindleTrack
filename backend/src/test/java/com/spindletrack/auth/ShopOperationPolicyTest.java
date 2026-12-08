@@ -12,7 +12,7 @@ class ShopOperationPolicyTest {
             "/api/orders", "/api/services", "/api/staff-invitations", "/api/reports",
             "/api/shops/services", "/api/shops/services/service-string-7f9a/edit",
             "/api/shops/mine/staff", "/api/shops/mine/staff/invitations/invite-string-42/revoke");
-    private static final List<String> INACTIVE_STATUSES = List.of("PENDING", "REJECTED", "DEACTIVATED");
+    private static final List<String> INACTIVE_STATUSES = List.of("PENDING", "CHANGES_REQUESTED", "REJECTED", "WITHDRAWN", "DEACTIVATED");
 
     @Test
     void allShopOperationsAreBlockedForOwnersAndStaffUntilTheShopIsActive() {
@@ -46,6 +46,8 @@ class ShopOperationPolicyTest {
                     "OWNER", status, "DELETE", "/api/shops/mine/registration/documents/doc-a7f9c2"));
             assertTrue(ShopOperationPolicy.mayUseShopOperations(
                     "OWNER", status, "GET", "/api/shops/documents/doc-a7f9c2"));
+            assertTrue(ShopOperationPolicy.mayUseShopOperations(
+                    "OWNER", status, "POST", "/api/shops/mine/registration/withdraw"));
         }
     }
 
@@ -58,6 +60,16 @@ class ShopOperationPolicyTest {
             assertTrue(ShopOperationPolicy.mayUseShopOperations(
                     "OWNER", status, "GET", "/api/public/shops/shop-abc123"),
                     "OWNER with " + status + " shop must reach public shop detail");
+        }
+    }
+
+    @Test
+    void inactiveOwnersAndStaffCanAlwaysUseTheirOwnProfile() {
+        for (String role : List.of("OWNER", "STAFF")) {
+            for (String status : INACTIVE_STATUSES) {
+                assertTrue(ShopOperationPolicy.mayUseShopOperations(role, status, "GET", "/api/me/profile"));
+                assertTrue(ShopOperationPolicy.mayUseShopOperations(role, status, "PUT", "/api/me/profile"));
+            }
         }
     }
 

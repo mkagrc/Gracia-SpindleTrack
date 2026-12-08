@@ -26,40 +26,74 @@ import org.springframework.web.server.ResponseStatusException;
 public class ShopRegistrationController {
     private final ShopRegistrationService registrations;
     private final RegistrationRateLimitService rateLimit;
+    private final PublicClientAddressResolver clientAddressResolver;
 
-    public ShopRegistrationController(ShopRegistrationService registrations, RegistrationRateLimitService rateLimit) {
+    public ShopRegistrationController(ShopRegistrationService registrations, RegistrationRateLimitService rateLimit,
+            PublicClientAddressResolver clientAddressResolver) {
         this.registrations = registrations;
         this.rateLimit = rateLimit;
+        this.clientAddressResolver = clientAddressResolver;
     }
 
     @PostMapping(value = "/register", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<ShopRegistrationResponse> register(@Valid @RequestPart("shop") ShopRegistrationRequest request,
             @RequestPart(value = "documents", required = false) List<MultipartFile> documents,
+            @RequestPart(value = "documentTypes", required = false) List<String> documentTypes,
             @AuthenticationPrincipal FirebasePrincipal principal, HttpServletRequest servletRequest) {
-        int attemptsToday = rateLimit.recordAttempt(servletRequest.getRemoteAddr());
+        int attemptsToday = rateLimit.recordAttempt(clientAddressResolver.resolve(servletRequest));
         if (attemptsToday > 3) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                 "You have reached the daily shop-registration limit.");
-        ShopRegistrationResponse response = registrations.register(principal.uid(), request, documents);
+        ShopRegistrationResponse response = registrations.register(principal.uid(), request, documents, documentTypes);
         return ResponseEntity.created(URI.create("/api/shops/mine/registration")).body(response);
     }
 
     @GetMapping("/mine/registration")
-    @PreAuthorize("hasRole('OWNER')")
+    @PreAuthorize("hasRole('CUSTOMER') or hasRole('OWNER')")
     public ShopRegistrationStatusResponse registrationStatus(@AuthenticationPrincipal FirebasePrincipal principal) {
         return registrations.findMine(principal.uid());
     }
 
     @PutMapping(value = "/mine/registration", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('OWNER')")
+    @PreAuthorize("hasRole('CUSTOMER') or hasRole('OWNER')")
     public ShopRegistrationResponse resubmit(@Valid @RequestPart("shop") ShopRegistrationRequest request,
             @RequestPart(value = "documents", required = false) List<MultipartFile> documents,
+            @RequestPart(value = "documentTypes", required = false) List<String> documentTypes,
             @AuthenticationPrincipal FirebasePrincipal principal) {
-        return registrations.resubmit(principal.uid(), request, documents);
+        return registrations.resubmit(principal.uid(), request, documents, documentTypes);
+    }
+
+    @GetMapping("/mine/registration/history")
+    @PreAuthorize("hasRole('CUSTOMER') or hasRole('OWNER')")
+    public List<ShopHistoryEntry> history(@AuthenticationPrincipal FirebasePrincipal principal) {
+        return registrations.findHistory(principal.uid());
+    }
+
+    @PostMapping("/mine/registration/withdraw")
+    @PreAuthorize("hasRole('CUSTOMER') or hasRole('OWNER')")
+    public ResponseEntity<Void> withdraw(@AuthenticationPrincipal FirebasePrincipal principal) {
+        registrations.withdraw(principal.uid());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/mine/registration/start-new")
+    @PreAuthorize("hasRole('CUSTOMER') or hasRole('OWNER')")
+    public ResponseEntity<Void> startNewApplication(@AuthenticationPrincipal FirebasePrincipal principal) {
+        registrations.startNewApplication(principal.uid());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping(value = "/mine/registration/documents/{documentId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('CUSTOMER') or hasRole('OWNER')")
+    public ShopDocumentMetadata replaceDocument(@PathVariable String documentId,
+            @RequestPart("document") MultipartFile document,
+            @RequestPart("documentType") String documentType,
+            @AuthenticationPrincipal FirebasePrincipal principal) {
+        return registrations.replaceDocument(principal.uid(), documentId, document, documentType);
     }
 
     @DeleteMapping("/mine/registration/documents/{documentId}")
-    @PreAuthorize("hasRole('OWNER')")
+    @PreAuthorize("hasRole('CUSTOMER') or hasRole('OWNER')")
     public ResponseEntity<Void> deleteRejectedDocument(@PathVariable String documentId,
             @AuthenticationPrincipal FirebasePrincipal principal) {
         registrations.deleteRejectedDocument(principal.uid(), documentId);
