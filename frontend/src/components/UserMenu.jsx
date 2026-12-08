@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, ChevronUp, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 
-export default function UserMenu({ name, email, initials, roleLabel, onSignOut, variant = 'sidebar' }) {
+export default function UserMenu({ name, email, initials, roleLabel, onSignOut, variant = 'sidebar', profilePath = '/profile', minimal = false }) {
   const topbar = variant === 'topbar';
   const location = useLocation();
   const [open, setOpen] = useState(false);
@@ -65,23 +65,27 @@ export default function UserMenu({ name, email, initials, roleLabel, onSignOut, 
             <p className="mt-0.5 truncate text-xs text-slate-500">{email}</p>
           </div>
           <div className="p-2">
-            <Link role="menuitem" to="/profile" onClick={() => close(false)} className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
-              <UserRound size={16} aria-hidden="true" /> View profile
+            <Link role="menuitem" to={profilePath} onClick={() => close(false)} className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              <UserRound size={16} aria-hidden="true" /> {minimal ? 'Profile' : 'View profile'}
             </Link>
-            <Link role="menuitem" to="/profile?changePassword=1" onClick={() => close(false)} className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
-              <ShieldCheck size={16} aria-hidden="true" /> Change password
-            </Link>
-            <div className="mx-2 my-2 rounded-xl bg-brand-50 p-3 text-xs leading-5 text-brand-900">
-              <span className="flex items-center gap-1.5 font-semibold"><ShieldCheck size={14} /> Private by design</span>
-              <p className="mt-1 text-brand-800/80">Your access is limited to the role and shop assigned to your account.</p>
-            </div>
+            {!minimal && (
+              <>
+                <Link role="menuitem" to={`${profilePath}?changePassword=1`} onClick={() => close(false)} className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                  <ShieldCheck size={16} aria-hidden="true" /> Change password
+                </Link>
+                <div className="mx-2 my-2 rounded-xl bg-brand-50 p-3 text-xs leading-5 text-brand-900">
+                  <span className="flex items-center gap-1.5 font-semibold"><ShieldCheck size={14} /> Private by design</span>
+                  <p className="mt-1 text-brand-800/80">Your access is limited to the role and shop assigned to your account.</p>
+                </div>
+              </>
+            )}
             <button
               type="button"
               role="menuitem"
               onClick={async () => { setOpen(false); await onSignOut(); }}
               className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-rose-700 hover:bg-rose-50"
             >
-              <LogOut size={16} aria-hidden="true" /> Sign out
+              <LogOut size={16} aria-hidden="true" /> {minimal ? 'Logout' : 'Sign out'}
             </button>
           </div>
         </div>

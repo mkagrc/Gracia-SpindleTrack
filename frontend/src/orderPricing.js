@@ -45,6 +45,31 @@ export function billingTypeBadgeLabel(order = {}) {
   return type ? (BADGE_LABELS[type] || null) : null;
 }
 
+/** Trims trailing zeros so 8.00 renders as "8" and 2.50 as "2.5". */
+export function formatKgValue(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return '';
+  return String(Math.round(number * 100) / 100);
+}
+
+export function capacityLabel(capacityKg) {
+  const value = formatKgValue(capacityKg);
+  return value ? `~${value} kg / load` : '—';
+}
+
+export function minimumLabel(minimumKg) {
+  const value = formatKgValue(minimumKg);
+  return value ? `Min. ${value} kg` : '—';
+}
+
+/** Returns "Actual 2 kg, billed as 3 kg (minimum)" only when the minimum raised the billed weight. */
+export function billedWeightNote(invoice = {}) {
+  const billed = Number(invoice?.billedWeightKg);
+  const actual = Number(invoice?.actualWeightKg ?? invoice?.quantity);
+  if (!Number.isFinite(billed) || !Number.isFinite(actual) || billed <= actual) return '';
+  return `Actual ${formatKgValue(actual)} kg, billed as ${formatKgValue(billed)} kg (minimum)`;
+}
+
 export function formatActualWeight(order = {}) {
   const raw = order?.actualWeightKg;
   if (raw == null || raw === '') return '';
@@ -68,10 +93,10 @@ export function formatOrderQuantity(order = {}) {
 }
 
 export function previewOrderTotal(service, quantity, addOnRows = [], addOnCatalog = []) {
-  if (!service) return { serviceSubtotal: 0, addOnsSubtotal: 0, total: 0, serviceLine: 0, addOnLines: [] };
+  if (!service) return { serviceSubtotal: 0, addOnsSubtotal: 0, total: 0, serviceLine: 0, addOnLines: [], billedQuantity: 0 };
   const type = normalizeBillingType(service);
   const quantityNumber = type === 'FLAT' ? 1 : Number(quantity);
-  if (!Number.isFinite(quantityNumber) || quantityNumber <= 0) return { serviceSubtotal: 0, addOnsSubtotal: 0, total: 0, serviceLine: 0, addOnLines: [] };
+  if (!Number.isFinite(quantityNumber) || quantityNumber <= 0) return { serviceSubtotal: 0, addOnsSubtotal: 0, total: 0, serviceLine: 0, addOnLines: [], billedQuantity: 0 };
   let billedQuantity = quantityNumber;
   if (type === 'PER_KG' && Number(service.minimumKg) > billedQuantity) billedQuantity = Number(service.minimumKg);
   const quantityHundredths = type === 'FLAT' ? 100 : Math.round(billedQuantity * 100);
@@ -84,5 +109,5 @@ export function previewOrderTotal(service, quantity, addOnRows = [], addOnCatalo
   });
   const addOnsSubtotalCents = addOnLines.reduce((sum, row) => sum + Math.round(row.lineTotal * 100), 0);
   return { serviceSubtotal: serviceSubtotalCents / 100, addOnsSubtotal: addOnsSubtotalCents / 100,
-    total: (serviceSubtotalCents + addOnsSubtotalCents) / 100, serviceLine: serviceSubtotalCents / 100, addOnLines };
+    total: (serviceSubtotalCents + addOnsSubtotalCents) / 100, serviceLine: serviceSubtotalCents / 100, addOnLines, billedQuantity };
 }

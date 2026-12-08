@@ -6,6 +6,7 @@ import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
 import { normalizeReadyOrderLists } from './orderPageData.js';
+import { formatPaidAt } from './formatters.js';
 import { BillingTag, Card, CountUp, EmptyState, PageHeader, PaymentBadge, StatCard } from './components/BentoUI.jsx';
 
 function RefreshButton({ onClick, busy }) {
@@ -93,7 +94,7 @@ function IncomeTooltip({ active, payload, label }) {
   return <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-lg"><p className="text-xs font-semibold text-slate-700">{label}</p><p className="mt-1 text-xs font-medium text-emerald-700">Paid income: {pesoTooltip(payload[0]?.value)}</p><p className="mt-0.5 text-xs text-slate-500">{Number(row.paidOrderCount || 0)} paid order{Number(row.paidOrderCount || 0) === 1 ? '' : 's'}</p></div>;
 }
 const paymentMethodLabel = (value) => ({ CASH: 'Cash', PAYPAL: 'PayPal', PAYMONGO: 'PayMongo', OTHER: 'Other' })[value] || value || 'Other';
-const paidStamp = (value) => value ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: MANILA }).format(new Date(value)) : '—';
+const paidStamp = (value) => value ? formatPaidAt(value) : '—';
 const csvCell = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
 function downloadCsv(filename, rows) {
   const blob = new Blob(['\ufeff', rows.map((row) => row.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8;' });

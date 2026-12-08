@@ -55,13 +55,27 @@ public class PublicOrderLookupService {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    public record InvoiceRequest(String orderCode, String mobileNumber) {}
+    public record PublicInvoiceService(String name, String category, String billingType,
+            java.math.BigDecimal unitPrice, java.math.BigDecimal capacityKg, java.math.BigDecimal minimumKg) {}
+    public record PublicInvoiceAddOn(String name, String unit, java.math.BigDecimal unitPrice,
+            int quantity, java.math.BigDecimal lineTotal) {}
+    public record PublicInvoice(String shopName, String shopContactNumber, String orderCode, Instant createdAt,
+            String customerName, PublicInvoiceService service, java.math.BigDecimal quantity, String quantityUnit,
+            java.math.BigDecimal actualWeightKg, java.math.BigDecimal billedWeightKg,
+            List<PublicInvoiceAddOn> addOns, java.math.BigDecimal serviceSubtotal,
+            java.math.BigDecimal addOnsSubtotal, java.math.BigDecimal total, String paymentMethod,
+            String paymentTiming, String paymentStatus, Instant paidAt, Instant claimedAt) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record PublicPayPalOrderRequest(String orderCode, String mobile, String clientRequestId) {}
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record PublicPayPalCaptureRequest(String orderCode, String mobile, String paypalOrderId) {}
     public record PublicPayPalOrderResponse(String orderCode, String paymentStatus, String paypalOrderId, String approvalUrl) {}
     public record PublicPayPalCaptureResponse(String orderCode, String paymentStatus, String paypalOrderId) {}
 
-    private record MatchedOrder(String code, String normalizedMobile, String shopId, DocumentSnapshot orderSnapshot) {}
+    private record MatchedOrder(String code, String normalizedMobile, String shopId,
+            DocumentSnapshot orderSnapshot, DocumentSnapshot shopSnapshot) {}
 
     public WalkInOrder lookup(String orderCode, String mobile, String remoteAddress) {
         MatchedOrder matched = resolveWalkInOrder(orderCode, mobile, remoteAddress);
@@ -171,7 +185,54 @@ public class PublicOrderLookupService {
             rateLimits.recordPublicOrderLookupFailure(remoteAddress);
             throw notFound();
         }
-        return new MatchedOrder(code, normalizedMobile, shopId, match);
+        return new MatchedOrder(code, normalizedMobile, shopId, match, shop);
+    }
+
+    public PublicInvoice invoice(InvoiceRequest request, String remoteAddress) {
+        String requestedCode = request == null || request.orderCode() == null
+                ? "" : request.orderCode().trim().toUpperCase(Locale.ROOT);
+        rateLimits.checkInvoiceLookupLimit(remoteAddress, requestedCode);
+        MatchedOrder matched;
+        try {
+            matched = resolveWalkInOrder(request == null ? null : request.orderCode(),
+                    request == null ? null : request.mobileNumber(), remoteAddress);
+        } catch (ResponseStatusException exception) {
+            if (HttpStatus.NOT_FOUND.equals(exception.getStatusCode())) {
+                rateLimits.recordInvoiceLookupFailure(remoteAddress, requestedCode);
+            }
+            throw exception;
+        }
+        DocumentSnapshot order = matched.orderSnapshot();
+        if (parseStage(order.getString("stage")) != LaundryStage.CLAIMED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Invoice is available after pickup.");
+        }
+        ShopOrderService.Invoice source = ShopOrderService.invoice(order, matched.shopSnapshot());
+        ShopOrderService.ServiceSnapshot service = source.service();
+        List<PublicInvoiceAddOn> addOns = new ArrayList<>();
+        for (ShopOrderService.OrderAddOnLine line : source.addOns()) {
+            addOns.add(new PublicInvoiceAddOn(line.name(), line.unit(), line.unitPrice(),
+                    line.quantity(), line.lineTotal()));
+        }
+        return new PublicInvoice(source.shopName(), source.shopContactNumber(), source.orderCode(),
+                source.createdAt(), source.customerName(),
+                new PublicInvoiceService(service.name(), service.category(), service.billingType(),
+                        service.unitPrice(), service.capacityKg(), service.minimumKg()),
+                source.quantity(), source.quantityUnit(), source.actualWeightKg(), source.billedWeightKg(),
+                List.copyOf(addOns), source.serviceSubtotal(), source.addOnsSubtotal(), source.total(),
+                source.paymentMethod(), source.paymentTiming(), source.paymentStatus(), source.paidAt(),
+                claimedAt(firebase.firestore(), matched.shopId(), order.getId()));
+    }
+
+    private static Instant claimedAt(Firestore db, String shopId, String orderId) {
+        QuerySnapshot rows = FirestoreSupport.await(db.collection("orderStageHistory")
+                .whereEqualTo("shopId", shopId).whereEqualTo("orderId", orderId).get());
+        Instant claimed = null;
+        for (DocumentSnapshot row : rows.getDocuments()) {
+            if (!"CLAIMED".equals(row.getString("stage"))) continue;
+            Instant changedAt = instant(row.get("changedAt"));
+            if (changedAt != null && (claimed == null || changedAt.isAfter(claimed))) claimed = changedAt;
+        }
+        return claimed;
     }
 
     private static String paymentMethodPreference(DocumentSnapshot order) {

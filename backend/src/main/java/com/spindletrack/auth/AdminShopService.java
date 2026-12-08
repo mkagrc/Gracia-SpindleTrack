@@ -35,7 +35,8 @@ public class AdminShopService {
     }
 
     public record ShopListItem(String id, String name, String ownerName, String ownerEmail,
-            java.time.LocalDateTime registrationDate, String status, int staffCount, int orderCount) {}
+            java.time.LocalDateTime registrationDate, String status, int staffCount, int orderCount,
+            String profileImageUrl) {}
     public record ShopStaff(String id, String name, String email, String status) {}
     public record ShopDetail(String id, String name, String address, String contactNumber,
             String status, String rejectionReason, java.time.LocalDateTime registrationDate,
@@ -75,7 +76,8 @@ public class AdminShopService {
             if (!term.isEmpty() && !contains(shop.getString("name"), term) && !contains(ownerName, term) && !contains(ownerEmail, term)) continue;
             int staffCount = (int) attached.stream().filter(user -> "STAFF".equals(user.getString("role"))).count();
             filtered.add(new ShopListItem(shop.getId(), shop.getString("name"), ownerName, ownerEmail,
-                    FirestoreSupport.dateTime(shop.get("createdAt")), shop.getString("status"), staffCount, 0));
+                    FirestoreSupport.dateTime(shop.get("createdAt")), shop.getString("status"), staffCount, 0,
+                    OwnerShopService.profileImageUrl(shop)));
         }
         filtered.sort(Comparator.comparingInt((ShopListItem item) -> List.of("PENDING", "CHANGES_REQUESTED")
                         .indexOf(item.status()) >= 0 ? List.of("PENDING", "CHANGES_REQUESTED").indexOf(item.status()) : 2)
@@ -88,7 +90,7 @@ public class AdminShopService {
         Map<String, Integer> orderCounts = content.isEmpty() ? Map.of() : orderCounts(db);
         List<ShopListItem> counted = content.stream().map(item -> new ShopListItem(item.id(), item.name(),
                 item.ownerName(), item.ownerEmail(), item.registrationDate(), item.status(), item.staffCount(),
-                orderCounts.getOrDefault(item.id(), 0))).toList();
+                orderCounts.getOrDefault(item.id(), 0), item.profileImageUrl())).toList();
         return new PageResult(counted, page, PAGE_SIZE, total);
     }
 

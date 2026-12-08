@@ -8,7 +8,6 @@ import {
   Plus,
   Search,
   Sparkles,
-  Store,
   Wrench,
   X,
 } from 'lucide-react';
@@ -22,6 +21,7 @@ import { normalizePagedRows, normalizeReadyOrderLists } from './orderPageData.js
 import { Card, CountUp, EmptyState, FilterChips, HeroCard, ListRow, PageHeader, PaymentBadge, PillTabs, StageBadge, StatCard } from './components/BentoUI.jsx';
 import { stageDisplayLabel } from './components/OrderStatusTracker.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
+import ShopAvatar from './components/common/ShopAvatar.jsx';
 
 function StatusPill({ status }) {
   const kind =
@@ -177,7 +177,6 @@ export default function StaffDashboard({ initialPanel: initialPanelProp }) {
   const shop = session?.shop;
   const shopName = shop?.name || 'Your shop';
   const shopStatus = shop?.status || session?.shopStatus;
-  const initials = shopName.trim().split(/\s+/).slice(0, 2).map((word) => word[0].toUpperCase()).join('');
   const firstName = session?.fullName?.trim().split(/\s+/)[0] || 'there';
   const stageCounts = overview
     ? STAGE_ORDER.map((stage) => ({ stage, label: stageDisplayLabel(stage), count: overview.recentOrders.filter((order) => order.stage === stage).length })).filter((item) => item.count > 0)
@@ -198,19 +197,19 @@ export default function StaffDashboard({ initialPanel: initialPanelProp }) {
 
       <div className="bento-grid">
         <HeroCard
-          eyebrow="Active shop"
-          title={shopName}
+          eyebrow={shopStatus ? <span className="inline-flex normal-case tracking-normal"><StatusPill status={shopStatus} /></span> : null}
+          title={(
+            <span className="flex min-w-0 items-center gap-[14px]">
+              <ShopAvatar src={shop?.profileImageUrl} name={shopName} size="xl" shape="circle" className="staff-shop-avatar" />
+              <span className="min-w-0 break-words">{shopName}</span>
+            </span>
+          )}
           description={shopStatus === 'ACTIVE' ? 'Your shop is active. Start a new order or jump into the pickup queue.' : 'Your shop workspace is ready for daily laundry operations.'}
           action={<div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => setOpenPanel('new-order')} className="interactive-base inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-950 shadow-sm hover:bg-brand-50"><Plus size={17} />New order</button>
             <Link to="/staff/unclaimed" className="interactive-base inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/40 px-4 text-sm font-semibold text-white hover:bg-white/10">Open queue <ArrowRight size={15} /></Link>
           </div>}
-        >
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white/10 text-lg font-bold ring-1 ring-white/20">{initials || <Store size={24} />}</span>
-            {shopStatus && <StatusPill status={shopStatus} />}
-          </div>
-        </HeroCard>
+        />
         <StatCard label="Services" icon={Wrench} value={overview ? <CountUp value={overview.activeServices} format={(value) => String(Math.round(value))} fromZero /> : '\u2014'} caption="Active services" to="/staff/services" />
         <StatCard label="Add-ons" icon={Sparkles} value={overview ? <CountUp value={overview.activeAddOns} format={(value) => String(Math.round(value))} fromZero /> : '\u2014'} caption="Active add-ons" to="/staff/services?tab=add-ons" />
         <StatCard label="Orders" icon={ClipboardList} value={overview ? <CountUp value={overview.orderCount} format={(value) => String(Math.round(value))} fromZero /> : '\u2014'} caption="Shop orders" to="/staff/orders" />

@@ -3,6 +3,7 @@
  * No API key required — uses OpenStreetMap tiles.
  */
 import { useEffect, useRef } from 'react';
+import { PH_MAX_BOUNDS } from './philippines.js';
 
 export default function ShopPinMap({ lat, lng, name, className = '', style }) {
   const containerRef = useRef(null);
@@ -19,8 +20,14 @@ export default function ShopPinMap({ lat, lng, name, className = '', style }) {
         shadowUrl:      'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
       });
 
-      const map = L.default.map(containerRef.current, { zoomControl: true, scrollWheelZoom: false })
-        .setView([lat, lng], 16);
+      const map = L.default.map(containerRef.current, {
+        zoomControl: true,
+        scrollWheelZoom: false,
+        minZoom: 5,
+        maxBounds: PH_MAX_BOUNDS,
+        maxBoundsViscosity: 1.0,
+        worldCopyJump: false,
+      }).setView([lat, lng], 16);
       mapRef.current = map;
 
       L.default.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {

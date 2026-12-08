@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -24,10 +25,12 @@ import org.springframework.web.multipart.MultipartFile;
 public class OwnerShopController {
     private final OwnerShopService shops;
     private final ShopRatingService ratings;
+    private final NominatimReverseGeocoder geocoder;
 
-    public OwnerShopController(OwnerShopService shops, ShopRatingService ratings) {
+    public OwnerShopController(OwnerShopService shops, ShopRatingService ratings, NominatimReverseGeocoder geocoder) {
         this.shops = shops;
         this.ratings = ratings;
+        this.geocoder = geocoder;
     }
 
     // ── Shop profile ──────────────────────────────────────────────────────────
@@ -42,6 +45,17 @@ public class OwnerShopController {
             @Valid @RequestBody OwnerShopService.UpdateRequest request,
             @AuthenticationPrincipal FirebasePrincipal principal) {
         return shops.updateMine(principal.shopId(), request);
+    }
+
+    /**
+     * GET /api/shops/mine/geocode?q=...
+     * Forward geocodes the owner's typed address (Philippines only) so the pin
+     * picker can jump to it. Returns an empty result rather than an error when
+     * Nominatim has no match.
+     */
+    @GetMapping("/geocode")
+    public NominatimReverseGeocoder.ForwardResult geocode(@RequestParam("q") String query) {
+        return geocoder.search(query);
     }
 
     /** Read-only rating summary for the signed-in owner's shop. */

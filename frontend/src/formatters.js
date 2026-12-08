@@ -15,6 +15,16 @@ const manilaDateTimeFormatter = new Intl.DateTimeFormat('en-PH', {
   minute: '2-digit',
   hour12: true,
 });
+const manilaDateTimeSecondsFormatter = new Intl.DateTimeFormat('en-PH', {
+  timeZone: 'Asia/Manila',
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: true,
+});
 const manilaDateFormatter = new Intl.DateTimeFormat('en-PH', {
   timeZone: 'Asia/Manila',
   year: 'numeric',
@@ -47,6 +57,25 @@ export function formatWeight(value) {
 export function formatDateTime(value) {
   const parsed = validDate(value);
   return parsed ? manilaDateTimeFormatter.format(parsed) : '—';
+}
+
+export function formatDateTimeSeconds(value) {
+  const parsed = validDate(value);
+  return parsed ? manilaDateTimeSecondsFormatter.format(parsed) : '—';
+}
+
+/** Payment timestamps always show date, time and seconds in Asia/Manila. */
+export function formatPaidAt(value) {
+  const formatted = formatDateTimeSeconds(value);
+  return formatted === '—' ? 'Not yet paid' : formatted;
+}
+
+export function formatSavedPaymentMethod(value) {
+  const normalized = String(value || '').trim().toUpperCase();
+  if (normalized === 'CASH') return 'Cash';
+  if (normalized === 'ONLINE' || normalized === 'PAYPAL') return 'PayPal';
+  if (normalized === 'PAYMONGO') return 'PayMongo';
+  return null;
 }
 
 export function formatDate(value) {

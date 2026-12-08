@@ -75,9 +75,10 @@ public class PublicShopDirectoryService {
             String category,
             String billingType,
             BigDecimal capacityKg,
+            BigDecimal minimumKg,
             String notes) {
         public PublicServiceEntry(String name, String unit, BigDecimal referencePrice) {
-            this(name, unit, referencePrice, "Other", OrderPricing.billingType(null, unit), null, "");
+            this(name, unit, referencePrice, "Other", OrderPricing.billingType(null, unit), null, null, "");
         }
     }
 
@@ -229,7 +230,7 @@ public class PublicShopDirectoryService {
             if (svc.getString("name") == null) continue;
             ShopServiceCatalog.ShopService service = ShopServiceCatalog.map(svc);
             services.add(new PublicServiceEntry(service.name(), service.unit(), service.pricePerUnit(),
-                    service.category(), service.billingType(), service.capacityKg(), service.notes()));
+                    service.category(), service.billingType(), service.capacityKg(), service.minimumKg(), service.notes()));
         }
         services.sort(Comparator.comparing(PublicServiceEntry::name, String.CASE_INSENSITIVE_ORDER));
         if (services.isEmpty()) {

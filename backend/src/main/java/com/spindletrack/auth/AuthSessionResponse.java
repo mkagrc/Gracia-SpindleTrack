@@ -13,5 +13,7 @@ public record AuthSessionResponse(
             String shopStatus, ShopInfo shop) {
         this(userId, fullName, email, role, shopId, shopStatus, shop, null);
     }
-    public record ShopInfo(String id, String name, String status) {}
+    public record ShopInfo(String id, String name, String status, String profileImageUrl) {
+        public ShopInfo(String id, String name, String status) { this(id, name, status, null); }
+    }
 }

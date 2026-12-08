@@ -1,6 +1,7 @@
 package com.spindletrack.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,6 +26,15 @@ public class PublicOrderLookupController {
             @RequestParam(required = false) String mobile,
             HttpServletRequest request) {
         return lookups.lookup(orderCode, mobile, clientAddresses.resolve(request));
+    }
+
+    @PostMapping("/invoice")
+    public PublicOrderLookupService.PublicInvoice invoice(
+            @RequestBody(required = false) PublicOrderLookupService.InvoiceRequest body,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return lookups.invoice(body, clientAddresses.resolve(request));
     }
 
     @PostMapping("/paypal-order")

@@ -32,13 +32,16 @@ public class OwnerShopService {
     private final FirebaseAdminTokenVerifier firebase;
     private final FileStorageService fileStorage;
     private final ShopProfileImageValidator imageValidator;
+    private final NominatimReverseGeocoder geocoder;
 
     public OwnerShopService(FirebaseAdminTokenVerifier firebase,
             FileStorageService fileStorage,
-            ShopProfileImageValidator imageValidator) {
+            ShopProfileImageValidator imageValidator,
+            NominatimReverseGeocoder geocoder) {
         this.firebase = firebase;
         this.fileStorage = fileStorage;
         this.imageValidator = imageValidator;
+        this.geocoder = geocoder;
     }
 
     /**
@@ -116,7 +119,9 @@ public class OwnerShopService {
     static String profileImageUrl(DocumentSnapshot shop) {
         String filename = shop.getString(PROFILE_IMAGE_FILENAME_FIELD);
         if (filename == null || filename.isBlank()) return null;
-        return "/api/shops/profile-image/" + shop.getId();
+        String url = "/api/shops/profile-image/" + shop.getId();
+        com.google.cloud.Timestamp updatedAt = shop.getTimestamp("updatedAt");
+        return updatedAt == null ? url : url + "?v=" + updatedAt.toDate().getTime();
     }
 
     // ── CRUD ─────────────────────────────────────────────────────────────────
@@ -131,10 +136,28 @@ public class OwnerShopService {
 
     public ShopProfile updateMine(String shopId, UpdateRequest request) {
         String id = requireShopId(shopId);
-        validateCoordinates(request.latitude(), request.longitude());
+        Double latitude = request.latitude();
+        Double longitude = request.longitude();
+        if (latitude == null && longitude == null) {
+            // No pin was set: try to resolve the typed address once. A failed
+            // lookup is logged and never blocks the save.
+            NominatimReverseGeocoder.ForwardResult resolved = geocoder.search(
+                    String.join(", ", java.util.stream.Stream.of(
+                            request.address(), request.municipality(), request.province())
+                            .filter(OwnerShopService::hasText)
+                            .toList()));
+            if (resolved != null && resolved.found()) {
+                latitude = resolved.latitude();
+                longitude = resolved.longitude();
+            }
+        }
+        validateCoordinates(latitude, longitude);
+        validatePhilippinesCoordinates(latitude, longitude);
         List<Map<String, Object>> openHours = validateOpenHours(request.openHours());
         Firestore db = firebase.firestore();
         DocumentReference shopRef = db.collection("shops").document(id);
+        final Double storedLatitude = latitude;
+        final Double storedLongitude = longitude;
         FirestoreSupport.transact(db, tx -> {
             DocumentSnapshot shop = FirestoreSupport.await(tx.get(shopRef));
             if (!shop.exists()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shop was not found.");
@@ -143,8 +166,8 @@ public class OwnerShopService {
             fields.put("name", request.name().trim());
             fields.put("address", request.address().trim());
             fields.put("contactNumber", request.contactNumber().trim());
-            fields.put("latitude",  request.latitude());
-            fields.put("longitude", request.longitude());
+            fields.put("latitude",  storedLatitude);
+            fields.put("longitude", storedLongitude);
             fields.put("municipality", normalizeOptionalText(request.municipality()));
             fields.put("province", normalizeOptionalText(request.province()));
             if (openHours != null) {
@@ -276,6 +299,16 @@ public class OwnerShopService {
         }
     }
 
+    /** Shop pins must sit inside the Philippines so the public map never plots stray shops. */
+    static void validatePhilippinesCoordinates(Double lat, Double lng) {
+        if (lat == null) return;
+        if (lat >= 4.5 && lat <= 21.5 && lng >= 116.0 && lng <= 127.0) return;
+        boolean swapped = lng >= 4.5 && lng <= 21.5 && lat >= 116.0 && lat <= 127.0;
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, swapped
+                ? "Latitude and longitude look swapped. Latitude must be between 4.5 and 21.5, longitude between 116 and 127."
+                : "Shop coordinates must be inside the Philippines (latitude 4.5 to 21.5, longitude 116 to 127).");
+    }
+
     /**
      * Validates weekly open hours and converts them to Firestore-friendly maps.
      * Returns null when the caller omitted the field so existing values are preserved.
@@ -362,6 +395,10 @@ public class OwnerShopService {
                 shop.getString("province"),
                 profileImageUrl(shop),
                 openHours(shop));
+    }
+
+    static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     static String normalizeOptionalText(String value) {

@@ -2,7 +2,7 @@ import { Component, Fragment, lazy, Suspense, useEffect, useRef, useState } from
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, BadgeCheck, Check, ChevronLeft,
-  ChevronRight, CircleHelp, ClipboardList, Copy, Download, Droplets, FileCheck2, FileText,
+  ChevronRight, CircleHelp, ClipboardList, Copy, Download, FileCheck2, FileText,
   LoaderCircle, Navigation, Package, Search, ShieldCheck,
   ShoppingBag, Store, Upload, UserRound, Users, AlertTriangle, Clock3, MapPin, Phone, Mail,
   Building2, Plus, ImagePlus, Trash2, Wrench,
@@ -11,9 +11,12 @@ import api, { apiErrorMessage } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import AppShell from './components/AppShell.jsx';
 import Brand from './components/Brand.jsx';
+import BrandLogo from './components/BrandLogo.jsx';
 import WelcomeHero, { WelcomeActiveShops, WelcomeFaq, WelcomeOwnerBanner, WelcomeSteps } from './components/WelcomeHero.jsx';
 import { Card, CountUp, EmptyState, HeroCard, ListRow, PageHeader as PageHeading, PaymentBadge, StageBadge, StatCard } from './components/BentoUI.jsx';
 import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
+import ShopAvatar from './components/common/ShopAvatar.jsx';
+import ImageCropModal from './components/common/ImageCropModal.jsx';
 import {
   RESEND_COOLDOWN_SECONDS,
   VERIFICATION_SENT_MESSAGE,
@@ -32,9 +35,11 @@ import AdminDashboardPage from './AdminDashboardPage.jsx';
 import StaffDashboard, { FloatingPanel, StaffCatalogPage } from './StaffDashboard.jsx';
 import PublicOrderLookupPage from './PublicOrderLookupPage.jsx';
 import PublicShopsPage from './PublicShopsPage.jsx';
+import { reverseGeocode } from './publicShopDirectory.js';
 import PayPalReturnPage from './PayPalReturnPage.jsx';
 import { postAuthDestination, rememberInvitationReturn, takeInvitationReturn } from './invitationReturn.js';
 import { CEBU_MUNICIPALITIES, DEFAULT_PROVINCE } from './cebuMunicipalities.js';
+import { PH_BOUNDS, isValidPhCoordinate, phCoordinateIssue } from './philippines.js';
 import { Area, AreaChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
 import { DAY_LABELS as WEEKDAY_LABELS, hasOpenHours, normalizeSchedule } from './openHours.js';
 
@@ -210,21 +215,25 @@ function MarketingHeader() {
   );
 }
 
-function PublicFrame({ children, marketing = false }) {
+function PublicFrame({ children, marketing = false, auth = false }) {
+  const { pathname } = useLocation();
+  const alreadySigningIn = pathname === '/sign-in' || pathname === '/create-account';
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-canvas">
+    <div className={`flex min-h-[100dvh] flex-col ${auth ? 'auth-page' : 'bg-canvas'}`}>
       {marketing ? (
         <MarketingHeader />
       ) : (
         <header className="border-b border-[#E3EAF2] bg-white">
           <div className="mx-auto flex min-h-[68px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
             <Brand />
-            <Link to="/create-account" className="marketing-signup">Sign up<ArrowRight size={16} aria-hidden="true" /></Link>
+            <Link to={alreadySigningIn ? '/sign-in' : '/create-account'} className="marketing-signup">
+              {alreadySigningIn ? 'Sign in' : 'Sign up'}<ArrowRight size={16} aria-hidden="true" />
+            </Link>
           </div>
         </header>
       )}
       <div className="flex flex-1 flex-col">{children}</div>
-      <footer className="mt-auto border-t border-slate-200 bg-white px-5 py-5 text-center text-xs text-slate-400">SpindleTrack - Multi-shop laundry workspace</footer>
+      <footer className="mt-auto border-t border-slate-200 bg-white px-5 py-5 text-center text-xs text-slate-400"><div className="flex justify-center"><BrandLogo size="sm" /></div><p className="mt-2">SpindleTrack - Multi-shop laundry workspace</p></footer>
     </div>
   );
 }
@@ -325,7 +334,7 @@ function SignInPage() {
       }
     } finally { setBusy(false); }
   };
-  return <PublicFrame><main className="auth-shell"><span aria-hidden="true" className="auth-orb auth-orb-1" /><span aria-hidden="true" className="auth-orb auth-orb-2" /><section className="bento-card auth-card w-full"><div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-[#2563EB] to-[#22B8CF] text-white shadow-lg"><Droplets size={28} /></div><h1 className="mt-5 text-center text-2xl font-semibold text-ink">{mode === 'create' ? 'Create your account' : 'Welcome back'}</h1><p className="mt-2 text-center text-sm leading-6 text-slate-500">Sign in to your secure shop workspace. Email/password accounts must verify their email.</p><ErrorBanner error={error || sessionError} />{needsVerification && mode === 'signin' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5"><span className="text-xs text-amber-900">Need another verification link?</span><button type="button" disabled={verifyBusy || busy || cooldownLeft > 0} onClick={resendVerification} className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50">{verifyBusy ? 'Sending\u2026' : cooldownLeft > 0 ? `Resend verification email (${cooldownLeft}s)` : 'Resend verification email'}</button></div>}{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<button type="button" onClick={doGoogle} disabled={busy} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">{busy ? <LoaderCircle size={18} className="animate-spin" /> : <span className="font-bold text-blue-600">G</span>}Continue with Google</button><div className="my-6 flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-400"><span className="h-px flex-1 bg-slate-200" />or email and password<span className="h-px flex-1 bg-slate-200" /></div><form className="space-y-4" onSubmit={doSubmit}><TextField label="Email address" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /><TextField label="Password" type="password" required minLength={6} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} />{mode === 'create' && <TextField label="Confirm password" type="password" required minLength={6} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}<button disabled={busy} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Please wait\u2026' : mode === 'create' ? 'Create account and verify email' : 'Sign in'}</button></form>{mode === 'signin' && <Link to="/forgot-password" className="mt-4 block text-center text-sm font-semibold text-brand">Forgot password?</Link>}{mode === 'create' ? <p className="mt-5 text-center text-sm text-slate-600">Already have an account? <Link to="/sign-in" className="font-semibold text-brand">Sign in</Link></p> : <p className="mt-5 text-center text-sm text-slate-600">New to SpindleTrack? <button type="button" onClick={() => { setMode('create'); setError(''); setNotice(''); setNeedsVerification(false); }} className="font-semibold text-brand">Create an account</button></p>}<p className="mt-3 text-center text-xs leading-5 text-slate-400">New accounts start as customers. A verified email is required to continue.</p></section></main></PublicFrame>;
+  return <PublicFrame auth><main className="auth-shell"><section className="bento-card auth-card w-full"><div className="mx-auto grid h-14 w-14 place-items-center"><BrandLogo variant="icon" size="lg" /></div><h1 className="mt-5 text-center text-2xl font-semibold text-ink">{mode === 'create' ? 'Create your account' : 'Welcome back'}</h1><p className="mt-2 text-center text-sm leading-6 text-slate-500">Sign in to your secure shop workspace. Email/password accounts must verify their email.</p><ErrorBanner error={error || sessionError} />{needsVerification && mode === 'signin' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5"><span className="text-xs text-amber-900">Need another verification link?</span><button type="button" disabled={verifyBusy || busy || cooldownLeft > 0} onClick={resendVerification} className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50">{verifyBusy ? 'Sending\u2026' : cooldownLeft > 0 ? `Resend verification email (${cooldownLeft}s)` : 'Resend verification email'}</button></div>}{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<button type="button" onClick={doGoogle} disabled={busy} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">{busy ? <LoaderCircle size={18} className="animate-spin" /> : <span className="font-bold text-blue-600">G</span>}Continue with Google</button><div className="my-6 flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-400"><span className="h-px flex-1 bg-slate-200" />or email and password<span className="h-px flex-1 bg-slate-200" /></div><form className="space-y-4" onSubmit={doSubmit}><TextField label="Email address" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /><TextField label="Password" type="password" required minLength={6} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} />{mode === 'create' && <TextField label="Confirm password" type="password" required minLength={6} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}<button disabled={busy} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Please wait\u2026' : mode === 'create' ? 'Create account and verify email' : 'Sign in'}</button></form>{mode === 'signin' && <Link to="/forgot-password" className="mt-4 block text-center text-sm font-semibold text-brand">Forgot password?</Link>}{mode === 'create' ? <p className="mt-5 text-center text-sm text-slate-600">Already have an account? <Link to="/sign-in" className="font-semibold text-brand">Sign in</Link></p> : <p className="mt-5 text-center text-sm text-slate-600">New to SpindleTrack? <button type="button" onClick={() => { setMode('create'); setError(''); setNotice(''); setNeedsVerification(false); }} className="font-semibold text-brand">Create an account</button></p>}<p className="mt-3 text-center text-xs leading-5 text-slate-400">New accounts start as customers. A verified email is required to continue.</p></section></main></PublicFrame>;
 }
 
 function ForgotPasswordPage() {
@@ -361,7 +370,7 @@ function ForgotPasswordPage() {
     } finally { setBusy(false); }
   };
 
-  return <PublicFrame><main className="mx-auto flex w-full max-w-[440px] flex-1 items-center px-5 py-10"><section className="bento-card w-full"><h1 className="text-2xl font-semibold text-ink">Forgot password?</h1><p className="mt-2 text-sm leading-6 text-slate-500">Enter your email and we’ll send a password reset link.</p><div className="mt-5"><ErrorBanner error={error} /></div>{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm leading-6 text-emerald-800">{notice}</p>}<form className="mt-5 space-y-4" onSubmit={submit}><TextField label="Email address" type="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); setError(''); }} aria-invalid={Boolean(error)} /><button type="submit" disabled={busy || cooldownLeft > 0} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Sending…' : cooldownLeft > 0 ? `Send reset link (${cooldownLeft}s)` : 'Send reset link'}</button></form><button type="button" onClick={() => navigate('/sign-in')} className="mt-5 w-full text-center text-sm font-semibold text-brand">Back to sign in</button></section></main></PublicFrame>;
+  return <PublicFrame auth><main className="mx-auto flex w-full max-w-[440px] flex-1 items-center px-5 py-10"><section className="bento-card w-full"><h1 className="text-2xl font-semibold text-ink">Forgot password?</h1><p className="mt-2 text-sm leading-6 text-slate-500">Enter your email and we’ll send a password reset link.</p><div className="mt-5"><ErrorBanner error={error} /></div>{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm leading-6 text-emerald-800">{notice}</p>}<form className="mt-5 space-y-4" onSubmit={submit}><TextField label="Email address" type="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); setError(''); }} aria-invalid={Boolean(error)} /><button type="submit" disabled={busy || cooldownLeft > 0} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Sending…' : cooldownLeft > 0 ? `Send reset link (${cooldownLeft}s)` : 'Send reset link'}</button></form><button type="button" onClick={() => navigate('/sign-in')} className="mt-5 w-full text-center text-sm font-semibold text-brand">Back to sign in</button></section></main></PublicFrame>;
 }
 
 function AccountSecurityPage() {
@@ -1481,14 +1490,16 @@ function municipalityFromAddress(address) {
 function ShopProfilePage({ embedded = false }) {
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({ name: '', address: '', municipality: '', province: DEFAULT_PROVINCE, contactNumber: '', latitude: '', longitude: '' });
-  const [imageFile, setImageFile] = useState(null);
-  const [imagePreview, setImagePreview] = useState('');
+  const [pendingImage, setPendingImage] = useState(null);
+  const [cropSource, setCropSource] = useState(null);
   const imageInputRef = useRef(null);
   const [hours, setHours] = useState(() => normalizeSchedule(null));
   const [hoursConfigured, setHoursConfigured] = useState(false);
   const [showMap, setShowMap] = useState(false);
   const [geoStatus, setGeoStatus] = useState('');
   const [geoBusy, setGeoBusy] = useState(false);
+  const [pinPlace, setPinPlace] = useState('');
+  const [pinWarning, setPinWarning] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -1517,56 +1528,54 @@ function ShopProfilePage({ embedded = false }) {
     return () => { active = false; };
   }, [reload]);
 
-  useEffect(() => {
-    if (!imageFile) {
-      const storedImage = profile?.profileImageUrl
-        ? new URL(profile.profileImageUrl, api.defaults.baseURL || window.location.origin).toString()
-        : '';
-      setImagePreview(storedImage);
-      return undefined;
-    }
-    const objectUrl = URL.createObjectURL(imageFile);
-    setImagePreview(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [imageFile, profile?.profileImageUrl]);
+  // Object URLs created for a pending crop belong to this page; revoke them on
+  // replacement and on unmount so a cancelled edit leaves nothing behind.
+  useEffect(() => () => {
+    if (pendingImage?.url) URL.revokeObjectURL(pendingImage.url);
+  }, [pendingImage]);
+
+  const imagePreview = pendingImage
+    ? pendingImage.url
+    : profile?.profileImageUrl
+      ? new URL(profile.profileImageUrl, api.defaults.baseURL || window.location.origin).toString()
+      : '';
 
   const update = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
   const updateMunicipality = (e) => setForm((prev) => ({ ...prev, municipality: e.target.value, province: prev.province || DEFAULT_PROVINCE }));
 
   const selectProfileImage = (event) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
     const supportedType = new Set(['image/jpeg', 'image/png', 'image/webp']);
     const supportedName = /\.(jpe?g|png|webp)$/i.test(file.name);
     if (file.size > 2 * 1024 * 1024) {
       setError('The shop image must be 2 MB or smaller.');
-      event.target.value = '';
       return;
     }
     if (!supportedName || (file.type && !supportedType.has(file.type))) {
       setError('Choose a JPG, PNG, or WebP image.');
-      event.target.value = '';
       return;
     }
     setError('');
     setNotice('');
-    setImageFile(file);
+    setCropSource({ src: URL.createObjectURL(file), name: file.name, owned: true });
   };
 
-  const uploadProfileImage = async () => {
-    if (!imageFile) return;
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const payload = new FormData();
-      payload.append('image', imageFile);
-      const { data } = await api.post('/api/shops/mine/profile-image', payload);
-      setProfile(data);
-      setImageFile(null);
-      if (imageInputRef.current) imageInputRef.current.value = '';
-      setNotice('Shop image updated.');
-    } catch (reason) {
-      setError(apiErrorMessage(reason, 'The shop image could not be uploaded.'));
-    } finally { setBusy(false); }
+  const closeCropModal = () => {
+    if (cropSource?.owned && cropSource.src?.startsWith('blob:')) URL.revokeObjectURL(cropSource.src);
+    setCropSource(null);
+  };
+
+  const applyCrop = (blob) => {
+    setPendingImage({ blob, url: URL.createObjectURL(blob), name: cropSource?.name || 'shop-image.webp' });
+    if (cropSource?.owned && cropSource.src?.startsWith('blob:')) URL.revokeObjectURL(cropSource.src);
+    setCropSource(null);
+  };
+
+  const adjustCurrentImage = () => {
+    if (!imagePreview) return;
+    setCropSource({ src: imagePreview, name: pendingImage?.name || 'Current shop image', owned: false });
   };
 
   const removeProfileImage = async () => {
@@ -1574,9 +1583,10 @@ function ShopProfilePage({ embedded = false }) {
     try {
       const { data } = await api.delete('/api/shops/mine/profile-image');
       setProfile(data);
-      setImageFile(null);
+      setPendingImage(null);
       if (imageInputRef.current) imageInputRef.current.value = '';
       setNotice('Shop image removed.');
+      window.dispatchEvent(new Event('spindletrack:shop-image-changed'));
     } catch (reason) {
       setError(apiErrorMessage(reason, 'The shop image could not be removed.'));
     } finally { setBusy(false); }
@@ -1589,6 +1599,10 @@ function ShopProfilePage({ embedded = false }) {
       (pos) => {
         const lat = parseFloat(pos.coords.latitude.toFixed(7));
         const lng = parseFloat(pos.coords.longitude.toFixed(7));
+        if (!isValidPhCoordinate(lat, lng)) {
+          setGeoStatus('Your current location is outside the Philippines. Pick the shop pin on the map or enter coordinates manually.');
+          return;
+        }
         setForm((prev) => ({ ...prev, latitude: String(lat), longitude: String(lng) }));
         setShowMap(true);
         setGeoStatus('Location set from your device.');
@@ -1605,21 +1619,48 @@ function ShopProfilePage({ embedded = false }) {
     setForm((prev) => ({ ...prev, latitude: String(lat), longitude: String(lng) }));
   };
 
+  // Reverse geocode the pin (debounced) so the owner sees where it landed and
+  // gets a non-blocking warning when it sits in a different municipality.
+  useEffect(() => {
+    const lat = parseFloat(form.latitude);
+    const lng = parseFloat(form.longitude);
+    if (!isValidPhCoordinate(lat, lng)) { setPinPlace(''); setPinWarning(''); return undefined; }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      reverseGeocode({ lat, lng })
+        .then((geo) => {
+          if (!active) return;
+          const detected = String(geo?.municipality || '').trim();
+          setPinPlace(detected);
+          const typed = String(form.municipality || '').trim();
+          setPinWarning(typed && detected && typed.toLowerCase() !== detected.toLowerCase()
+            ? `This pin looks far from ${typed}. Please confirm the location.`
+            : '');
+        })
+        .catch(() => { if (active) { setPinPlace(''); setPinWarning(''); } });
+    }, 700);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [form.latitude, form.longitude, form.municipality]);
+
   const findAddressOnMap = async () => {
     if (!form.municipality) { setGeoStatus('Choose a municipality or city first, then look up the address.'); return; }
     const query = [form.address, form.municipality, form.province || DEFAULT_PROVINCE, 'Philippines'].filter(Boolean).join(', ');
     setGeoBusy(true); setGeoStatus('Looking up the address on the map…');
     try {
-      const response = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`, { headers: { Accept: 'application/json' } });
-      if (!response.ok) throw new Error('Address lookup failed.');
-      const matches = await response.json();
-      if (!Array.isArray(matches) || !matches.length) { setGeoStatus('No map match was found. Click the map or enter coordinates manually.'); return; }
-      const lat = parseFloat(matches[0].lat);
-      const lng = parseFloat(matches[0].lon);
-      if (Number.isNaN(lat) || Number.isNaN(lng)) throw new Error('Address lookup returned invalid coordinates.');
+      const { data } = await api.get('/api/shops/mine/geocode', { params: { q: query } });
+      const lat = Number(data?.latitude);
+      const lng = Number(data?.longitude);
+      if (data?.latitude == null || data?.longitude == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+        setGeoStatus('No map match was found. Click the map or enter coordinates manually.');
+        return;
+      }
+      if (!isValidPhCoordinate(lat, lng)) {
+        setGeoStatus('The address lookup found a point outside the Philippines. Choose a Philippine municipality or place the pin manually.');
+        return;
+      }
       setForm((prev) => ({ ...prev, latitude: String(lat.toFixed(7)), longitude: String(lng.toFixed(7)) }));
       setShowMap(true);
-      setGeoStatus('Address found. Drag the pin to fine-tune the exact shop location.');
+      setGeoStatus('Address found on the map. Drag the pin to fine-tune the exact shop location.');
     } catch {
       setGeoStatus('Address lookup is unavailable. Click the map or enter coordinates manually.');
     } finally { setGeoBusy(false); }
@@ -1660,8 +1701,14 @@ function ShopProfilePage({ embedded = false }) {
     if (hasLat !== hasLng) { setError('Enter both latitude and longitude, or leave both empty.'); setBusy(false); return; }
     const lat = hasLat ? parseFloat(latVal) : null;
     const lng = hasLng ? parseFloat(lngVal) : null;
-    if (hasLat && (Number.isNaN(lat) || lat < -90 || lat > 90)) { setError('Latitude must be a number between -90 and 90.'); setBusy(false); return; }
-    if (hasLng && (Number.isNaN(lng) || lng < -180 || lng > 180)) { setError('Longitude must be a number between -180 and 180.'); setBusy(false); return; }
+    if (hasLat && !isValidPhCoordinate(lat, lng)) {
+      const issue = phCoordinateIssue(lat, lng);
+      setError(issue === 'swapped'
+        ? 'Latitude and longitude look swapped. Latitude must be between 4.5 and 21.5, longitude between 116 and 127.'
+        : `Shop coordinates must be inside the Philippines (latitude ${PH_BOUNDS.minLat} to ${PH_BOUNDS.maxLat}, longitude ${PH_BOUNDS.minLng} to ${PH_BOUNDS.maxLng}).`);
+      setBusy(false);
+      return;
+    }
     if (hoursConfigured) {
       const invalid = hours.find((row) => !row.closed && (!row.open || !row.close || row.close <= row.open));
       if (invalid) {
@@ -1679,16 +1726,30 @@ function ShopProfilePage({ embedded = false }) {
           ? hours.map(({ day, closed, open, close }) => ({ day, closed, open, close }))
           : [],
       });
-      setProfile(data);
+      let savedProfile = data;
+      if (pendingImage) {
+        try {
+          const payload = new FormData();
+          payload.append('image', pendingImage.blob, pendingImage.name || 'shop-image.webp');
+          const upload = await api.post('/api/shops/mine/profile-image', payload);
+          savedProfile = upload.data;
+          setPendingImage(null);
+          if (imageInputRef.current) imageInputRef.current.value = '';
+          window.dispatchEvent(new Event('spindletrack:shop-image-changed'));
+        } catch (reason) {
+          setError(apiErrorMessage(reason, 'The shop profile was saved, but the shop image could not be uploaded.'));
+        }
+      }
+      setProfile(savedProfile);
       setForm({
-        name: data.name, address: data.address, contactNumber: data.contactNumber,
-        municipality: data.municipality || '',
-        province: data.province || DEFAULT_PROVINCE,
-        latitude: data.latitude != null ? String(data.latitude) : '',
-        longitude: data.longitude != null ? String(data.longitude) : '',
+        name: savedProfile.name, address: savedProfile.address, contactNumber: savedProfile.contactNumber,
+        municipality: savedProfile.municipality || '',
+        province: savedProfile.province || DEFAULT_PROVINCE,
+        latitude: savedProfile.latitude != null ? String(savedProfile.latitude) : '',
+        longitude: savedProfile.longitude != null ? String(savedProfile.longitude) : '',
       });
-      setHours(normalizeSchedule(data.openHours));
-      setHoursConfigured(Array.isArray(data.openHours) && data.openHours.length > 0);
+      setHours(normalizeSchedule(savedProfile.openHours));
+      setHoursConfigured(Array.isArray(savedProfile.openHours) && savedProfile.openHours.length > 0);
       setNotice('Shop profile updated.');
     } catch (e2) { setError(apiErrorMessage(e2)); } finally { setBusy(false); }
   };
@@ -1697,8 +1758,16 @@ function ShopProfilePage({ embedded = false }) {
 
   const previewLat = parseFloat(form.latitude);
   const previewLng = parseFloat(form.longitude);
-  const coordsValid = !Number.isNaN(previewLat) && !Number.isNaN(previewLng)
-    && previewLat >= -90 && previewLat <= 90 && previewLng >= -180 && previewLng <= 180;
+  const bothCoordsTyped = form.latitude.trim() !== '' && form.longitude.trim() !== '';
+  const coordsValid = bothCoordsTyped && isValidPhCoordinate(previewLat, previewLng);
+  const coordinateIssue = bothCoordsTyped && !coordsValid ? phCoordinateIssue(previewLat, previewLng) : null;
+  const coordinateMessage = coordinateIssue === 'swapped'
+    ? 'Latitude and longitude look swapped. Latitude must be 4.5 to 21.5 and longitude 116 to 127.'
+    : coordinateIssue
+      ? `These coordinates are outside the Philippines (latitude ${PH_BOUNDS.minLat} to ${PH_BOUNDS.maxLat}, longitude ${PH_BOUNDS.minLng} to ${PH_BOUNDS.maxLng}).`
+      : (form.latitude.trim() === '') !== (form.longitude.trim() === '')
+        ? 'Enter both latitude and longitude, or leave both empty.'
+        : '';
 
   if (loading) return <LoadingState label="Loading shop profile…" />;
   return <>
@@ -1709,19 +1778,17 @@ function ShopProfilePage({ embedded = false }) {
       <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-soft sm:p-7">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-5"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand"><Store size={21} /></span><div><h2 className="font-semibold">Shop profile</h2><p className="text-xs text-slate-500">Changes are limited to your assigned shop.</p></div></div><StatusPill status={profile.status} /></div>
         <section aria-label="Shop image" className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-dashed border-cyan-300 bg-cyan-50/40 p-4">
-          <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl border border-cyan-200 bg-white text-cyan-600">
-            {imagePreview ? <img src={imagePreview} alt={`${profile.name || 'Shop'} profile`} className="h-full w-full object-cover" /> : <Store size={30} aria-hidden="true" />}
-          </div>
+          <ShopAvatar src={imagePreview} name={profile.name} size={96} shape="square" className="border border-cyan-200 bg-white" />
           <div className="min-w-0 flex-1">
             <h3 className="text-sm font-semibold text-slate-800">Shop image</h3>
-            <p className="mt-1 text-xs leading-5 text-slate-500">Upload a JPG, PNG, or WebP image up to 2 MB. A selected image is previewed before upload.</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500">Choose a JPG, PNG, or WebP image up to 2 MB, then crop, zoom, and rotate it. The square is used for both the circular avatar and the card cover.</p>
             <input ref={imageInputRef} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={selectProfileImage} className="sr-only" aria-label="Choose a shop image" />
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" disabled={busy} onClick={() => imageInputRef.current?.click()} className="btn-secondary min-h-10 px-3 text-xs"><ImagePlus size={15} className="text-brand" />{profile.profileImageUrl ? 'Replace image' : 'Choose image'}</button>
-              {imageFile && <button type="button" disabled={busy} onClick={uploadProfileImage} className="btn-primary min-h-10 px-3 text-xs">{busy ? 'Uploading…' : 'Upload image'}</button>}
+              <button type="button" disabled={busy} onClick={() => imageInputRef.current?.click()} className="btn-secondary min-h-10 px-3 text-xs"><ImagePlus size={15} className="text-brand" />{imagePreview ? 'Replace image' : 'Choose image'}</button>
+              {imagePreview && <button type="button" disabled={busy} onClick={adjustCurrentImage} className="btn-secondary min-h-10 px-3 text-xs">Adjust</button>}
               {profile.profileImageUrl && <button type="button" disabled={busy} onClick={removeProfileImage} className="btn-danger min-h-10 px-3 text-xs"><Trash2 size={14} />Remove image</button>}
             </div>
-            {imageFile && <p className="mt-2 truncate text-xs text-slate-500">Selected: {imageFile.name}</p>}
+            {pendingImage && <p className="mt-2 truncate text-xs font-medium text-cyan-700">New image ready — it is saved with your changes.</p>}
           </div>
         </section>
         {notice && <p role="status" className="mb-5 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
@@ -1731,7 +1798,7 @@ function ShopProfilePage({ embedded = false }) {
             <section className="rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="mb-4"><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Shop identity</p><p className="mt-1 text-xs text-slate-500">The public name and contact number customers will see.</p></div><div className="space-y-4"><TextField label="Shop name" required maxLength={160} value={form.name} onChange={update('name')} /><TextField label="Contact number" required type="tel" minLength={7} maxLength={32} value={form.contactNumber} onChange={update('contactNumber')} /></div></section>
             <section className="rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="mb-4"><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Address</p><p className="mt-1 text-xs text-slate-500">Use the address and municipality where the shop operates.</p></div><div className="space-y-4"><TextAreaField label="Shop address" required maxLength={500} rows={3} value={form.address} onChange={update('address')} /><MunicipalityFields municipality={form.municipality} province={form.province} onMunicipalityChange={updateMunicipality} onProvinceChange={update('province')} /></div></section>
           </div>
-          <section className="mt-5 rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Map location</p><p className="mt-1 text-xs text-slate-500">Optional location used for the public directory and distance search.</p>{profile.latitude != null && <p className="mt-2 text-xs text-slate-500">Saved coordinates: {Number(profile.latitude).toFixed(5)}, {Number(profile.longitude).toFixed(5)}</p>}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={useMyLocation} className="btn-secondary min-h-9 px-3 text-xs"><MapPin size={14} className="text-brand" />Use my location</button><button type="button" onClick={findAddressOnMap} disabled={geoBusy} className="btn-secondary min-h-9 px-3 text-xs">{geoBusy ? <LoaderCircle size={14} className="animate-spin" /> : <Search size={14} className="text-brand" />}{geoBusy ? 'Finding…' : 'Find on map'}</button><button type="button" onClick={() => setShowMap((v) => !v)} className="min-h-9 rounded-xl border border-brand-200 px-3 text-xs font-semibold text-brand-800 hover:bg-brand-50">{showMap ? 'Hide map' : 'Pick on map'}</button>{(form.latitude || form.longitude) && <button type="button" onClick={clearCoords} className="btn-danger min-h-9 px-3 text-xs">Clear</button>}</div></div>{geoStatus && <p className="mt-2 text-xs text-slate-500" role="status">{geoStatus}</p>}<div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="block text-xs font-medium text-slate-700">Latitude <span className="font-normal text-slate-400">(-90 to 90)</span><input type="number" step="any" min="-90" max="90" value={form.latitude} onChange={update('latitude')} placeholder="e.g. 10.3772" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand-light/30" /></label><label className="block text-xs font-medium text-slate-700">Longitude <span className="font-normal text-slate-400">(-180 to 180)</span><input type="number" step="any" min="-180" max="180" value={form.longitude} onChange={update('longitude')} placeholder="e.g. 123.9578" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand-light/30" /></label></div>{showMap && <div className="mt-4"><p className="mb-2 text-xs text-slate-500">Click anywhere on the map or drag the pin to set your shop's location.</p><LocationPickerWrapper lat={coordsValid ? previewLat : null} lng={coordsValid ? previewLng : null} onChange={handleMapChange} /></div>}</section>
+          <section className="mt-5 rounded-2xl border border-slate-200 p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.14em] text-brand">Map location</p><p className="mt-1 text-xs text-slate-500">Optional location used for the public directory and distance search.</p>{profile.latitude != null && <p className="mt-2 text-xs text-slate-500">Saved coordinates: {Number(profile.latitude).toFixed(5)}, {Number(profile.longitude).toFixed(5)}</p>}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={useMyLocation} className="btn-secondary min-h-9 px-3 text-xs"><MapPin size={14} className="text-brand" />Use my location</button><button type="button" onClick={findAddressOnMap} disabled={geoBusy} className="btn-secondary min-h-9 px-3 text-xs">{geoBusy ? <LoaderCircle size={14} className="animate-spin" /> : <Search size={14} className="text-brand" />}{geoBusy ? 'Finding…' : 'Find on map'}</button><button type="button" onClick={() => setShowMap((v) => !v)} className="min-h-9 rounded-xl border border-brand-200 px-3 text-xs font-semibold text-brand-800 hover:bg-brand-50">{showMap ? 'Hide map' : 'Pick on map'}</button>{(form.latitude || form.longitude) && <button type="button" onClick={clearCoords} className="btn-danger min-h-9 px-3 text-xs">Clear</button>}</div></div>{geoStatus && <p className="mt-2 text-xs text-slate-500" role="status">{geoStatus}</p>}<div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="block text-xs font-medium text-slate-700">Latitude <span className="font-normal text-slate-400">({PH_BOUNDS.minLat} to {PH_BOUNDS.maxLat})</span><input type="number" step="any" min={PH_BOUNDS.minLat} max={PH_BOUNDS.maxLat} value={form.latitude} onChange={update('latitude')} placeholder="e.g. 10.3772" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand-light/30" /></label><label className="block text-xs font-medium text-slate-700">Longitude <span className="font-normal text-slate-400">({PH_BOUNDS.minLng} to {PH_BOUNDS.maxLng})</span><input type="number" step="any" min={PH_BOUNDS.minLng} max={PH_BOUNDS.maxLng} value={form.longitude} onChange={update('longitude')} placeholder="e.g. 123.9578" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand-light/30" /></label></div>{coordinateMessage && <p role="alert" className="mt-2 text-xs font-medium text-rose-700">{coordinateMessage}</p>}{coordsValid && <p className="mt-2 text-xs font-medium text-emerald-700">Pin set at {previewLat.toFixed(5)}, {previewLng.toFixed(5)}.{pinPlace ? ` Pinned near ${pinPlace}.` : ''}</p>}{coordsValid && pinWarning && <p role="alert" className="mt-2 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />{pinWarning}</p>}{showMap && <div className="mt-4"><p className="mb-2 text-xs text-slate-500">Click anywhere on the map or drag the pin to set your shop's location.</p><LocationPickerWrapper lat={coordsValid ? previewLat : null} lng={coordsValid ? previewLng : null} onChange={handleMapChange} /></div>}</section>
           <section className="mt-5 rounded-2xl border border-slate-200 p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -1797,6 +1864,14 @@ function ShopProfilePage({ embedded = false }) {
         </form>
       </section>
     </div>}
+    {cropSource && (
+      <ImageCropModal
+        imageSrc={cropSource.src}
+        fileName={cropSource.name}
+        onCancel={closeCropModal}
+        onApply={applyCrop}
+      />
+    )}
   </>;
 }
 
@@ -1895,7 +1970,7 @@ function AdminShopsPage() {
                 {rows.map((shop, index) => <tr key={shop.id} className="admin-row transition-colors hover:bg-[#F8FBFE]" style={{ '--row-delay': `${Math.min(index, 10) * 35}ms` }}>
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-3">
-                      <span className="admin-shop-avatar" aria-hidden="true">{initialsOf(shop.name)}</span>
+                      <ShopAvatar src={shop.profileImageUrl} name={shop.name} size={40} />
                       <div className="min-w-0">
                         <Link className="block max-w-[230px] truncate font-semibold text-ink hover:text-cyan-700" to={`/admin/shops/${shop.id}`}>{shop.name}</Link>
                         <p className="admin-shop-id mt-0.5 max-w-[230px] truncate">ID {shop.id}</p>
@@ -1980,7 +2055,7 @@ function AdminShopDetailPage() {
 
     <section className="bento-card mb-4">
       <div className="flex flex-wrap items-start gap-4">
-        <span className="admin-initials is-lg" aria-hidden="true">{initialsOf(shop.name)}</span>
+        <ShopAvatar src={shop.profileImageUrl} name={shop.name} size={56} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="page-title">{shop.name}</h1>
@@ -2343,6 +2418,7 @@ function AppRoutes() {
     <Route path="/shops/*" element={<PublicShopsPage />} />
     <Route path="/customer/orders" element={<RoleGuard roles={['CUSTOMER']}><CustomerOrdersPage customerName={session?.fullName || ''} /></RoleGuard>} />
     <Route path="/customer/orders/:orderId" element={<RoleGuard roles={['CUSTOMER']}><CustomerOrderDetailPage /></RoleGuard>} />
+    <Route path="/customer/profile" element={<RoleGuard roles={['CUSTOMER']}><ProfilePage /></RoleGuard>} />
     <Route path="/customer/invitations" element={<RoleGuard roles={['CUSTOMER']}><CustomerInvitationsPage /></RoleGuard>} />
     <Route path="/profile" element={<RoleGuard roles={['CUSTOMER', 'OWNER', 'STAFF', 'PLATFORM_ADMIN']}><ProfilePage /></RoleGuard>} />
     <Route path="/account/security" element={<Navigate to="/profile?changePassword=1" replace />} />

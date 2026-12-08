@@ -234,7 +234,7 @@ function ChangePasswordModal({ firebaseUser, onClose, onSuccess }) {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function ProfilePage() {
-  const { session, firebaseUser } = useAuth();
+  const { session, firebaseUser, syncSession } = useAuth();
   const [searchParams] = useSearchParams();
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({ fullName: '', mobileNumber: '', address: '' });
@@ -312,11 +312,26 @@ export default function ProfilePage() {
 
   const save = async (e) => {
     e.preventDefault();
+    const fullName = form.fullName.trim();
+    const mobileNumber = form.mobileNumber.trim();
+    const address = form.address.trim();
+    if (!fullName) { setError('Full name is required.'); return; }
+    if (mobileNumber) {
+      const digits = mobileNumber.replace(/\D/g, '');
+      if (!/^[0-9+()\s-]+$/.test(mobileNumber) || digits.length < 7 || digits.length > 15) {
+        setError('Enter a valid mobile number (7 to 15 digits).');
+        return;
+      }
+    }
     setSaving(true); setError('');
     try {
-      const { data } = await api.put('/api/me/profile', form);
-      setProfile(data || { ...profile, ...form });
+      const { data } = await api.put('/api/me/profile', { fullName, mobileNumber, address });
+      setForm({ fullName, mobileNumber, address });
+      setProfile(data || { ...profile, fullName, mobileNumber, address });
       setEditing(false);
+      if (firebaseUser) {
+        try { await syncSession(firebaseUser); } catch { /* the saved profile still stands */ }
+      }
       setToast({ type: 'success', message: 'Profile updated.' });
     } catch (reason) {
       setError(apiErrorMessage(reason, 'Your profile could not be updated.'));
@@ -410,7 +425,7 @@ export default function ProfilePage() {
                 </div>
                 <div className="profile-tile">
                   <span className="profile-tile-icon" aria-hidden="true"><Mail size={15} /></span>
-                  <div className="min-w-0"><dt className="profile-tile-label">Email</dt><dd className="mt-0.5 break-all text-sm font-semibold text-ink">{email}</dd></div>
+                  <div className="min-w-0"><dt className="profile-tile-label">Email</dt><dd className="mt-0.5 flex flex-wrap items-center gap-1.5 break-all text-sm font-semibold text-ink">{email}{emailVerified && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-800"><BadgeCheck size={12} aria-hidden="true" />Verified</span>}</dd></div>
                 </div>
                 <div className="profile-tile">
                   <span className="profile-tile-icon" aria-hidden="true"><ShieldCheck size={15} /></span>
