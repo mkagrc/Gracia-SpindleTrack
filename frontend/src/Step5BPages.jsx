@@ -10,7 +10,7 @@ import { rememberInvitationReturn, takeInvitationReturn } from '@shared/utils/in
 import { shouldRedirectEmptyInbox } from '@shared/utils/invitationInbox.js';
 import { formatDateTime, formatPeso } from '@shared/utils/formatters.js';
 import { capacityLabel, minimumLabel } from '@shared/utils/orderPricing.js';
-import { OwnerUnclaimedPage } from './OwnerOperationsPages.jsx';
+import { OwnerUnclaimedPage } from '@shared/components/UnclaimedOrdersPage.jsx';
 import { OrdersListPage } from './OrdersPages.jsx';
 import { Card, ListRow, PageHeader, StatusChip } from '@shared/components/BentoUI.jsx';
 const dateTime = (value) => formatDateTime(value) === '\u2014' ? 'Not recorded' : formatDateTime(value);

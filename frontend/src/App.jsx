@@ -29,7 +29,8 @@ import { AcceptInvitationPage, CustomerInvitationsPage, OwnerStaffPage } from '.
 import { CustomerOrdersPage, NewOrderPage, OrderDetailPage, OrdersListPage, OwnerOrdersPage, StaffOrdersPage } from './OrdersPages.jsx';
 import CustomerOrderDetailPage from '@features/customer/pages/CustomerOrderDetailPage.jsx';
 import { OwnerAddOnsPage, OwnerServicesAndAddOnsPage } from '@features/owner/pages/OwnerCatalogPages.jsx';
-import { OwnerDashboardMetrics, OwnerReportsPage, OwnerUnclaimedPage } from './OwnerOperationsPages.jsx';
+import { OwnerDashboardMetrics, OwnerReportsPage } from '@features/owner/pages/OwnerOperationsPages.jsx';
+import { OwnerUnclaimedPage } from '@shared/components/UnclaimedOrdersPage.jsx';
 import ProfilePage from '@shared/components/ProfilePage.jsx';
 import AdminDashboardPage from '@features/admin/pages/AdminDashboardPage.jsx';
 import StaffDashboard, { FloatingPanel, StaffCatalogPage } from '@features/staff/pages/StaffDashboard.jsx';
