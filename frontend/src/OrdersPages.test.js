@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
 
 const vite = await createServer({
-  configFile: false,
+  configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)),
   root: fileURLToPath(new URL('..', import.meta.url)),
   plugins: [react()],
   appType: 'custom',

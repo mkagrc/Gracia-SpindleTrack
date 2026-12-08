@@ -7,43 +7,43 @@ import {
   ShoppingBag, Store, Upload, UserRound, Users, AlertTriangle, Clock3, MapPin, Phone, Mail,
   Building2, Plus, ImagePlus, Trash2, Wrench,
 } from 'lucide-react';
-import api, { apiErrorMessage } from './api.js';
-import { useAuth } from './AuthContext.jsx';
-import AppShell from './components/AppShell.jsx';
-import Brand from './components/Brand.jsx';
-import BrandLogo from './components/BrandLogo.jsx';
-import WelcomeHero, { WelcomeActiveShops, WelcomeFaq, WelcomeOwnerBanner, WelcomeSteps } from './components/WelcomeHero.jsx';
-import { Card, CountUp, EmptyState, HeroCard, ListRow, PageHeader as PageHeading, PaymentBadge, StageBadge, StatCard } from './components/BentoUI.jsx';
-import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
-import ShopAvatar from './components/common/ShopAvatar.jsx';
-import ImageCropModal from './components/common/ImageCropModal.jsx';
+import api, { apiErrorMessage } from '@shared/services/api.js';
+import { useAuth } from '@shared/services/AuthContext.jsx';
+import AppShell from '@shared/layout/AppShell.jsx';
+import Brand from '@shared/layout/Brand.jsx';
+import BrandLogo from '@shared/layout/BrandLogo.jsx';
+import WelcomeHero, { WelcomeActiveShops, WelcomeFaq, WelcomeOwnerBanner, WelcomeSteps } from '@features/welcome/components/WelcomeHero.jsx';
+import { Card, CountUp, EmptyState, HeroCard, ListRow, PageHeader as PageHeading, PaymentBadge, StageBadge, StatCard } from '@shared/components/BentoUI.jsx';
+import OrderQuantityBadge from '@shared/components/OrderQuantityBadge.jsx';
+import ShopAvatar from '@shared/components/ShopAvatar.jsx';
+import ImageCropModal from '@shared/components/ImageCropModal.jsx';
 import {
   RESEND_COOLDOWN_SECONDS,
   VERIFICATION_SENT_MESSAGE,
   VERIFY_BEFORE_SIGNIN_MESSAGE,
   cooldownRemainingSeconds as passwordResetCooldownSeconds,
-} from './emailVerificationAuth.js';
-import ConfirmDialog from './ConfirmDialog.jsx';
-import Toast from './Toast.jsx';
+} from '@shared/services/emailVerificationAuth.js';
+import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
+import Toast from '@shared/components/Toast.jsx';
 import { AcceptInvitationPage, CustomerInvitationsPage, OwnerStaffPage } from './Step5BPages.jsx';
 import { CustomerOrdersPage, NewOrderPage, OrderDetailPage, OrdersListPage, OwnerOrdersPage, StaffOrdersPage } from './OrdersPages.jsx';
-import CustomerOrderDetailPage from './CustomerOrderDetailPage.jsx';
-import { OwnerAddOnsPage, OwnerServicesAndAddOnsPage } from './OwnerCatalogPages.jsx';
+import CustomerOrderDetailPage from '@features/customer/pages/CustomerOrderDetailPage.jsx';
+import { OwnerAddOnsPage, OwnerServicesAndAddOnsPage } from '@features/owner/pages/OwnerCatalogPages.jsx';
 import { OwnerDashboardMetrics, OwnerReportsPage, OwnerUnclaimedPage } from './OwnerOperationsPages.jsx';
-import ProfilePage from './ProfilePage.jsx';
-import AdminDashboardPage from './AdminDashboardPage.jsx';
-import StaffDashboard, { FloatingPanel, StaffCatalogPage } from './StaffDashboard.jsx';
-import PublicOrderLookupPage from './PublicOrderLookupPage.jsx';
-import PublicShopsPage from './PublicShopsPage.jsx';
-import { reverseGeocode } from './publicShopDirectory.js';
-import PayPalReturnPage from './PayPalReturnPage.jsx';
-import { postAuthDestination, rememberInvitationReturn, takeInvitationReturn } from './invitationReturn.js';
-import { CEBU_MUNICIPALITIES, DEFAULT_PROVINCE } from './cebuMunicipalities.js';
-import { PH_BOUNDS, isValidPhCoordinate, phCoordinateIssue } from './philippines.js';
+import ProfilePage from '@shared/components/ProfilePage.jsx';
+import AdminDashboardPage from '@features/admin/pages/AdminDashboardPage.jsx';
+import StaffDashboard, { FloatingPanel, StaffCatalogPage } from '@features/staff/pages/StaffDashboard.jsx';
+import PublicOrderLookupPage from '@features/welcome/pages/PublicOrderLookupPage.jsx';
+import PublicShopsPage from '@features/welcome/pages/PublicShopsPage.jsx';
+import { reverseGeocode } from '@shared/services/publicShopDirectory.js';
+import PayPalReturnPage from '@features/payment/paypal/PayPalReturnPage.jsx';
+import { postAuthDestination, rememberInvitationReturn, takeInvitationReturn } from '@shared/utils/invitationReturn.js';
+import { CEBU_MUNICIPALITIES, DEFAULT_PROVINCE } from '@shared/utils/cebuMunicipalities.js';
+import { PH_BOUNDS, isValidPhCoordinate, phCoordinateIssue } from '@shared/utils/philippines.js';
 import { Area, AreaChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
-import { DAY_LABELS as WEEKDAY_LABELS, hasOpenHours, normalizeSchedule } from './openHours.js';
+import { DAY_LABELS as WEEKDAY_LABELS, hasOpenHours, normalizeSchedule } from '@shared/utils/openHours.js';
 
-const ShopLocationPickerLazy = lazy(() => import('./ShopLocationPicker.jsx'));
+const ShopLocationPickerLazy = lazy(() => import('@shared/components/ShopLocationPicker.jsx'));
 function LocationPickerWrapper(props) {
   return (
     <Suspense fallback={<div className="flex h-[340px] items-center justify-center rounded-xl bg-slate-50 text-sm text-slate-400">Loading map…</div>}>
@@ -51,11 +51,11 @@ function LocationPickerWrapper(props) {
     </Suspense>
   );
 }
-import { formatAdminOrderCount } from './adminOrderCounts.js';
-import { roleMayAccess } from './roleAccess.js';
-import { normalizePagedRows, normalizeReadyOrderLists } from './orderPageData.js';
-import { publicLayoutMode } from './routeLayout.js';
-import { formatDate, formatDateTime, formatPeso } from './formatters.js';
+import { formatAdminOrderCount } from '@features/admin/utils/adminOrderCounts.js';
+import { roleMayAccess } from '@app/roleAccess.js';
+import { normalizePagedRows, normalizeReadyOrderLists } from '@shared/utils/orderPageData.js';
+import { publicLayoutMode } from '@app/routeLayout.js';
+import { formatDate, formatDateTime, formatPeso } from '@shared/utils/formatters.js';
 import {
   GOOGLE_ONLY_PASSWORD_MESSAGE,
   PASSWORD_RESET_COOLDOWN_SECONDS,
@@ -65,7 +65,7 @@ import {
   isEmailPasswordUser,
   validateNewPassword,
   validatePasswordResetEmail,
-} from './passwordAuth.js';
+} from '@shared/services/passwordAuth.js';
 
 const ROLE_HOME = { PLATFORM_ADMIN: '/admin', OWNER: '/owner', STAFF: '/staff', CUSTOMER: '/customer/orders' };
 const ROLE_LABEL = { PLATFORM_ADMIN: 'Platform Admin', OWNER: 'Owner', STAFF: 'Staff', CUSTOMER: 'Customer' };

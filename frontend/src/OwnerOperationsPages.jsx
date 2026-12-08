@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, BadgeCheck, BarChart3, CircleCheck, ClipboardList, Download, LoaderCircle, PackageCheck, Printer, RefreshCw, Star, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import api, { apiErrorMessage } from './api.js';
-import { useAuth } from './AuthContext.jsx';
-import OrderQuantityBadge from './components/OrderQuantityBadge.jsx';
-import { normalizeReadyOrderLists } from './orderPageData.js';
-import { formatPaidAt } from './formatters.js';
-import { BillingTag, Card, CountUp, EmptyState, PageHeader, PaymentBadge, StatCard } from './components/BentoUI.jsx';
+import api, { apiErrorMessage } from '@shared/services/api.js';
+import { useAuth } from '@shared/services/AuthContext.jsx';
+import OrderQuantityBadge from '@shared/components/OrderQuantityBadge.jsx';
+import { normalizeReadyOrderLists } from '@shared/utils/orderPageData.js';
+import { formatPaidAt } from '@shared/utils/formatters.js';
+import { BillingTag, Card, CountUp, EmptyState, PageHeader, PaymentBadge, StatCard } from '@shared/components/BentoUI.jsx';
 
 function RefreshButton({ onClick, busy }) {
   return <button type="button" onClick={onClick} disabled={busy} className="btn-secondary min-h-10 px-3 text-sm"><RefreshCw size={16} className={busy ? 'animate-spin' : ''} />Refresh</button>;
