@@ -5,14 +5,14 @@ import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
 
 const vite = await createServer({
-  configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)),
-  root: fileURLToPath(new URL('..', import.meta.url)),
+  configFile: fileURLToPath(new URL('../../../vite.config.js', import.meta.url)),
+  root: fileURLToPath(new URL('../../..', import.meta.url)),
   plugins: [react()],
   appType: 'custom',
   logLevel: 'silent',
   server: { middlewareMode: true, fs: { strict: false } },
 });
-const { LAUNDRY_STAGES, nextLaundryStage, paymentStatusLabel, suggestTotalPrice, createOrderPayload, customerOrderSnapshot, stageProgressPercent, quantityInputLabel, orderQuantityDisplay, createClientRequestId } = await vite.ssrLoadModule('/src/OrdersPages.jsx');
+const { LAUNDRY_STAGES, nextLaundryStage, paymentStatusLabel, suggestTotalPrice, createOrderPayload, customerOrderSnapshot, stageProgressPercent, quantityInputLabel, orderQuantityDisplay, createClientRequestId } = await vite.ssrLoadModule('/src/shared/components/OrdersPages.jsx');
 after(async () => vite.close());
 
 test('frontend follows the six existing laundry stages in the defined order', () => {

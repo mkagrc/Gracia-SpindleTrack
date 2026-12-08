@@ -4,7 +4,7 @@ import api, { apiErrorMessage } from '@shared/services/api.js';
 import { formatPeso } from '@shared/utils/formatters.js';
 import { capacityLabel, minimumLabel } from '@shared/utils/orderPricing.js';
 import { OwnerUnclaimedPage } from '@shared/components/UnclaimedOrdersPage.jsx';
-import { OrdersListPage } from '../../../OrdersPages.jsx';
+import { OrdersListPage } from '@shared/components/OrdersPages.jsx';
 
 const money = formatPeso;
 
