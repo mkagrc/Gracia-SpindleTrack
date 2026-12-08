@@ -155,12 +155,12 @@ public class ShopOrderService {
     public record PriceHistory(String id, BigDecimal previousPrice, BigDecimal newPrice, String changedByUid,
             String changedByName, Instant changedAt) {}
     public record ServiceSnapshot(String id, String name, String category, String billingType,
-            BigDecimal unitPrice, BigDecimal capacityKg, String notes) {}
+            BigDecimal unitPrice, BigDecimal capacityKg, BigDecimal minimumKg, String notes) {}
     public record OrderAddOnLine(String id, String name, String unit, BigDecimal unitPrice,
             int quantity, BigDecimal lineTotal) {}
     public record Invoice(String shopName, String shopContactNumber, String orderCode, Instant createdAt,
             String customerName, ServiceSnapshot service, BigDecimal quantity, String quantityUnit,
-            BigDecimal actualWeightKg, List<OrderAddOnLine> addOns, BigDecimal serviceSubtotal,
+            BigDecimal actualWeightKg, BigDecimal billedWeightKg, List<OrderAddOnLine> addOns, BigDecimal serviceSubtotal,
             BigDecimal addOnsSubtotal, BigDecimal total, String paymentMethod, String paymentTiming,
             String paymentStatus, Instant paidAt) {}
     public record OrderDetail(OrderSummary order, List<StageHistory> history, List<PriceHistory> priceLog, Invoice invoice) {
@@ -174,7 +174,7 @@ public class ShopOrderService {
             BigDecimal kilos, BigDecimal totalPrice, LaundryStage stage, String paymentStatus,
             String paymentMethod, Instant paidAt, Instant createdAt, String unit,
             String billingType, BigDecimal actualWeightKg, String paymentMethodPreference,
-            String paymentTiming, String paypalOrderId, String paymentLinkUrl) {
+            String paymentTiming, String paypalOrderId, String paymentLinkUrl, String shopImageUrl) {
         @JsonProperty("quantity") public BigDecimal quantity() { return kilos; }
         @JsonProperty("quantityUnit") public String quantityUnit() { return unit; }
         public CustomerOrderSummary(String id, String orderCode, String shopName, String serviceName,
@@ -183,7 +183,7 @@ public class ShopOrderService {
                 String billingType, BigDecimal actualWeightKg) {
             this(id, orderCode, shopName, serviceName, kilos, totalPrice, stage, paymentStatus,
                     paymentMethod, paidAt, createdAt, unit, billingType, actualWeightKg,
-                    null, "PAY_NOW", null, null);
+                    null, "PAY_NOW", null, null, null);
         }
         public CustomerOrderSummary(String id, String orderCode, String shopName, String serviceName,
                 BigDecimal kilos, BigDecimal totalPrice, LaundryStage stage, String paymentStatus,
@@ -470,6 +470,7 @@ public class ShopOrderService {
             serviceValues.put("category", first(serviceSnapshot.getString("category"), "Other"));
             serviceValues.put("billingType", billingType); serviceValues.put("unitPrice", serviceUnitPrice.doubleValue());
             serviceValues.put("capacityKg", capacityKg == null ? null : capacityKg.doubleValue());
+            serviceValues.put("minimumKg", minimumKg == null ? null : minimumKg.doubleValue());
             serviceValues.put("notes", first(serviceSnapshot.getString("notes"), ""));
             orderValues.put("service", serviceValues);
             orderValues.put("quantity", quantity.doubleValue());
@@ -477,6 +478,8 @@ public class ShopOrderService {
             orderValues.put("unit", unit);
             if ("PER_KG".equals(billingType)) orderValues.put("kilos", quantity.doubleValue());
             if (actualWeightKg != null) orderValues.put("actualWeightKg", actualWeightKg.doubleValue());
+            if ("PER_KG".equals(billingType) && minimumKg != null && minimumKg.compareTo(quantity) > 0)
+                orderValues.put("billedWeightKg", minimumKg.doubleValue());
             orderValues.put("addOns", List.copyOf(addOnValues));
             orderValues.put("serviceSubtotal", serviceSubtotal.doubleValue());
             orderValues.put("addOnsSubtotal", addOnsSubtotal.doubleValue());
@@ -1190,7 +1193,7 @@ public class ShopOrderService {
         return value.setScale(2, RoundingMode.UNNECESSARY);
     }
 
-    private static Invoice invoice(DocumentSnapshot order, DocumentSnapshot shop) {
+    static Invoice invoice(DocumentSnapshot order, DocumentSnapshot shop) {
         Map<?, ?> service = order.get("service") instanceof Map<?, ?> values ? values : Map.of();
         String billingType = first(string(service.get("billingType")), OrderPricing.billingType(null, orderUnit(order)));
         BigDecimal quantity = orderQuantity(order);
@@ -1217,13 +1220,17 @@ public class ShopOrderService {
                 first(string(service.get("name")), order.getString("serviceName")),
                 first(string(service.get("category")), "Other"), billingType,
                 nullableDecimal(service.get("unitPrice")), nullableDecimal(service.get("capacityKg")),
-                first(string(service.get("notes")), ""));
+                nullableDecimal(service.get("minimumKg")), first(string(service.get("notes")), ""));
+        BigDecimal billedWeightKg = nullableDecimal(order.get("billedWeightKg"));
+        if (billedWeightKg == null && "PER_KG".equals(billingType)
+                && serviceSnapshot.minimumKg() != null && quantity.compareTo(serviceSnapshot.minimumKg()) < 0)
+            billedWeightKg = serviceSnapshot.minimumKg();
         String paymentMethod = resolvedPaymentMethod(order);
         if (paymentMethod == null) paymentMethod = paymentMethodPreference(order);
         return new Invoice(first(shop == null ? null : shop.getString("name"), "Laundry shop"), first(shop == null ? null : shop.getString("contactNumber"), ""),
                 order.getString("orderCode"), instant(order.get("createdAt")), order.getString("customerName"),
                 serviceSnapshot, quantity, first(order.getString("quantityUnit"), orderUnit(order)),
-                nullableDecimal(order.get("actualWeightKg")), List.copyOf(addOns), serviceSubtotal, addOnsSubtotal,
+                nullableDecimal(order.get("actualWeightKg")), billedWeightKg, List.copyOf(addOns), serviceSubtotal, addOnsSubtotal,
                 total, paymentMethod, paymentTiming(order), paymentStatus(order), instant(order.get("paidAt")));
     }
 
@@ -1273,9 +1280,11 @@ public class ShopOrderService {
     private static CustomerOrderSummary customerSummary(Firestore db, DocumentSnapshot order) {
         String shopId = order.getString("shopId");
         String shopName = "Laundry shop";
+        String shopImageUrl = null;
         if (shopId != null && !shopId.isBlank()) {
             DocumentSnapshot shop = FirestoreSupport.await(db.collection(SHOPS).document(shopId).get());
             if (shop.exists() && shop.getString("name") != null && !shop.getString("name").isBlank()) shopName = shop.getString("name");
+            if (shop.exists()) shopImageUrl = OwnerShopService.profileImageUrl(shop);
         }
         String status = paymentStatus(order);
         String method = resolvedPaymentMethod(order);
@@ -1292,7 +1301,7 @@ public class ShopOrderService {
                 parseStage(order.getString("stage")), status, method,
                 instant(order.get("paidAt")), instant(order.get("createdAt")), orderUnit(order),
                 orderBillingType(order), nullableDecimal(order.get("actualWeightKg")),
-                paymentMethodPreference(order), paymentTiming(order), paypalOrderId, paymentLinkUrl);
+                paymentMethodPreference(order), paymentTiming(order), paypalOrderId, paymentLinkUrl, shopImageUrl);
     }
 
     private static OrderSummary mapOrder(DocumentSnapshot snapshot) {
