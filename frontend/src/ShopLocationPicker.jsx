@@ -3,6 +3,7 @@
  * No API key required — uses OpenStreetMap tiles.
  */
 import { useEffect, useRef } from 'react';
+import { PH_MAX_BOUNDS } from './philippines.js';
 
 // Leaflet is loaded lazily via dynamic import so it doesn't break SSR-less builds.
 // react-leaflet components require a rendered DOM; we use the raw Leaflet API here
@@ -30,7 +31,12 @@ export default function ShopLocationPicker({ lat, lng, onChange }) {
         shadowUrl:      'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
       });
 
-      const map = L.default.map(containerRef.current).setView([initialLat, initialLng], 15);
+      const map = L.default.map(containerRef.current, {
+        minZoom: 5,
+        maxBounds: PH_MAX_BOUNDS,
+        maxBoundsViscosity: 1.0,
+        worldCopyJump: false,
+      }).setView([initialLat, initialLng], 15);
       mapRef.current = map;
 
       L.default.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {

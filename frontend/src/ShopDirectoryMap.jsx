@@ -1,10 +1,14 @@
 /**
  * Interactive directory map for the customer "Find a shop" page.
- * Shows every active shop with saved coordinates plus an optional user marker.
+ * Restricted to the Philippines; shops with missing or invalid pins are never drawn.
  */
 import { useEffect, useRef, useState } from 'react';
-
-const DEFAULT_CENTER = [10.3772, 123.9578];
+import {
+  PH_DEFAULT_CENTER, PH_MAX_BOUNDS, isValidPhCoordinate, warnInvalidShopCoordinate,
+} from './philippines.js';
+import { buildDirectionsUrl, formatShopAddress } from './utils/maps.js';
+import { resolveShopImageUrl } from './components/common/ShopAvatar.jsx';
+import { shopOpenNow } from './openHours.js';
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -26,24 +30,62 @@ function startingPrice(shop) {
   return prices.length ? Math.min(...prices) : null;
 }
 
+function shopThumb(shop) {
+  const thumb = document.createElement('span');
+  thumb.className = 'map-popup-thumb';
+  const fallback = () => {
+    thumb.classList.add('is-fallback');
+    thumb.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1-4h16l1 4"/><path d="M4 9v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9"/><path d="M3 9h18"/></svg>';
+  };
+  if (shop.profileImageUrl) {
+    const img = document.createElement('img');
+    img.src = resolveShopImageUrl(shop.profileImageUrl);
+    img.alt = '';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => {
+      img.remove();
+      fallback();
+    });
+    thumb.appendChild(img);
+  } else {
+    fallback();
+  }
+  return thumb;
+}
+
 function buildPopup(shop, onView) {
   const node = document.createElement('div');
   node.className = 'map-popup';
 
+  const head = document.createElement('div');
+  head.className = 'map-popup-head';
+  head.appendChild(shopThumb(shop));
+
+  const heading = document.createElement('div');
+  heading.className = 'map-popup-heading';
+
   const title = document.createElement('p');
   title.className = 'map-popup-title';
   title.textContent = shop.name || 'Laundry shop';
-  node.appendChild(title);
+  heading.appendChild(title);
 
   const address = document.createElement('p');
   address.className = 'map-popup-line';
-  address.textContent = shop.address || 'Address not provided';
-  node.appendChild(address);
+  address.textContent = formatShopAddress(shop) || 'Address not provided';
+  heading.appendChild(address);
+  head.appendChild(heading);
+  node.appendChild(head);
+
+  const openState = shopOpenNow(shop.openHours);
+  const status = document.createElement('p');
+  status.className = `map-popup-status ${openState === true ? 'is-open' : openState === false ? 'is-closed' : 'is-unknown'}`;
+  status.textContent = openState === true ? 'Open now' : openState === false ? 'Closed' : 'Hours not set';
+  node.appendChild(status);
 
   if (shop.contactNumber) {
     const phone = document.createElement('p');
     phone.className = 'map-popup-line';
-    phone.textContent = shop.contactNumber;
+    phone.textContent = `Contact: ${shop.contactNumber}`;
     node.appendChild(phone);
   }
 
@@ -71,16 +113,61 @@ function buildPopup(shop, onView) {
     node.appendChild(list);
   }
 
+  const actions = document.createElement('div');
+  actions.className = 'map-popup-actions';
+
   if (onView) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'map-popup-button';
     button.textContent = 'View shop';
     button.addEventListener('click', () => onView(shop.shopId));
-    node.appendChild(button);
+    actions.appendChild(button);
   }
 
+  const directionsHref = buildDirectionsUrl(shop);
+  if (directionsHref) {
+    const directions = document.createElement('a');
+    directions.className = 'map-popup-directions';
+    directions.href = directionsHref;
+    directions.target = '_blank';
+    directions.rel = 'noopener noreferrer';
+    directions.textContent = 'Directions';
+    actions.appendChild(directions);
+  }
+
+  if (actions.childElementCount) node.appendChild(actions);
   return node;
+}
+
+/** Spreads markers that share (or nearly share) a pin so every shop stays clickable. */
+function markerPositions(shops) {
+  const groups = new Map();
+  shops.forEach((shop) => {
+    const lat = Number(shop.latitude);
+    const lng = Number(shop.longitude);
+    const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(shop);
+  });
+
+  const positions = new Map();
+  groups.forEach((group) => {
+    if (group.length === 1) {
+      const shop = group[0];
+      positions.set(shop.shopId, [Number(shop.latitude), Number(shop.longitude)]);
+      return;
+    }
+    const radius = 0.0006;
+    group.forEach((shop, index) => {
+      const angle = (2 * Math.PI * index) / group.length;
+      positions.set(shop.shopId, [
+        Number(shop.latitude) + radius * Math.cos(angle),
+        Number(shop.longitude) + radius * Math.sin(angle),
+      ]);
+    });
+  });
+  return positions;
 }
 
 export default function ShopDirectoryMap({
@@ -109,14 +196,21 @@ export default function ShopDirectoryMap({
       if (cancelled || !containerRef.current || mapRef.current) return;
       const L = module.default || module;
       leafletRef.current = L;
-      const map = L.map(containerRef.current, { scrollWheelZoom: true, zoomControl: true })
-        .setView(DEFAULT_CENTER, 12);
+      const map = L.map(containerRef.current, {
+        scrollWheelZoom: true,
+        zoomControl: true,
+        minZoom: 5,
+        maxBounds: PH_MAX_BOUNDS,
+        maxBoundsViscosity: 1.0,
+        worldCopyJump: false,
+      }).setView(PH_DEFAULT_CENTER, 10);
       mapRef.current = map;
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19,
       }).addTo(map);
       layerRef.current = L.layerGroup().addTo(map);
+      window.requestAnimationFrame(() => map.invalidateSize());
       setReady(true);
     });
     return () => {
@@ -131,18 +225,30 @@ export default function ShopDirectoryMap({
     };
   }, []);
 
+  // Keep tiles correct when the map opens inside a modal or the card resizes.
+  useEffect(() => {
+    const map = mapRef.current;
+    const container = containerRef.current;
+    if (!ready || !map || !container || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [ready]);
+
   useEffect(() => {
     const map = mapRef.current;
     const L = leafletRef.current;
     if (!ready || !map || !L || !layerRef.current) return;
 
-    const valid = shops.filter((shop) => shop && Number.isFinite(Number(shop.latitude)) && Number.isFinite(Number(shop.longitude)));
     layerRef.current.clearLayers();
     markersRef.current = new Map();
 
+    const valid = shops.filter((shop) => shop && isValidPhCoordinate(shop.latitude, shop.longitude));
+    shops.forEach((shop) => { if (shop) warnInvalidShopCoordinate(shop); });
+    const positions = markerPositions(valid);
+
     valid.forEach((shop) => {
-      const lat = Number(shop.latitude);
-      const lng = Number(shop.longitude);
+      const [lat, lng] = positions.get(shop.shopId) || [Number(shop.latitude), Number(shop.longitude)];
       const selected = shop.shopId === selectedShopId || shop.shopId === highlightShopId;
       const marker = L.marker([lat, lng], {
         icon: L.divIcon({
@@ -157,7 +263,10 @@ export default function ShopDirectoryMap({
       marker.bindPopup(buildPopup(shop, (shopId) => callbacksRef.current.onView?.(shopId)), {
         closeButton: false,
         offset: [0, -8],
-        maxWidth: 260,
+        maxWidth: 280,
+        autoPan: true,
+        keepInView: true,
+        autoPanPadding: [12, 12],
       });
       marker.on('click', () => callbacksRef.current.onSelect?.(shop.shopId));
       marker.addTo(layerRef.current);
@@ -168,7 +277,7 @@ export default function ShopDirectoryMap({
       userMarkerRef.current.remove();
       userMarkerRef.current = null;
     }
-    if (userCoords && Number.isFinite(Number(userCoords.lat)) && Number.isFinite(Number(userCoords.lng))) {
+    if (userCoords && isValidPhCoordinate(userCoords.lat, userCoords.lng)) {
       userMarkerRef.current = L.circleMarker([Number(userCoords.lat), Number(userCoords.lng)], {
         radius: 7,
         color: '#ffffff',
@@ -185,24 +294,29 @@ export default function ShopDirectoryMap({
     if (!map) return;
     const entry = selectedShopId ? markersRef.current.get(selectedShopId) : null;
     if (entry) {
-      const lat = Number(entry.shop.latitude);
-      const lng = Number(entry.shop.longitude);
-      map.flyTo([lat, lng], Math.max(map.getZoom(), 15), { duration: 0.6 });
+      const point = entry.marker.getLatLng();
+      map.flyTo([point.lat, point.lng], Math.max(map.getZoom(), 15), { duration: 0.6 });
       entry.marker.openPopup();
     }
   }, [selectedShopId]);
 
   useEffect(() => {
     const map = mapRef.current;
-    const layer = layerRef.current;
-    if (!ready || !map || !layer) return undefined;
-    const fit = () => {
+    if (!ready || !map) return undefined;
+    const timer = window.setTimeout(() => {
       const entries = Array.from(markersRef.current.values());
-      if (!entries.length) return;
-      const bounds = leafletRef.current.latLngBounds(entries.map(({ shop }) => [Number(shop.latitude), Number(shop.longitude)]));
+      if (!entries.length) {
+        map.setView(PH_DEFAULT_CENTER, 10);
+        return;
+      }
+      if (entries.length === 1) {
+        const point = entries[0].marker.getLatLng();
+        map.setView([point.lat, point.lng], 16);
+        return;
+      }
+      const bounds = leafletRef.current.latLngBounds(entries.map(({ marker }) => marker.getLatLng()));
       map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
-    };
-    const timer = window.setTimeout(fit, 80);
+    }, 80);
     return () => window.clearTimeout(timer);
   }, [ready, shops]);
 
@@ -212,7 +326,7 @@ export default function ShopDirectoryMap({
       className={className}
       style={{ height: '100%', width: '100%', minHeight: 360, zIndex: 0, ...style }}
       role="region"
-      aria-label="Map of active laundry shops"
+      aria-label="Map of active laundry shops in the Philippines"
     />
   );
 }

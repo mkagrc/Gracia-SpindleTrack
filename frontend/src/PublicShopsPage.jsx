@@ -8,12 +8,18 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, ChevronRight, Clock, LoaderCircle,
-  MapPin, Navigation, Phone, Search, Shirt, Star, Store,
+  MapPin, Maximize2, Navigation, Phone, Search, Shirt, Star, Store, X,
 } from 'lucide-react';
 
 import { getShopDetail, getNearbyGrouped, getShopRatings, reverseGeocode, searchShops } from './publicShopDirectory.js';
 import { normalizePublicShopDetail, normalizePublicShopList, normalizePublicNearbyResult } from './orderPageData.js';
+import { isValidPhCoordinate, phCoordinateIssue } from './philippines.js';
+import { buildDirectionsUrl, buildViewOnMapUrl, formatShopAddress, hasExactLocation } from './utils/maps.js';
 import { formatPeso } from './formatters.js';
+import { formatKgValue } from './orderPricing.js';
+import ShopAvatar from './components/common/ShopAvatar.jsx';
+import ShopImage from './components/common/ShopImage.jsx';
+import { useAuth } from './AuthContext.jsx';
 import { CEBU_MUNICIPALITIES } from './cebuMunicipalities.js';
 import { groupServicesByCategory, serviceUnitLabel } from './shopDetail.js';
 import { DAY_SHORT, formatClock, normalizeSchedule, shopOpenNow, todayLabel, weeklyHours } from './openHours.js';
@@ -106,62 +112,85 @@ function ShopCard({ shop, details, selected, onHover, onLeave }) {
   const locationText = formatMunicipalityProvince(shop);
   const price = startingPriceFromServices(details?.services);
   const openState = shopOpenNow(details?.openHours);
+  const pinIssue = phCoordinateIssue(shop.latitude, shop.longitude);
+  const directionsUrl = buildDirectionsUrl(shop);
   const ratingCount = Number(shop.ratingCount) || 0;
   const ratingAverage = Number(shop.ratingAverage) || 0;
   return (
-    <Link
-      to={`/shops/${shop.shopId}`}
+    <div
+      className={`shop-card group ${selected ? 'is-selected' : ''}`}
       onMouseEnter={() => onHover?.(shop.shopId)}
       onMouseLeave={() => onLeave?.()}
-      onFocus={() => onHover?.(shop.shopId)}
-      onBlur={() => onLeave?.()}
-      className={`shop-card group ${selected ? 'is-selected' : ''}`}
     >
-      <div className="flex items-start gap-3">
-        {shop.profileImageUrl ? (
-          <img src={shop.profileImageUrl} alt="" className="h-12 w-12 shrink-0 rounded-2xl object-cover" />
-        ) : (
-          <span className="shop-avatar-tile h-12 w-12 shrink-0 text-sm">{shopInitials(shop.name)}</span>
-        )}
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate font-semibold text-ink transition group-hover:text-[#1D4ED8]">{shop.name}</h3>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            {openState === true && <span className="status-pill status-pill-active"><span className="status-dot" aria-hidden="true" />Open now</span>}
-            {openState === false && <span className="status-pill status-pill-closed"><span className="h-1.5 w-1.5 rounded-full bg-slate-400" aria-hidden="true" />Closed</span>}
-            {openState == null && <span className="status-pill status-pill-neutral">Hours not set</span>}
-            {locationText && <span className="status-pill status-pill-neutral">{locationText}</span>}
-            {dist && <span className="text-[11px] font-semibold text-[#1D4ED8]">{dist}</span>}
+      <Link
+        to={`/shops/${shop.shopId}`}
+        onFocus={() => onHover?.(shop.shopId)}
+        onBlur={() => onLeave?.()}
+        className="shop-card-link"
+      >
+        <ShopImage shop={shop} />
+        <div className="shop-card-body">
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <h3 className="truncate font-semibold text-ink transition group-hover:text-[#1D4ED8]">{shop.name}</h3>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {openState === true && <span className="status-pill status-pill-active"><span className="status-dot" aria-hidden="true" />Open now</span>}
+                {openState === false && <span className="status-pill status-pill-closed"><span className="h-1.5 w-1.5 rounded-full bg-slate-400" aria-hidden="true" />Closed</span>}
+                {openState == null && <span className="status-pill status-pill-neutral">Hours not set</span>}
+                {locationText && <span className="status-pill status-pill-neutral">{locationText}</span>}
+                {pinIssue && <span className="status-pill status-pill-neutral">Location not set</span>}
+                {dist && <span className="text-[11px] font-semibold text-[#1D4ED8]">{dist}</span>}
+              </div>
+            </div>
+          </div>
+          <p className="mt-3 flex items-start gap-2 text-sm leading-5 text-slate-600">
+            <MapPin size={14} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
+            <span className="line-clamp-2">{formatShopAddress(shop) || '\u2014'}</span>
+          </p>
+          {pinIssue && (shop.address || shop.municipality) && (
+            <p className="mt-1 text-xs font-medium text-amber-700">Pin not set by the owner</p>
+          )}
+          {shop.contactNumber && (
+            <p className="mt-2 flex items-center gap-2 text-sm text-slate-500">
+              <Phone size={13} className="shrink-0 text-slate-400" aria-hidden="true" />
+              {shop.contactNumber}
+            </p>
+          )}
+          <p className="mt-2 flex items-center gap-1.5 text-xs">
+            {ratingCount > 0 ? (
+              <>
+                <Star size={13} className="fill-amber-400 text-amber-400" aria-hidden="true" />
+                <span className="font-semibold text-ink">{ratingAverage.toFixed(1)}</span>
+                <span className="text-slate-500">({ratingCount} review{ratingCount === 1 ? '' : 's'})</span>
+              </>
+            ) : <span className="text-slate-400">No ratings yet</span>}
+          </p>
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-4">
+            {price != null ? (
+              <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Starting at <span className="ml-1 text-base font-bold normal-case tracking-normal text-ink">{formatPeso(price)}</span></p>
+            ) : <span />}
+            <span className="inline-flex min-h-9 items-center gap-1 rounded-full bg-[#EAF2FE] px-3 text-xs font-semibold text-[#1D4ED8] transition group-hover:bg-[#DBEAFE]">
+              View shop <ArrowRight size={13} aria-hidden="true" className="transition-transform group-hover:translate-x-0.5" />
+            </span>
           </div>
         </div>
-      </div>
-      <p className="mt-3 flex items-start gap-2 text-sm leading-5 text-slate-600">
-        <MapPin size={14} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
-        <span className="line-clamp-2">{shop.address || '\u2014'}</span>
-      </p>
-      {shop.contactNumber && (
-        <p className="mt-2 flex items-center gap-2 text-sm text-slate-500">
-          <Phone size={13} className="shrink-0 text-slate-400" aria-hidden="true" />
-          {shop.contactNumber}
-        </p>
+      </Link>
+      {directionsUrl && (
+        <div className="shop-card-footer">
+          <a
+            href={directionsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shop-card-directions"
+            title={hasExactLocation(shop) ? 'Open driving directions' : 'Directions use the shop address; the pin is not set'}
+          >
+            <Navigation size={13} aria-hidden="true" />
+            Directions
+          </a>
+          {!hasExactLocation(shop) && <span className="shop-card-directions-hint">Approximate location</span>}
+        </div>
       )}
-      <p className="mt-2 flex items-center gap-1.5 text-xs">
-        {ratingCount > 0 ? (
-          <>
-            <Star size={13} className="fill-amber-400 text-amber-400" aria-hidden="true" />
-            <span className="font-semibold text-ink">{ratingAverage.toFixed(1)}</span>
-            <span className="text-slate-500">({ratingCount} review{ratingCount === 1 ? '' : 's'})</span>
-          </>
-        ) : <span className="text-slate-400">No ratings yet</span>}
-      </p>
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-4">
-        {price != null ? (
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Starting at <span className="ml-1 text-base font-bold normal-case tracking-normal text-ink">{formatPeso(price)}</span></p>
-        ) : <span />}
-        <span className="inline-flex min-h-9 items-center gap-1 rounded-full bg-[#EAF2FE] px-3 text-xs font-semibold text-[#1D4ED8] transition group-hover:bg-[#DBEAFE]">
-          View shop <ArrowRight size={13} aria-hidden="true" className="transition-transform group-hover:translate-x-0.5" />
-        </span>
-      </div>
-    </Link>
+    </div>
   );
 }
 
@@ -190,6 +219,7 @@ function HowItWorks() {
 }
 
 export function ShopListPage() {
+  const { session } = useAuth();
   const [searchParams] = useSearchParams();
   const appliedUrlSearch = useRef(false);
   const [query, setQuery] = useState('');
@@ -206,6 +236,7 @@ export function ShopListPage() {
   const [loading, setLoading] = useState(false);
   const [selectedShopId, setSelectedShopId] = useState(null);
   const [hoveredShopId, setHoveredShopId] = useState(null);
+  const [mapExpanded, setMapExpanded] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
 
@@ -268,6 +299,14 @@ export function ShopListPage() {
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        if (!isValidPhCoordinate(coords.lat, coords.lng)) {
+          setCallerCoords(null);
+          setNearbyResult(null);
+          setShowMunicipalityFallback(true);
+          setGeoStatus('Your location appears to be outside the Philippines. Choose your municipality below to browse shops.');
+          setGeoBusy(false);
+          return;
+        }
         setCallerCoords(coords);
         let detectedMunicipality = '';
         try {
@@ -336,6 +375,18 @@ export function ShopListPage() {
   const isLastPage = Array.isArray(shops) && shops.length < 20;
   const isBusy = loading || nearbyLoading;
 
+  useEffect(() => {
+    if (!mapExpanded) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') setMapExpanded(false); };
+    document.addEventListener('keydown', onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [mapExpanded]);
+
   const directoryShops = nearbyResult
     ? [...nearbyResult.ownMunicipalityShops, ...nearbyResult.nearbyGroups.flatMap((group) => group.shops)]
     : (shops || []);
@@ -346,11 +397,24 @@ export function ShopListPage() {
     : queried;
   const ownMunicipalityIds = new Set((nearbyResult?.ownMunicipalityShops || []).map((shop) => shop.shopId));
   const ownVisible = visibleShops.filter((shop) => ownMunicipalityIds.has(shop.shopId));
-  const mapShops = directoryShops.map((shop) => ({
-    ...shop,
-    services: getDetails(shop.shopId)?.services || [],
-  }));
-  const locatedCount = directoryShops.filter((shop) => shop.latitude != null && shop.longitude != null).length;
+  const mapShops = directoryShops.map((shop) => {
+    const details = getDetails(shop.shopId);
+    return {
+      ...shop,
+      services: details?.services || [],
+      openHours: details?.openHours || [],
+    };
+  });
+  const locatedCount = directoryShops.filter((shop) => isValidPhCoordinate(shop.latitude, shop.longitude)).length;
+  const missingPinCount = directoryShops.length - locatedCount;
+  const mapProps = {
+    shops: mapShops,
+    selectedShopId,
+    highlightShopId: hoveredShopId,
+    onSelect: (shopId) => setSelectedShopId((current) => current === shopId ? null : shopId),
+    onView: (shopId) => navigate(`/shops/${shopId}`),
+    userCoords: callerCoords,
+  };
 
   return (
     <div className="min-h-full bg-[#F1F6FB] pb-10">
@@ -358,6 +422,15 @@ export function ShopListPage() {
         <section className="directory-hero">
           <span aria-hidden="true" className="directory-orb directory-orb-1" />
           <span aria-hidden="true" className="directory-orb directory-orb-2" />
+          <div className="mb-4">
+            <button
+              type="button"
+              onClick={() => navigate(session?.role === 'CUSTOMER' ? '/customer' : '/')}
+              className="glass-pill inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-white hover:bg-white/25"
+            >
+              <ArrowLeft size={14} aria-hidden="true" />Back
+            </button>
+          </div>
           <span className="directory-eyebrow">Shop directory</span>
           <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Find a laundry shop</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-white/70">
@@ -536,33 +609,64 @@ export function ShopListPage() {
             <aside className="space-y-4 lg:sticky lg:top-6">
               <section className="map-card">
                 <div className="map-card-head">
-                  <h2 className="text-sm font-bold text-ink">Shop locations</h2>
-                  <span className="text-xs text-slate-500">{locatedCount} pinned</span>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-bold text-ink">Shop locations</h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {locatedCount} pinned{missingPinCount > 0 ? ` · ${missingPinCount} without pin` : ''}
+                    </p>
+                  </div>
+                  {locatedCount > 0 && (
+                    <button type="button" onClick={() => setMapExpanded(true)} className="map-expand-button" aria-label="Expand shop map">
+                      <Maximize2 size={14} aria-hidden="true" />Expand
+                    </button>
+                  )}
                 </div>
                 <div className="map-card-body">
                   {locatedCount ? (
                     <Suspense fallback={<div className="grid h-full place-items-center bg-slate-50 text-sm text-slate-400">Loading map…</div>}>
-                      <ShopDirectoryMap
-                        shops={mapShops}
-                        selectedShopId={selectedShopId}
-                        highlightShopId={hoveredShopId}
-                        onSelect={(shopId) => setSelectedShopId((current) => current === shopId ? null : shopId)}
-                        onView={(shopId) => navigate(`/shops/${shopId}`)}
-                        userCoords={callerCoords}
-                      />
+                      <ShopDirectoryMap {...mapProps} />
                     </Suspense>
                   ) : (
                     <div className="grid h-full place-items-center bg-slate-50 p-8 text-center text-sm text-slate-500">
-                      No shops have published map coordinates yet.
+                      None of the listed shops has a valid Philippines pin yet.
                     </div>
                   )}
                 </div>
+                {missingPinCount > 0 && (
+                  <p className="border-t border-line px-4 py-2.5 text-xs text-slate-500">
+                    {missingPinCount} shop{missingPinCount === 1 ? '' : 's'} without a pin {missingPinCount === 1 ? 'is' : 'are'} not shown on the map.
+                  </p>
+                )}
               </section>
               <HowItWorks />
             </aside>
           </div>
         )}
       </div>
+
+      {mapExpanded && (
+        <div className="map-expand-backdrop" role="dialog" aria-modal="true" aria-label="Expanded shop map" onMouseDown={(event) => { if (event.target === event.currentTarget) setMapExpanded(false); }}>
+          <div className="map-expand-panel">
+            <div className="map-expand-head">
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-ink">Shop locations</h2>
+                <p className="mt-0.5 text-xs text-slate-500">Philippines only · {locatedCount} pinned</p>
+              </div>
+              <button type="button" onClick={() => setMapExpanded(false)} className="map-expand-close" aria-label="Close expanded map">
+                <X size={18} aria-hidden="true" />Close
+              </button>
+            </div>
+            <div className="map-expand-body">
+              <Suspense fallback={<div className="grid h-full place-items-center bg-slate-50 text-sm text-slate-400">Loading map…</div>}>
+                <ShopDirectoryMap
+                  {...mapProps}
+                  onView={(shopId) => { setMapExpanded(false); navigate(`/shops/${shopId}`); }}
+                />
+              </Suspense>
+            </div>
+          </div>
+        </div>
+      )}
       <footer className="shop-footer-bar mx-auto mt-10 w-full max-w-[1240px] rounded-2xl px-6 py-4 text-center text-xs text-white/70">
         SpindleTrack · Laundry operations
       </footer>
@@ -762,10 +866,9 @@ function ShopDetailPage() {
     );
   }
 
-  const hasCoords = shop.latitude != null && shop.longitude != null;
-  const directionsUrl = hasCoords
-    ? `https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}`
-    : null;
+  const hasCoords = isValidPhCoordinate(shop.latitude, shop.longitude);
+  const hasAddress = Boolean(shop.address || shop.municipality);
+  const directionsUrl = buildDirectionsUrl(shop) || null;
   const telHref = shop.contactNumber ? `tel:${String(shop.contactNumber).replace(/[^\d+]/g, '')}` : null;
   const areaLabel = formatMunicipalityProvince(shop);
   const serviceGroups = groupServicesByCategory(shop.services);
@@ -784,13 +887,7 @@ function ShopDetailPage() {
           </Link>
           <div className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
             <div className="flex min-w-0 items-start gap-4">
-              {shop.profileImageUrl ? (
-                <img src={shop.profileImageUrl} alt="" className="h-[76px] w-[76px] shrink-0 rounded-2xl object-cover shadow-lg" />
-              ) : (
-                <span aria-hidden="true" className="grid h-[76px] w-[76px] shrink-0 place-items-center rounded-2xl bg-white text-2xl font-extrabold text-[#1D4ED8] shadow-lg">
-                  {shopInitials(shop.name)}
-                </span>
-              )}
+              <ShopAvatar shop={shop} size="xl" className="shadow-lg" />
               <div className="min-w-0">
                 <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">{shop.name}</h1>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -806,7 +903,7 @@ function ShopDetailPage() {
                   )}
                 </div>
                 <div className="mt-4 flex flex-col gap-1.5 border-t border-white/15 pt-4 text-sm text-white/75 sm:flex-row sm:items-center sm:gap-5">
-                  <span className="flex items-start gap-2"><MapPin size={15} className="mt-0.5 shrink-0" aria-hidden="true" />{shop.address || 'Address not provided'}</span>
+                  <span className="flex items-start gap-2"><MapPin size={15} className="mt-0.5 shrink-0" aria-hidden="true" />{formatShopAddress(shop) || 'Address not provided'}</span>
                   {shop.contactNumber && <a href={telHref} className="flex items-center gap-2 hover:text-white"><Phone size={14} aria-hidden="true" />{shop.contactNumber}</a>}
                 </div>
               </div>
@@ -877,11 +974,14 @@ function ShopDetailPage() {
                                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EAF2FE] text-[#1D4ED8]" aria-hidden="true"><Shirt size={18} /></span>
                                 <div className="min-w-0">
                                   <p className="break-words font-semibold text-ink">{svc.name}</p>
-                                  {svc.notes ? <p className="mt-0.5 break-words text-xs leading-5 text-slate-500">{svc.notes}</p> : (
-                                    <p className="mt-0.5 text-xs text-slate-500">
-                                      {svc.capacityKg != null ? `Up to ${svc.capacityKg} kg per load` : 'Available at this shop'}
-                                    </p>
-                                  )}
+                                  <p className="mt-0.5 text-xs text-slate-500">
+                                    {svc.billingType === 'PER_LOAD' && svc.capacityKg != null
+                                      ? `Fits about ${formatKgValue(svc.capacityKg)} kg per load`
+                                      : svc.billingType === 'PER_KG' && svc.minimumKg != null
+                                        ? `Minimum ${formatKgValue(svc.minimumKg)} kg`
+                                        : 'Available at this shop'}
+                                  </p>
+                                  {svc.notes ? <p className="mt-0.5 break-words text-xs leading-5 text-slate-500">{svc.notes}</p> : null}
                                 </div>
                               </div>
                               <div className="shrink-0 text-right">
@@ -920,8 +1020,14 @@ function ShopDetailPage() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="rounded-2xl bg-[#F6FAFE] p-4">
                       <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">Address</p>
-                      <p className="mt-1 text-sm text-ink">{shop.address || 'Address not provided'}</p>
+                      <p className="mt-1 text-sm text-ink">{formatShopAddress(shop) || 'Address not provided'}</p>
                       {areaLabel && <p className="mt-1 text-xs text-slate-500">{areaLabel}</p>}
+                      {buildViewOnMapUrl(shop) && (
+                        <a href={buildViewOnMapUrl(shop)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8] hover:text-[#2563EB]">
+                          <Navigation size={12} aria-hidden="true" />View on map
+                        </a>
+                      )}
+                      {!hasCoords && hasAddress && <p className="mt-1 text-xs font-medium text-amber-700">Pin not set by the owner</p>}
                     </div>
                     <div className="rounded-2xl bg-[#F6FAFE] p-4">
                       <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">Contact</p>
@@ -957,8 +1063,8 @@ function ShopDetailPage() {
                   <div className="grid h-full min-h-[300px] place-items-center bg-white p-8 text-center">
                     <div>
                       <MapPin size={26} className="mx-auto text-slate-300" aria-hidden="true" />
-                      <p className="mt-2 text-sm font-semibold text-slate-600">Location not set for this shop yet</p>
-                      <p className="mt-1 text-xs text-slate-500">Directions are unavailable until the shop pins its location.</p>
+                      <p className="mt-2 text-sm font-semibold text-slate-600">{hasAddress ? 'Pin not set by the owner' : 'Location not set for this shop yet'}</p>
+                      <p className="mt-1 text-xs text-slate-500">{hasAddress ? 'Directions use the saved address and may be approximate.' : 'Directions are unavailable until the shop adds an address or pin.'}</p>
                     </div>
                   </div>
                 )}
@@ -966,7 +1072,7 @@ function ShopDetailPage() {
               <div className="space-y-3 border-t border-line p-5">
                 <div>
                   <p className="font-semibold text-ink">{shop.name}</p>
-                  <p className="mt-0.5 text-xs leading-5 text-slate-600">{shop.address || 'Address not provided'}</p>
+                  <p className="mt-0.5 text-xs leading-5 text-slate-600">{formatShopAddress(shop) || 'Address not provided'}</p>
                   {shop.contactNumber && <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500"><Phone size={12} aria-hidden="true" />{shop.contactNumber}</p>}
                   {hasCoords && <p className="mt-1 font-mono text-[11px] text-slate-400">{shop.latitude.toFixed(5)}, {shop.longitude.toFixed(5)}</p>}
                 </div>
@@ -984,6 +1090,9 @@ function ShopDetailPage() {
                     </a>
                   )}
                 </div>
+                {directionsUrl && !hasCoords && (
+                  <p className="text-xs font-medium text-amber-700">Exact map location not set by the shop; directions may be approximate.</p>
+                )}
               </div>
             </section>
 

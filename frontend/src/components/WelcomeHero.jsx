@@ -7,6 +7,7 @@ import { getShopDetail, searchShops } from '../publicShopDirectory.js';
 import { formatPeso } from '../formatters.js';
 import { shopOpenNow } from '../openHours.js';
 import { CountUp } from './BentoUI.jsx';
+import ShopImage from './common/ShopImage.jsx';
 import WalkInTracker from './WalkInTracker.jsx';
 
 const HOW_IT_WORKS = [
@@ -285,8 +286,6 @@ export function WelcomeActiveShops() {
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {shops.map((shop, index) => {
             const open = shopOpenNow(shop.openHours);
-            const initials = (shop.name || '?').trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
-            const initialsTone = ['from-[#2563EB] to-[#22B8CF]', 'from-[#0A1F3C] to-[#2563EB]', 'from-[#22B8CF] to-[#0E9AA7]'][index % 3];
             return (
               <Link
                 key={shop.shopId || shop.name}
@@ -295,9 +294,7 @@ export function WelcomeActiveShops() {
                 style={{ '--shop-delay': `${index * 90}ms` }}
               >
                 <div className="flex items-start justify-between gap-3">
-                  <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br ${initialsTone} text-sm font-bold text-white shadow-sm`}>
-                    {initials}
-                  </span>
+                  <ShopImage shop={shop} variant="thumb" className="shadow-sm" />
                   {open !== null && (
                     <span className={`status-pill ${open ? 'status-pill-active' : 'status-pill-closed'}`}>
                       <span className="status-dot" aria-hidden="true" />{open ? 'Open now' : 'Closed'}

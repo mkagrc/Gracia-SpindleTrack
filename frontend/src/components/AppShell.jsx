@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Building2, ChevronRight, ClipboardList, FileCheck2, LayoutDashboard, Lock, Mail, Menu, PackageCheck,
   Plus, Store, Users, Wrench,
@@ -10,10 +10,12 @@ import ConfirmDialog from '../ConfirmDialog.jsx';
 import Toast from '../Toast.jsx';
 import { customerMenuForInvitations, dismissInvitationPrompt, undismissedInvitations } from '../invitationInbox.js';
 import Brand from './Brand.jsx';
+import BrandLogo from './BrandLogo.jsx';
 import Sidebar from './Sidebar.jsx';
 import MobileDrawer from './MobileDrawer.jsx';
-import UserMenu from './UserMenu.jsx';
+import Navbar from './layout/Navbar.jsx';
 import NotificationBell from './NotificationBell.jsx';
+import ShopAvatar from './common/ShopAvatar.jsx';
 
 const ROLE_LABEL = { PLATFORM_ADMIN: 'Platform admin', OWNER: 'Owner', STAFF: 'Staff', CUSTOMER: 'Customer' };
 
@@ -21,7 +23,6 @@ const NAV = {
   CUSTOMER: [
     { label: 'Home', to: '/customer/orders', path: '/customer/orders', icon: LayoutDashboard },
     { label: 'Find a shop', to: '/shops', path: '/shops', icon: Store },
-    { label: 'My orders', to: '/customer/orders#orders', path: '/customer/orders', hash: '#orders', icon: ClipboardList },
     { label: 'Register your shop', to: '/register-shop', path: '/register-shop', icon: Building2 },
     { label: 'Invitations', to: '/customer/invitations', path: '/customer/invitations', icon: Mail, invitationBadge: true },
   ],
@@ -100,66 +101,6 @@ function initialsFor(name, email) {
   const parts = source.split(/\s+/).filter(Boolean);
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function customerItemActive(item, location) {
-  if (item.hash) return location.pathname === item.path && location.hash === item.hash;
-  if (item.path === '/customer/orders') return location.pathname === item.path && !location.hash;
-  return location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
-}
-
-function CustomerHeader({ menu, pendingInvitations, user, onSignOut }) {
-  const location = useLocation();
-  const navRef = useRef(null);
-  const [pill, setPill] = useState({ left: 0, width: 0, ready: false });
-
-  useLayoutEffect(() => {
-    const measure = () => {
-      const active = navRef.current?.querySelector('[aria-current="page"]');
-      setPill(active
-        ? { left: active.offsetLeft, width: active.offsetWidth, ready: true }
-        : { left: 0, width: 0, ready: false });
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [location.pathname, location.hash, menu.length]);
-
-  return (
-    <header className="customer-topbar">
-      <div className="customer-topbar-inner">
-        <Brand />
-        <nav ref={navRef} aria-label="Customer navigation" className="customer-nav">
-          <span
-            aria-hidden="true"
-            className={`customer-nav-pill ${pill.ready ? 'is-ready' : ''}`}
-            style={{ width: pill.width, transform: `translateX(${pill.left}px)` }}
-          />
-          {menu.map((item) => {
-            const Icon = item.icon;
-            const active = customerItemActive(item, location);
-            const badge = item.invitationBadge ? pendingInvitations.length : 0;
-            return (
-              <Link
-                key={item.label}
-                to={item.to}
-                aria-current={active ? 'page' : undefined}
-                className={`customer-nav-link ${active ? 'is-active' : ''}`}
-              >
-                <Icon size={16} aria-hidden="true" />
-                <span className="customer-nav-label">{item.label}</span>
-                {badge > 0 && <span className="sidebar-badge ml-0">{badge > 9 ? '9+' : badge}</span>}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="customer-topbar-user gap-1">
-          <NotificationBell />
-          <UserMenu variant="topbar" {...user} onSignOut={onSignOut} />
-        </div>
-      </div>
-    </header>
-  );
 }
 
 export default function AppShell({ children }) {
@@ -245,13 +186,23 @@ export default function AppShell({ children }) {
   const user = { name, email, initials, roleLabel: humanRole(role) };
   const variant = role === 'STAFF' ? 'staff' : role === 'OWNER' ? 'owner' : role === 'PLATFORM_ADMIN' ? 'admin' : 'customer';
   const shopName = session?.shop?.name || session?.shopName || 'Your shop';
+  const shopImageUrl = session?.shop?.profileImageUrl || session?.shopImageUrl || null;
   const readOnlyCatalog = variant === 'staff' && location.pathname === '/staff/services';
+
+  useEffect(() => {
+    if (!firebaseUser) return undefined;
+    const refreshSession = () => { void firebaseUser.getIdToken()
+      .then(() => syncSession(firebaseUser))
+      .catch(() => { /* Keep the last known session if the refresh fails. */ }); };
+    window.addEventListener('spindletrack:shop-image-changed', refreshSession);
+    return () => window.removeEventListener('spindletrack:shop-image-changed', refreshSession);
+  }, [firebaseUser, syncSession]);
 
   return (
     <div className={`app-shell ${variant === 'customer' ? 'customer-shell' : ''}`}>
       <Toast type={inviteToast?.type} message={inviteToast?.message} onDismiss={() => setInviteToast(null)} />
       {variant === 'customer'
-        ? <CustomerHeader menu={menu} pendingInvitations={pendingInvitations} user={user} onSignOut={leave} />
+        ? <Navbar menu={menu} pendingInvitations={pendingInvitations} user={user} onSignOut={leave} />
         : <Sidebar menu={menu} pendingInvitations={pendingInvitations} {...user} onSignOut={leave} variant={variant} />}
       <div className={`app-shell-main-area ${variant === 'owner' ? 'owner-canvas' : ''}`} data-variant={variant}>
         <header className="mobile-strip">
@@ -279,7 +230,7 @@ export default function AppShell({ children }) {
               {readOnlyCatalog ? (
                 <span className="topbar-pill topbar-pill-muted shrink-0"><Lock size={14} aria-hidden="true" /> Read-only</span>
               ) : (
-                <span className="topbar-pill shrink-0"><span className="topbar-pill-dot" aria-hidden="true" /> <Store size={14} aria-hidden="true" /> <span className="max-w-[220px] truncate">{shopName}</span></span>
+                <span className="topbar-pill shrink-0"><span className="topbar-pill-dot" aria-hidden="true" /> <ShopAvatar src={shopImageUrl} name={shopName} size={24} /> <span className="max-w-[220px] truncate">{shopName}</span></span>
               )}
               <NotificationBell />
             </div>
@@ -293,7 +244,7 @@ export default function AppShell({ children }) {
               <b className="truncate">{ownerPageName(location.pathname)}</b>
             </p>
             <div className="flex shrink-0 items-center gap-2">
-              <span className="topbar-pill shrink-0"><span className="topbar-pill-dot" aria-hidden="true" /> <Store size={14} aria-hidden="true" /> <span className="max-w-[220px] truncate">{shopName}</span></span>
+              <span className="topbar-pill shrink-0"><span className="topbar-pill-dot" aria-hidden="true" /> <ShopAvatar src={shopImageUrl} name={shopName} size="sm" /> <span className="max-w-[220px] truncate">{shopName}</span></span>
               <NotificationBell />
             </div>
           </div>
@@ -313,7 +264,7 @@ export default function AppShell({ children }) {
         )}
         <main className="app-shell-main page-enter">{children}</main>
         <footer className="mt-auto border-t border-line bg-white px-4 py-4 text-xs text-slate-500 sm:px-6">
-          <div className="mx-auto max-w-[1280px]">SpindleTrack · Multi-shop laundry workspace</div>
+          <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-3 gap-y-2"><BrandLogo size="sm" /><span>SpindleTrack · Multi-shop laundry workspace</span></div>
         </footer>
       </div>
       <MobileDrawer
