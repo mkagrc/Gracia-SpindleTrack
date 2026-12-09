@@ -16,7 +16,17 @@ export default function NotificationBell() {
   useEffect(() => {
     const refresh = () => { void load(); };
     window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
+    const refreshVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      void load();
+    };
+    const timer = window.setInterval(refreshVisible, 60_000);
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshVisible);
+    };
   }, []);
   useEffect(() => {
     const close = (event) => { if (ref.current && !ref.current.contains(event.target)) setOpen(false); };

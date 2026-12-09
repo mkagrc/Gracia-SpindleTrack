@@ -96,6 +96,7 @@ public class ShopRegistrationService {
                 return null;
             });
             committed = true;
+            users.invalidateSession(account.firebaseUid());
             notifications.submitted(shopRef.getId(), name,
                     new RegistrationNotificationService.Recipient(account.firebaseUid(), account.email(), account.fullName()));
             return new ShopRegistrationResponse(shopRef.getId(), name, "PENDING",
@@ -181,6 +182,7 @@ public class ShopRegistrationService {
                 return null;
             });
             committed = true;
+            users.invalidateSession(account.firebaseUid());
             notifications.resubmitted(shopId, name,
                     new RegistrationNotificationService.Recipient(account.firebaseUid(), account.email(), account.fullName()));
             return new ShopRegistrationResponse(shopId, name, "PENDING", "Shop registration resubmitted for review.");
@@ -218,6 +220,7 @@ public class ShopRegistrationService {
             tx.create(historyRef, historyData(shopId, "WITHDRAWN", null, account.id()));
             return null;
         });
+        users.invalidateSession(account.firebaseUid());
     }
 
     public void startNewApplication(String firebaseUid) {
@@ -247,6 +250,7 @@ public class ShopRegistrationService {
             tx.create(historyRef, historyData(shopId, "REAPPLIED", null, account.id()));
             return null;
         });
+        users.invalidateSession(account.firebaseUid());
     }
 
     public ShopRegistrationStatusResponse findMine(String firebaseUid) {

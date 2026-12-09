@@ -20,6 +20,7 @@ import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.QuerySnapshot;
 import org.slf4j.Logger;
@@ -34,6 +35,8 @@ public class OwnerOperationsService {
     private static final Logger log = LoggerFactory.getLogger(OwnerOperationsService.class);
     private static final String ORDERS = "orders";
     private static final String OUTBOX = "notificationOutbox";
+    private static final int HISTORY_BATCH_SIZE = 30;
+    private static final int HISTORY_ROW_LIMIT = 50;
     private final FirebaseAdminTokenVerifier firebase;
 
     public OwnerOperationsService(FirebaseAdminTokenVerifier firebase) { this.firebase = firebase; }
@@ -120,22 +123,30 @@ public class OwnerOperationsService {
         String shopId = unclaimedShop(principal);
         Firestore db = firebase.firestore();
         requireActive(db, shopId);
-        QuerySnapshot snapshot = FirestoreSupport.await(db.collection(ORDERS).whereEqualTo("shopId", shopId).get());
-        QuerySnapshot historySnapshot = FirestoreSupport.await(db.collection("orderStageHistory").whereEqualTo("shopId", shopId).get());
+        QuerySnapshot snapshot = FirestoreSupport.await(db.collection(ORDERS).whereEqualTo("shopId", shopId)
+                .whereIn("stage", List.of("READY", "CLAIMED")).get());
 
-        // Build a map of orderId -> READY changedAt and orderId -> CLAIMED changedAt from history
+        // Build a map of orderId -> READY changedAt and orderId -> CLAIMED changedAt from history,
+        // reading only the history rows for the orders in this result set.
         Map<String, Instant> readyAtByOrder = new HashMap<>();
         Map<String, Instant> claimedAtByOrder = new HashMap<>();
-        for (DocumentSnapshot row : historySnapshot.getDocuments()) {
-            String stage = row.getString("stage");
-            String orderId = row.getString("orderId");
-            if (orderId == null) continue;
-            Instant ts = instant(row.get("changedAt"));
-            if ("READY".equals(stage)) {
-                // Keep the latest READY entry if there are multiple
-                readyAtByOrder.merge(orderId, ts == null ? Instant.EPOCH : ts, (a, b) -> a.isAfter(b) ? a : b);
-            } else if ("CLAIMED".equals(stage)) {
-                claimedAtByOrder.merge(orderId, ts == null ? Instant.EPOCH : ts, (a, b) -> a.isAfter(b) ? a : b);
+        List<String> orderIds = snapshot.getDocuments().stream().map(DocumentSnapshot::getId).toList();
+        for (int start = 0; start < orderIds.size(); start += HISTORY_BATCH_SIZE) {
+            List<String> batch = orderIds.subList(start, Math.min(start + HISTORY_BATCH_SIZE, orderIds.size()));
+            QuerySnapshot historyRows = FirestoreSupport.await(db.collection("orderStageHistory")
+                    .whereIn("orderId", batch).get());
+            for (DocumentSnapshot row : historyRows.getDocuments()) {
+                if (!shopId.equals(row.getString("shopId"))) continue;
+                String stage = row.getString("stage");
+                String orderId = row.getString("orderId");
+                if (orderId == null) continue;
+                Instant ts = instant(row.get("changedAt"));
+                if ("READY".equals(stage)) {
+                    // Keep the latest READY entry if there are multiple
+                    readyAtByOrder.merge(orderId, ts == null ? Instant.EPOCH : ts, (a, b) -> a.isAfter(b) ? a : b);
+                } else if ("CLAIMED".equals(stage)) {
+                    claimedAtByOrder.merge(orderId, ts == null ? Instant.EPOCH : ts, (a, b) -> a.isAfter(b) ? a : b);
+                }
             }
         }
 
@@ -356,7 +367,8 @@ public class OwnerOperationsService {
         String shopId = order.getString("shopId");
         if (shopId == null) return null;
         QuerySnapshot history = FirestoreSupport.await(db.collection("orderStageHistory")
-                .whereEqualTo("shopId", shopId).whereEqualTo("orderId", order.getId()).get());
+                .whereEqualTo("shopId", shopId).whereEqualTo("orderId", order.getId())
+                .orderBy("changedAt", Query.Direction.DESCENDING).limit(HISTORY_ROW_LIMIT).get());
         LocalDateTime readyAt = null;
         for (DocumentSnapshot row : history.getDocuments()) if ("READY".equals(row.getString("stage"))) {
             LocalDateTime changed = FirestoreSupport.dateTime(row.get("changedAt"));

@@ -1,6 +1,7 @@
 package com.spindletrack.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -127,6 +128,37 @@ class ShopServiceCatalogTest {
                         "PER_KG", null, java.math.BigDecimal.ZERO, "", true)));
         assertEquals(HttpStatus.BAD_REQUEST, zero.getStatusCode());
         assertEquals("Minimum chargeable weight (kg) must be greater than 0, no more than 999.99, and have at most 2 decimal places.", zero.getReason());
+    }
+
+    @Test
+    void serviceCreateInvalidatesTheCachedActiveServiceShopIndex() throws Exception {
+        FirebaseAdminTokenVerifier firebase = mock(FirebaseAdminTokenVerifier.class);
+        Firestore db = mock(Firestore.class);
+        CollectionReference shops = mock(CollectionReference.class);
+        CollectionReference services = mock(CollectionReference.class);
+        DocumentReference shopRef = mock(DocumentReference.class);
+        DocumentReference serviceRef = mock(DocumentReference.class);
+        DocumentSnapshot shop = mock(DocumentSnapshot.class);
+        Transaction transaction = mock(Transaction.class);
+        when(firebase.firestore()).thenReturn(db);
+        when(db.collection("shops")).thenReturn(shops);
+        when(db.collection("services")).thenReturn(services);
+        when(shops.document("shop-A")).thenReturn(shopRef);
+        when(services.document()).thenReturn(serviceRef);
+        when(serviceRef.getId()).thenReturn("svc-new");
+        when(shop.exists()).thenReturn(true);
+        when(shop.getString("status")).thenReturn("ACTIVE");
+        when(transaction.get(shopRef)).thenReturn(ApiFutures.immediateFuture(shop));
+        runTransaction(db, transaction);
+
+        ActiveServiceShopCache cache = new ActiveServiceShopCache();
+        cache.put(java.util.Set.of("stale-shop"));
+
+        new ShopServiceCatalog(firebase, cache).create("shop-A",
+                new ShopServiceCatalog.ServiceRequest("Wash", java.math.BigDecimal.TEN, "kg", "Wash",
+                        "PER_KG", null, new java.math.BigDecimal("1.00"), "", true));
+
+        assertNull(cache.get());
     }
 
     private static QueryDocumentSnapshot service(String id, String name, boolean active) {

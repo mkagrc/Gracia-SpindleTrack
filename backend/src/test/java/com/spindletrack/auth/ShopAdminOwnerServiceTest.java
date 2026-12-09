@@ -1,6 +1,7 @@
 package com.spindletrack.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -55,8 +56,12 @@ class ShopAdminOwnerServiceTest {
         when(tx.get(shopRef)).thenReturn(ApiFutures.immediateFuture(snapshot));
         runTransaction(db, tx);
 
-        new AdminShopService(firebase, mock(ShopDocumentRepository.class), mock(ShopDocumentPolicy.class), mock(RegistrationNotificationService.class))
+        ActiveServiceShopCache activeServiceShops = new ActiveServiceShopCache();
+        activeServiceShops.put(java.util.Set.of("stale-shop"));
+        new AdminShopService(firebase, mock(ShopDocumentRepository.class), mock(ShopDocumentPolicy.class), mock(RegistrationNotificationService.class),
+                new SessionAccountCache(), activeServiceShops)
                 .transition("shop-2", "REJECTED", "Missing permit", "admin-99");
+        assertNull(activeServiceShops.get());
 
         verify(tx).update(org.mockito.ArgumentMatchers.eq(shopRef), org.mockito.ArgumentMatchers.argThat(data ->
                 "REJECTED".equals(data.get("status")) && "Missing permit".equals(data.get("rejectionReason"))));

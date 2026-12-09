@@ -31,6 +31,7 @@ test('polling runs only for a found, unclaimed order while the tab is visible', 
   assert.equal(shouldPoll(null, false), false);
   assert.equal(shouldPoll({ currentStage: 'WASHING' }, true), false);
   assert.equal(shouldPoll({ currentStage: 'CLAIMED' }, false), false);
+  assert.equal(shouldPoll({ currentStage: 'CANCELLED' }, false), false);
   assert.equal(shouldPoll({ currentStage: 'READY' }, false), true);
 });
 

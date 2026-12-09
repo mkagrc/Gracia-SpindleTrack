@@ -10,6 +10,7 @@ import java.util.Locale;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.QuerySnapshot;
 import com.spindletrack.LaundryStage;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class PublicOrderLookupService {
     private static final String GENERIC_FAILURE = "Order could not be found. Check the order code and mobile number.";
+    private static final int HISTORY_ROW_LIMIT = 50;
     private final FirebaseAdminTokenVerifier firebase;
     private final RegistrationRateLimitService rateLimits;
     private final ShopOrderService shopOrders;
@@ -86,7 +88,8 @@ public class PublicOrderLookupService {
         String orderId = match.getId();
         Firestore db = firebase.firestore();
         QuerySnapshot historyRows = FirestoreSupport.await(db.collection("orderStageHistory")
-                .whereEqualTo("shopId", shopId).whereEqualTo("orderId", orderId).get());
+                .whereEqualTo("shopId", shopId).whereEqualTo("orderId", orderId)
+                .orderBy("changedAt", Query.Direction.DESCENDING).limit(HISTORY_ROW_LIMIT).get());
         List<StageEvent> stages = new ArrayList<>();
         for (DocumentSnapshot row : historyRows.getDocuments()) {
             String stageName = row.getString("stage");
@@ -225,7 +228,8 @@ public class PublicOrderLookupService {
 
     private static Instant claimedAt(Firestore db, String shopId, String orderId) {
         QuerySnapshot rows = FirestoreSupport.await(db.collection("orderStageHistory")
-                .whereEqualTo("shopId", shopId).whereEqualTo("orderId", orderId).get());
+                .whereEqualTo("shopId", shopId).whereEqualTo("orderId", orderId)
+                .orderBy("changedAt", Query.Direction.DESCENDING).limit(HISTORY_ROW_LIMIT).get());
         Instant claimed = null;
         for (DocumentSnapshot row : rows.getDocuments()) {
             if (!"CLAIMED".equals(row.getString("stage"))) continue;

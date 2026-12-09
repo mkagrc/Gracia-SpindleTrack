@@ -233,6 +233,8 @@ class ShopOrderBillingTypeTest {
         when(f.db.collection("payments")).thenReturn(payments);
         when(histories.whereEqualTo("shopId", shopId)).thenReturn(histShop);
         when(histShop.whereEqualTo("orderId", orderId)).thenReturn(histOrder);
+        when(histOrder.orderBy("changedAt", Query.Direction.DESCENDING)).thenReturn(histOrder);
+        when(histOrder.limit(50)).thenReturn(histOrder);
         when(histOrder.get()).thenReturn(ApiFutures.immediateFuture(histRows));
         when(histRows.getDocuments()).thenReturn(List.of());
         when(payments.whereEqualTo("shopId", shopId)).thenReturn(payShop);

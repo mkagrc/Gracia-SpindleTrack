@@ -5,17 +5,10 @@ import { normalizeOrderStatus } from '@shared/utils/orderStatus.js';
 
 /**
  * The project keeps customer orders behind the existing /api/me/orders contract,
- * so the dashboard summary is derived from the full order list.
+ * so the dashboard summary is derived from the newest page of orders.
  */
 export async function fetchCustomerOrders({ signal } = {}) {
-  const first = normalizePagedRows((await api.get('/api/me/orders', { params: { page: 0 }, signal })).data);
-  const totalPages = Math.max(1, first.totalPages || 1);
-  if (totalPages === 1) return first.content;
-  const rest = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => (
-    api.get('/api/me/orders', { params: { page: index + 1 }, signal })
-      .then(({ data }) => normalizePagedRows(data).content)
-  )));
-  return first.content.concat(...rest);
+  return normalizePagedRows((await api.get('/api/me/orders', { params: { page: 0 }, signal })).data).content;
 }
 
 export function buildDashboardData(orders, username = '') {
