@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.owner.service.OwnerOperationsService;
+
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
 
 import static org.mockito.ArgumentMatchers.any;

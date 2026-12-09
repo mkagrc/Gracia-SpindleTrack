@@ -1,4 +1,6 @@
-package com.spindletrack.auth;
+package com.spindletrack.owner.controller;
+
+import com.spindletrack.owner.service.OwnerOperationsService;
 
 import com.spindletrack.security.FirebasePrincipal;
 

@@ -3,7 +3,7 @@ package com.spindletrack.welcome.service;
 import com.spindletrack.welcome.dto.ShopRegistrationResponse;
 import com.spindletrack.welcome.dto.ShopRegistrationRequest;
 import com.spindletrack.welcome.dto.ShopRegistrationStatusResponse;
-import com.spindletrack.auth.OwnerShopService;
+import com.spindletrack.owner.service.OwnerShopService;
 
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
 

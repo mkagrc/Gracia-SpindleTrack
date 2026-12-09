@@ -1,6 +1,6 @@
 package com.spindletrack.common.service;
 
-import com.spindletrack.auth.OwnerShopService;
+import com.spindletrack.owner.service.OwnerShopService;
 import com.spindletrack.welcome.service.PublicShopDirectoryService;
 
 import java.time.Duration;

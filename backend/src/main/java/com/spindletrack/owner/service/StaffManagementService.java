@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.owner.service;
 
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
 import com.spindletrack.security.FirebasePrincipal;

@@ -4,7 +4,7 @@ import com.spindletrack.common.model.UserAccount;
 import com.spindletrack.common.util.FirestoreSupport;
 import com.spindletrack.common.service.SessionAccountCache;
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
-import com.spindletrack.auth.OwnerShopService;
+import com.spindletrack.owner.service.OwnerShopService;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

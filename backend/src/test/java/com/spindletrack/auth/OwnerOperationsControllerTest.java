@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.owner.controller.OwnerOperationsController;
+import com.spindletrack.owner.service.OwnerOperationsService;
+
 import com.spindletrack.security.FirebaseTokenVerifier;
 import com.spindletrack.security.FirebasePrincipal;
 

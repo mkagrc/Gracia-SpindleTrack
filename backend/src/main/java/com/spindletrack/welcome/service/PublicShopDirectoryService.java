@@ -1,6 +1,6 @@
 package com.spindletrack.welcome.service;
 
-import com.spindletrack.auth.OwnerShopService;
+import com.spindletrack.owner.service.OwnerShopService;
 
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
 
