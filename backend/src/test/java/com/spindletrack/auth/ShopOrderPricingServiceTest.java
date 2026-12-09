@@ -435,6 +435,8 @@ class ShopOrderPricingServiceTest {
         QuerySnapshot emptyQs = mock(QuerySnapshot.class);
         when(f.stageHistoryCollection.whereEqualTo("shopId", "shop-A")).thenReturn(historyQuery);
         when(historyQuery.whereEqualTo("orderId", "order-A")).thenReturn(historyQuery2);
+        when(historyQuery2.orderBy("changedAt", Query.Direction.DESCENDING)).thenReturn(historyQuery2);
+        when(historyQuery2.limit(50)).thenReturn(historyQuery2);
         when(historyQuery2.get()).thenReturn(ApiFutures.immediateFuture(emptyQs));
         when(emptyQs.getDocuments()).thenReturn(List.of());
         QuerySnapshot emptyPriceQs = mock(QuerySnapshot.class);

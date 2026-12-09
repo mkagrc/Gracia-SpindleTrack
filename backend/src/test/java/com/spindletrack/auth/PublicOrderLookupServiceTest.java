@@ -66,6 +66,8 @@ class PublicOrderLookupServiceTest {
         when(db.collection("orderStageHistory")).thenReturn(history);
         when(history.whereEqualTo("shopId", "shop-string-1")).thenReturn(historyQuery);
         when(historyQuery.whereEqualTo("orderId", "old-order-id")).thenReturn(historyQuery);
+        when(historyQuery.orderBy("changedAt", Query.Direction.DESCENDING)).thenReturn(historyQuery);
+        when(historyQuery.limit(50)).thenReturn(historyQuery);
         when(historyQuery.get()).thenReturn(ApiFutures.immediateFuture(stageRows));
         when(stageRows.getDocuments()).thenReturn(List.of());
 
@@ -113,6 +115,8 @@ class PublicOrderLookupServiceTest {
         when(db.collection("orderStageHistory")).thenReturn(history);
         when(history.whereEqualTo("shopId", "shop-string-1")).thenReturn(historyQuery);
         when(historyQuery.whereEqualTo("orderId", "order-string-1")).thenReturn(historyQuery);
+        when(historyQuery.orderBy("changedAt", Query.Direction.DESCENDING)).thenReturn(historyQuery);
+        when(historyQuery.limit(50)).thenReturn(historyQuery);
         when(historyQuery.get()).thenReturn(ApiFutures.immediateFuture(stageRows));
         when(stageRows.getDocuments()).thenReturn(List.of());
 

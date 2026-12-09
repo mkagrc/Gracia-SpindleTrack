@@ -16,6 +16,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.QuerySnapshot;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -47,6 +48,7 @@ public class ShopOrderService {
     private static final String PRICE_LOG = "priceLog";
     private static final String PAYMENTS = "payments";
     private static final int PAGE_SIZE = 20;
+    private static final int HISTORY_ROW_LIMIT = 50;
     private static final BigDecimal MAX_KILOS = new BigDecimal("999.99");
     private static final BigDecimal MAX_PRICE = new BigDecimal("999999.99");
     static final Duration PAYMENT_LOCK_LEASE = Duration.ofSeconds(60);
@@ -244,7 +246,8 @@ public class ShopOrderService {
         DocumentSnapshot shop = shopId == null || shopId.isBlank() ? null
                 : FirestoreSupport.await(db.collection(SHOPS).document(shopId).get());
         QuerySnapshot historyRows = FirestoreSupport.await(db.collection(HISTORY)
-                .whereEqualTo("shopId", shopId).whereEqualTo("orderId", id).get());
+                .whereEqualTo("shopId", shopId).whereEqualTo("orderId", id)
+                .orderBy("changedAt", Query.Direction.DESCENDING).limit(HISTORY_ROW_LIMIT).get());
         List<CustomerStageEvent> history = new ArrayList<>();
         for (DocumentSnapshot row : historyRows.getDocuments())
             history.add(new CustomerStageEvent(parseStage(row.getString("stage")), instant(row.get("changedAt"))));
@@ -299,7 +302,8 @@ public class ShopOrderService {
         DocumentSnapshot snapshot = FirestoreSupport.await(orderRef.get());
         requireOwned(snapshot, shopId);
         QuerySnapshot historyRows = FirestoreSupport.await(db.collection(HISTORY)
-                .whereEqualTo("shopId", shopId).whereEqualTo("orderId", id).get());
+                .whereEqualTo("shopId", shopId).whereEqualTo("orderId", id)
+                .orderBy("changedAt", Query.Direction.DESCENDING).limit(HISTORY_ROW_LIMIT).get());
         List<StageHistory> history = new ArrayList<>();
         for (DocumentSnapshot row : historyRows.getDocuments()) history.add(mapHistory(row));
         history.sort(Comparator.comparing(StageHistory::changedAt, Comparator.nullsLast(Comparator.naturalOrder()))
