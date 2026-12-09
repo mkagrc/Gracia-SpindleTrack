@@ -185,6 +185,15 @@ public class AdminShopService {
             };
             if (!expected.contains(current)) throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Cannot " + target.toLowerCase(Locale.ROOT) + " a shop with status " + current + ".");
+            DocumentSnapshot applicant = null;
+            if ("APPROVED".equals(target)) {
+                applicant = FirestoreSupport.await(tx.get(resolvedApplicant));
+                if (!applicant.exists() || !shopId.equals(applicant.getString("pendingShopId"))
+                        || !Boolean.TRUE.equals(applicant.getBoolean("active"))) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "The applicant changed while this shop was approved. Refresh and try again.");
+                }
+            }
             String status = "APPROVED".equals(target) ? "ACTIVE" : target;
             String action = "ACTIVE".equals(target) ? "REACTIVATED" : "APPROVED".equals(target) ? "APPROVED" : target;
             Map<String, Object> update = new HashMap<>();
@@ -197,12 +206,6 @@ public class AdminShopService {
             if ("APPROVED".equals(target)) update.put("archivedAt", null);
             tx.update(shop, update);
             if ("APPROVED".equals(target)) {
-                DocumentSnapshot applicant = FirestoreSupport.await(tx.get(resolvedApplicant));
-                if (!applicant.exists() || !shopId.equals(applicant.getString("pendingShopId"))
-                        || !Boolean.TRUE.equals(applicant.getBoolean("active"))) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT,
-                            "The applicant changed while this shop was approved. Refresh and try again.");
-                }
                 Map<String, Object> conversion = new HashMap<>();
                 conversion.put("role", "OWNER");
                 conversion.put("shopId", shopId);
