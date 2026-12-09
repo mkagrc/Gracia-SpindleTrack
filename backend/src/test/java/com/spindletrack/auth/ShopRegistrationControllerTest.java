@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.FirebaseTokenVerifier;
+import com.spindletrack.security.FirebasePrincipal;
+
 import com.spindletrack.common.repository.UserAccountRepository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import com.spindletrack.SecurityConfig;
+import com.spindletrack.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;

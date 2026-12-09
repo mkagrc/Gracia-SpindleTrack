@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.FirebaseTokenVerifier;
+import com.spindletrack.security.FirebasePrincipal;
+
 import com.spindletrack.common.controller.ShopOrderController;
 import com.spindletrack.common.repository.UserAccountRepository;
 import com.spindletrack.common.service.ShopOrderService;
@@ -23,7 +26,7 @@ import java.time.Instant;
 import java.util.List;
 
 import com.spindletrack.common.model.LaundryStage;
-import com.spindletrack.SecurityConfig;
+import com.spindletrack.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;

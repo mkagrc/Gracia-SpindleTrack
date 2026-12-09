@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.FirebaseAdminTokenVerifier;
+
 import com.spindletrack.common.util.FirestoreSupport;
 
 import java.nio.charset.StandardCharsets;

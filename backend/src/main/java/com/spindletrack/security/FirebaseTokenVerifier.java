@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.security;
 
 public interface FirebaseTokenVerifier {
     FirebaseIdentity verify(String idToken);

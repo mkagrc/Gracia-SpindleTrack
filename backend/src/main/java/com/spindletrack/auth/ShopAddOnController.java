@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.FirebasePrincipal;
+
 import com.spindletrack.common.service.ShopAddOnCatalog;
 
 import java.util.List;

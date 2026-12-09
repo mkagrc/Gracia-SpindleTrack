@@ -1,6 +1,6 @@
 package com.spindletrack.common.controller;
 
-import com.spindletrack.auth.FirebasePrincipal;
+import com.spindletrack.security.FirebasePrincipal;
 import com.spindletrack.auth.RegistrationNotificationService;
 
 import java.util.List;

@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.FirebaseAdminTokenVerifier;
+
 import com.spindletrack.common.exception.FileStorageConfigurationException;
 import com.spindletrack.common.model.UserAccount;
 import com.spindletrack.common.util.ShopDocumentPolicy;

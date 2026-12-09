@@ -1,12 +1,14 @@
 package com.spindletrack;
 
+import com.spindletrack.security.SecurityConfig;
+
 import com.spindletrack.common.controller.HealthController;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.spindletrack.auth.FirebaseTokenVerifier;
+import com.spindletrack.security.FirebaseTokenVerifier;
 import com.spindletrack.common.repository.UserAccountRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

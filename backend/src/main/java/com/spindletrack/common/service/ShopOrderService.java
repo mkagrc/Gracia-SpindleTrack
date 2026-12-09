@@ -6,8 +6,8 @@ import com.spindletrack.common.repository.UserAccountRepository;
 import com.spindletrack.common.util.OrderPricing;
 import com.spindletrack.common.util.Money;
 import com.spindletrack.common.util.FirestoreSupport;
-import com.spindletrack.auth.FirebaseAdminTokenVerifier;
-import com.spindletrack.auth.FirebasePrincipal;
+import com.spindletrack.security.FirebaseAdminTokenVerifier;
+import com.spindletrack.security.FirebasePrincipal;
 import com.spindletrack.auth.OwnerShopService;
 import com.spindletrack.auth.PayPalGateway;
 

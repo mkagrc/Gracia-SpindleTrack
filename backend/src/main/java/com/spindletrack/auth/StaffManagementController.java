@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.FirebasePrincipal;
+
 import java.util.List;
 
 import jakarta.validation.Valid;

@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.security;
 
 import java.io.IOException;
 import java.nio.file.Files;

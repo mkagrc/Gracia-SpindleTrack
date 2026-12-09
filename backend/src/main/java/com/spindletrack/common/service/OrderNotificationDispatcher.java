@@ -1,8 +1,8 @@
 package com.spindletrack.common.service;
 
 import com.spindletrack.common.util.FirestoreSupport;
-import com.spindletrack.auth.FirebaseAdminTokenVerifier;
-import com.spindletrack.auth.FirebasePrincipal;
+import com.spindletrack.security.FirebaseAdminTokenVerifier;
+import com.spindletrack.security.FirebasePrincipal;
 
 import java.time.Instant;
 import java.util.ArrayList;

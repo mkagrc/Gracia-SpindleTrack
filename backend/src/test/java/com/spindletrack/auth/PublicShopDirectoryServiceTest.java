@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.FirebaseAdminTokenVerifier;
+
 import com.spindletrack.common.service.ActiveServiceShopCache;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

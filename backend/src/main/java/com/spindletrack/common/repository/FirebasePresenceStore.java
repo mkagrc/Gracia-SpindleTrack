@@ -1,6 +1,6 @@
 package com.spindletrack.common.repository;
 
-import com.spindletrack.auth.FirebaseAdminTokenVerifier;
+import com.spindletrack.security.FirebaseAdminTokenVerifier;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

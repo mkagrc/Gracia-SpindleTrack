@@ -3,7 +3,7 @@ package com.spindletrack.common.service;
 import com.spindletrack.common.repository.PresenceStore;
 import com.spindletrack.common.util.PresencePath;
 import com.spindletrack.common.util.FirestoreSupport;
-import com.spindletrack.auth.FirebaseAdminTokenVerifier;
+import com.spindletrack.security.FirebaseAdminTokenVerifier;
 
 import java.util.ArrayList;
 import java.util.Comparator;

@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.FirebasePrincipal;
+import com.spindletrack.security.FirebaseIdentity;
+
 import com.spindletrack.common.model.UserAccount;
 import com.spindletrack.common.dto.ProfileUpdateRequest;
 import com.spindletrack.common.dto.ProfileResponse;

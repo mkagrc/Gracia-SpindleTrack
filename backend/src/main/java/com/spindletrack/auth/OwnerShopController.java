@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.SecurityConfig;
+import com.spindletrack.security.FirebasePrincipal;
+
 import com.spindletrack.common.service.ShopRatingService;
 import com.spindletrack.common.dto.ShopDocumentDownload;
 import com.spindletrack.common.service.NominatimReverseGeocoder;

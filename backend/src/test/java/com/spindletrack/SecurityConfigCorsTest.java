@@ -1,5 +1,7 @@
 package com.spindletrack;
 
+import com.spindletrack.security.SecurityConfig;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;

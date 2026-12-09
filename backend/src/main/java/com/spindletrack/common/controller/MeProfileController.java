@@ -3,7 +3,7 @@ package com.spindletrack.common.controller;
 import com.spindletrack.common.dto.ProfileUpdateRequest;
 import com.spindletrack.common.dto.ProfileResponse;
 import com.spindletrack.common.service.AuthService;
-import com.spindletrack.auth.FirebasePrincipal;
+import com.spindletrack.security.FirebasePrincipal;
 
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;

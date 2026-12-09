@@ -5,8 +5,8 @@ import com.spindletrack.common.dto.ProfileUpdateRequest;
 import com.spindletrack.common.dto.ProfileResponse;
 import com.spindletrack.common.repository.UserAccountRepository;
 import com.spindletrack.common.dto.AuthSessionResponse;
-import com.spindletrack.auth.FirebaseIdentity;
-import com.spindletrack.auth.FirebasePrincipal;
+import com.spindletrack.security.FirebaseIdentity;
+import com.spindletrack.security.FirebasePrincipal;
 
 import java.util.Locale;
 

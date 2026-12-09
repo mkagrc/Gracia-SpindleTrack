@@ -2,8 +2,8 @@ package com.spindletrack.common.controller;
 
 import com.spindletrack.common.service.AuthService;
 import com.spindletrack.common.dto.AuthSessionResponse;
-import com.spindletrack.auth.FirebaseIdentity;
-import com.spindletrack.auth.FirebasePrincipal;
+import com.spindletrack.security.FirebaseIdentity;
+import com.spindletrack.security.FirebasePrincipal;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;

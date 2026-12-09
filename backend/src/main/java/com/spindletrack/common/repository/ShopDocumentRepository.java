@@ -5,7 +5,7 @@ import com.spindletrack.common.model.ShopDocumentRecord;
 import com.spindletrack.common.util.FirestoreSupport;
 import com.spindletrack.common.dto.ShopDocumentMetadata;
 import com.spindletrack.common.dto.ShopDocumentCreate;
-import com.spindletrack.auth.FirebaseAdminTokenVerifier;
+import com.spindletrack.security.FirebaseAdminTokenVerifier;
 
 import java.util.ArrayList;
 import java.util.HashMap;

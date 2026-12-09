@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.FirebasePrincipal;
+
 import com.spindletrack.common.dto.ShopHistoryEntry;
 
 import jakarta.validation.Valid;

@@ -1,7 +1,7 @@
 package com.spindletrack.common.exception;
 
 import com.spindletrack.common.controller.ShopOrderController;
-import com.spindletrack.auth.FirebaseAuthenticationException;
+import com.spindletrack.security.FirebaseAuthenticationException;
 
 import java.util.Map;
 import java.util.stream.Collectors;

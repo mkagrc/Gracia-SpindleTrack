@@ -1,7 +1,7 @@
 package com.spindletrack.common.controller;
 
 import com.spindletrack.common.service.ShopOrderService;
-import com.spindletrack.auth.FirebasePrincipal;
+import com.spindletrack.security.FirebasePrincipal;
 
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;

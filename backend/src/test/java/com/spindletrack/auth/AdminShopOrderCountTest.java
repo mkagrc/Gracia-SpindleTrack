@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.FirebaseAdminTokenVerifier;
+
 import com.spindletrack.common.util.ShopDocumentPolicy;
 import com.spindletrack.common.repository.ShopDocumentRepository;
 

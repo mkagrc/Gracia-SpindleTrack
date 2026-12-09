@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.FirebaseAdminTokenVerifier;
+
 import com.spindletrack.common.service.ShopAddOnCatalog;
 import com.spindletrack.common.service.ShopRatingService;
 import com.spindletrack.common.util.OrderPricing;

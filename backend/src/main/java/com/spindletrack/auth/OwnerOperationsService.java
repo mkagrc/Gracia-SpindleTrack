@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.security.FirebaseAdminTokenVerifier;
+import com.spindletrack.security.FirebasePrincipal;
+
 import com.spindletrack.common.util.OrderPricing;
 import com.spindletrack.common.util.Money;
 import com.spindletrack.common.util.FirestoreSupport;

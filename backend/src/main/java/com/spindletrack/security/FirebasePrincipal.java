@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.security;
 
 public record FirebasePrincipal(
         String uid,

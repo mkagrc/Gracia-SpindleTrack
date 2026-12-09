@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.security;
 
 import com.spindletrack.common.model.UserAccount;
 import com.spindletrack.common.util.ShopOperationPolicy;
@@ -45,7 +45,7 @@ public class FirebaseBearerAuthenticationFilter extends OncePerRequestFilter {
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+    public void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header == null || !header.regionMatches(true, 0, "Bearer ", 0, 7)) {
