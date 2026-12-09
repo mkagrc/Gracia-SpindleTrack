@@ -135,12 +135,19 @@ public class PublicShopDirectoryService {
             Map.entry("sogod", new double[] {10.7478, 124.0003}));
 
     private final FirebaseAdminTokenVerifier firebase;
+    private final ActiveServiceShopCache activeServiceShops;
 
     @Value("${spindletrack.shops.nearby-radius-km:15.0}")
     private double defaultRadiusKm = 15.0;
 
     public PublicShopDirectoryService(FirebaseAdminTokenVerifier firebase) {
+        this(firebase, new ActiveServiceShopCache());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PublicShopDirectoryService(FirebaseAdminTokenVerifier firebase, ActiveServiceShopCache activeServiceShops) {
         this.firebase = firebase;
+        this.activeServiceShops = activeServiceShops;
     }
 
     /**
@@ -412,7 +419,9 @@ public class PublicShopDirectoryService {
     }
 
     /** A shop is publicly bookable only when it has at least one active service. */
-    private static java.util.Set<String> shopIdsWithActiveServices(Firestore db) {
+    private java.util.Set<String> shopIdsWithActiveServices(Firestore db) {
+        java.util.Set<String> cached = activeServiceShops.get();
+        if (cached != null) return cached;
         QuerySnapshot services = FirestoreSupport.await(
                 db.collection("services").whereEqualTo("active", true).get());
         java.util.Set<String> shopIds = new java.util.HashSet<>();
@@ -420,6 +429,7 @@ public class PublicShopDirectoryService {
             String shopId = service.getString("shopId");
             if (shopId != null) shopIds.add(shopId);
         }
+        activeServiceShops.put(shopIds);
         return shopIds;
     }
 }

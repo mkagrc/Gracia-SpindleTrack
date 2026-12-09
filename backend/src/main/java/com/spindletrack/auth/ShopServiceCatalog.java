@@ -30,7 +30,13 @@ public class ShopServiceCatalog {
     private static final List<String> CATEGORIES = List.of("Wash", "Dry", "Fold", "Wash-Dry-Fold", "Full service", "Heavy items", "Self-service", "Other");
     private static final List<String> BILLING_TYPES = List.of("PER_KG", "PER_LOAD", "PER_PIECE", "FLAT");
     private final FirebaseAdminTokenVerifier firebase;
-    public ShopServiceCatalog(FirebaseAdminTokenVerifier firebase) { this.firebase = firebase; }
+    private final ActiveServiceShopCache activeServiceShops;
+    public ShopServiceCatalog(FirebaseAdminTokenVerifier firebase) { this(firebase, new ActiveServiceShopCache()); }
+    @org.springframework.beans.factory.annotation.Autowired
+    public ShopServiceCatalog(FirebaseAdminTokenVerifier firebase, ActiveServiceShopCache activeServiceShops) {
+        this.firebase = firebase;
+        this.activeServiceShops = activeServiceShops;
+    }
 
     /** pricePerUnit/unit are retained as JSON aliases and Java accessors for old clients and documents. */
     public record ServiceRequest(
@@ -75,6 +81,7 @@ public class ShopServiceCatalog {
         Firestore db = firebase.firestore(); DocumentReference shop = db.collection("shops").document(ownerShop); DocumentReference ref = db.collection(COLLECTION).document();
         Instant now = Instant.now(); Map<String,Object> values = values(ownerShop, request, capacityKg, minimumKg, true);
         FirestoreSupport.transact(db, tx -> { requireActiveShop(FirestoreSupport.await(tx.get(shop))); tx.create(ref, values); return null; });
+        activeServiceShops.invalidate();
         return new ShopService(ref.getId(), request.name().trim(), money(request.pricePerUnit()), derivedUnit(billing), true, now,
                 category(request.category()), billing, capacityKg, minimumKg, clean(request.notes()));
     }
@@ -87,12 +94,14 @@ public class ShopServiceCatalog {
         Firestore db = firebase.firestore();
         DocumentReference shop = db.collection("shops").document(ownerShop); DocumentReference ref = db.collection(COLLECTION).document(requireId(serviceId));
         FirestoreSupport.transact(db, tx -> { requireActiveShop(FirestoreSupport.await(tx.get(shop))); DocumentSnapshot current = FirestoreSupport.await(tx.get(ref)); requireOwned(current, ownerShop); tx.update(ref, values(ownerShop, request, capacityKg, minimumKg, false)); return null; });
+        activeServiceShops.invalidate();
         return map(FirestoreSupport.await(ref.get()));
     }
 
     public ShopService setActive(String shopId, String serviceId, boolean active) {
         String ownerShop = requireShop(shopId); Firestore db = firebase.firestore(); DocumentReference shop = db.collection("shops").document(ownerShop); DocumentReference ref = db.collection(COLLECTION).document(requireId(serviceId));
         FirestoreSupport.transact(db, tx -> { requireActiveShop(FirestoreSupport.await(tx.get(shop))); DocumentSnapshot current = FirestoreSupport.await(tx.get(ref)); requireOwned(current, ownerShop); tx.update(ref, Map.of("active", active, "updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp())); return null; });
+        activeServiceShops.invalidate();
         return map(FirestoreSupport.await(ref.get()));
     }
 

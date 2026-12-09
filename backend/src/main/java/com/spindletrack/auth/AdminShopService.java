@@ -27,21 +27,23 @@ public class AdminShopService {
     private final ShopDocumentPolicy documentPolicy;
     private final RegistrationNotificationService notifications;
     private final SessionAccountCache sessionCache;
+    private final ActiveServiceShopCache activeServiceShops;
 
     public AdminShopService(FirebaseAdminTokenVerifier firebase, ShopDocumentRepository documents,
             ShopDocumentPolicy documentPolicy, RegistrationNotificationService notifications) {
-        this(firebase, documents, documentPolicy, notifications, new SessionAccountCache());
+        this(firebase, documents, documentPolicy, notifications, new SessionAccountCache(), new ActiveServiceShopCache());
     }
 
     @Autowired
     public AdminShopService(FirebaseAdminTokenVerifier firebase, ShopDocumentRepository documents,
             ShopDocumentPolicy documentPolicy, RegistrationNotificationService notifications,
-            SessionAccountCache sessionCache) {
+            SessionAccountCache sessionCache, ActiveServiceShopCache activeServiceShops) {
         this.firebase = firebase;
         this.documents = documents;
         this.documentPolicy = documentPolicy;
         this.notifications = notifications;
         this.sessionCache = sessionCache;
+        this.activeServiceShops = activeServiceShops;
     }
 
     public record ShopListItem(String id, String name, String ownerName, String ownerEmail,
@@ -219,6 +221,7 @@ public class AdminShopService {
         });
         // Shop status and the applicant's role/shop assignment changed; drop every cached session view.
         sessionCache.invalidateAll();
+        activeServiceShops.invalidate();
         if (applicantUid != null) {
             firebase.setSessionClaims(applicantUid, "OWNER", shopId);
         }
