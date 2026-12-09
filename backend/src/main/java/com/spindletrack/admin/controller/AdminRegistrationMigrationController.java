@@ -1,4 +1,6 @@
-package com.spindletrack.auth;
+package com.spindletrack.admin.controller;
+
+import com.spindletrack.admin.service.RegistrationMigrationService;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;

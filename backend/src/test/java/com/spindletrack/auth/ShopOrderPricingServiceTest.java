@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.payment.paypal.PayPalGateway;
+
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
 import com.spindletrack.security.FirebasePrincipal;
 

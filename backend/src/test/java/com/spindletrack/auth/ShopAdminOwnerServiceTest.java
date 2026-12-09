@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.admin.service.AdminShopService;
+
 import com.spindletrack.owner.service.OwnerShopService;
 
 import com.spindletrack.welcome.service.RegistrationNotificationService;

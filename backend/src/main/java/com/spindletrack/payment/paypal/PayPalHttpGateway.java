@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.payment.paypal;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -34,10 +34,10 @@ public class PayPalHttpGateway implements PayPalGateway {
 
     private static final Logger log = LoggerFactory.getLogger(PayPalHttpGateway.class);
     private static final Pattern SAFE_PAYPAL_ID = Pattern.compile("[A-Za-z0-9_-]{5,100}");
-    static final String DEFAULT_BASE_URL = "https://api-m.sandbox.paypal.com";
-    static final String DEFAULT_RETURN_URL = "http://localhost:5173/paypal/return";
-    static final String DEFAULT_CANCEL_URL = "http://localhost:5173/paypal/cancel";
-    static final String INVALID_BASE_URL_MESSAGE =
+    public static final String DEFAULT_BASE_URL = "https://api-m.sandbox.paypal.com";
+    public static final String DEFAULT_RETURN_URL = "http://localhost:5173/paypal/return";
+    public static final String DEFAULT_CANCEL_URL = "http://localhost:5173/paypal/cancel";
+    public static final String INVALID_BASE_URL_MESSAGE =
             "PAYPAL_BASE_URL must be a valid https URL, for example https://api-m.sandbox.paypal.com";
 
     private final String clientId;
@@ -87,7 +87,7 @@ public class PayPalHttpGateway implements PayPalGateway {
         this.configurationError = error;
     }
 
-    PayPalHttpGateway(
+    public PayPalHttpGateway(
             String clientId,
             String clientSecret,
             String returnUrl,
@@ -313,7 +313,7 @@ public class PayPalHttpGateway implements PayPalGateway {
         }
     }
 
-    static String stripQuotesAndTrim(String value) {
+    public static String stripQuotesAndTrim(String value) {
         if (value == null) return "";
         String current = value.trim();
         while (current.length() >= 2) {
@@ -328,7 +328,7 @@ public class PayPalHttpGateway implements PayPalGateway {
         return current;
     }
 
-    static String normalizeAndValidateBaseUrl(String baseUrl) {
+    public static String normalizeAndValidateBaseUrl(String baseUrl) {
         String cleaned = stripQuotesAndTrim(baseUrl);
         if (cleaned.isBlank()) {
             return DEFAULT_BASE_URL;
@@ -359,7 +359,7 @@ public class PayPalHttpGateway implements PayPalGateway {
         }
     }
 
-    static String normalizeAndValidateCallbackUrl(String rawUrl, String fallback, String envName) {
+    public static String normalizeAndValidateCallbackUrl(String rawUrl, String fallback, String envName) {
         String cleaned = stripQuotesAndTrim(rawUrl);
         if (cleaned.isBlank()) {
             return fallback;

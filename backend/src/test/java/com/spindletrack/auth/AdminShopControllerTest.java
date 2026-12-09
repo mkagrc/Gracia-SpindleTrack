@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.admin.service.AdminShopService;
+import com.spindletrack.admin.controller.AdminShopController;
+
 import com.spindletrack.security.FirebaseTokenVerifier;
 import com.spindletrack.security.FirebasePrincipal;
 

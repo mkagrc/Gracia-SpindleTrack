@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.admin.controller;
 
 import com.spindletrack.common.service.UserPresenceService;
 

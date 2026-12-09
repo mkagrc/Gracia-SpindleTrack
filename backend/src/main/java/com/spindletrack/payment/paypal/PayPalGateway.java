@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.payment.paypal;
 
 import java.math.BigDecimal;
 

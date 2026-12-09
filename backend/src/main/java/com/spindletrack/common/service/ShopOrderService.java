@@ -9,7 +9,7 @@ import com.spindletrack.common.util.FirestoreSupport;
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
 import com.spindletrack.security.FirebasePrincipal;
 import com.spindletrack.owner.service.OwnerShopService;
-import com.spindletrack.auth.PayPalGateway;
+import com.spindletrack.payment.paypal.PayPalGateway;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;

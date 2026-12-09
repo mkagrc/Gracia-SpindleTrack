@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.admin.service;
 
 import com.spindletrack.welcome.service.ShopRegistrationService;
 
