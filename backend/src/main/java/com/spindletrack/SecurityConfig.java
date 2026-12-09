@@ -53,7 +53,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/shops/profile-image/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/session").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/shops/register").hasRole("CUSTOMER")
-                        .requestMatchers(HttpMethod.GET, "/api/shops/mine/registration").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.GET, "/api/shops/mine/registration").hasAnyRole("CUSTOMER", "OWNER")
                         .requestMatchers(HttpMethod.POST, "/api/shops/services").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/api/shops/services/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.PUT, "/api/shops/services/**").hasRole("OWNER")

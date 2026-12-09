@@ -8,7 +8,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
@@ -27,6 +29,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
 @WebMvcTest(ShopRegistrationController.class)
 @Import(SecurityConfig.class)
@@ -55,28 +58,46 @@ class ShopRegistrationControllerTest {
         when(rateLimit.recordAttempt(any())).thenReturn(1);
         when(registrations.register(anyString(), any(), anyList(), anyList()))
                 .thenReturn(new ShopRegistrationResponse("shop-1", "Fresh Fold", "PENDING", "Submitted."));
-        String shopJson = """
-                {"shopName":"Fresh Fold","address":"123 Main St","contactNumber":"09171234567",
-                 "municipality":"Cebu City","province":"Cebu","businessType":"FULL_SERVICE",
-                 "businessEmail":"owner@example.com","latitude":10.3157,"longitude":123.8854,
-                 "ownerFullName":"Maria Owner","acceptedTerms":true,"termsVersion":"2026-01"}
-                """;
-
-        mockMvc.perform(multipart("/api/shops/register")
-                        .part(new MockPart("shop", null, shopJson.getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_JSON))
-                        .file(new MockMultipartFile("documents", "permit.pdf", MediaType.APPLICATION_PDF_VALUE,
-                                "permit".getBytes(StandardCharsets.UTF_8)))
-                        .file(new MockMultipartFile("documents", "owner-id.png", MediaType.IMAGE_PNG_VALUE,
-                                "id".getBytes(StandardCharsets.UTF_8)))
-                        .part(new MockPart("documentTypes", "BUSINESS_PERMIT".getBytes(StandardCharsets.UTF_8)))
-                        .part(new MockPart("documentTypes", "OWNER_ID".getBytes(StandardCharsets.UTF_8)))
-                        .with(authentication(customerAuth())))
+        mockMvc.perform(browserRegisterRequest().with(authentication(customerAuth())))
                 .andExpect(status().isCreated());
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> types = ArgumentCaptor.forClass(List.class);
         verify(registrations).register(eq("firebase-uid"), any(), anyList(), types.capture());
         assertEquals(List.of("BUSINESS_PERMIT", "OWNER_ID"), types.getValue());
+    }
+
+    @Test
+    void applicantCanRegisterThenReadThePendingApplicationStatus() throws Exception {
+        when(rateLimit.recordAttempt(any())).thenReturn(1);
+        when(registrations.register(anyString(), any(), anyList(), anyList()))
+                .thenReturn(new ShopRegistrationResponse("shop-1", "Kimoom", "PENDING", "Submitted."));
+        when(registrations.findMine("firebase-uid")).thenReturn(new ShopRegistrationStatusResponse(
+                "shop-1", "Kimoom", "123 Main St", "09171234567", "Cebu City", "Cebu", "PENDING",
+                null, null, List.of()));
+
+        mockMvc.perform(browserRegisterRequest().with(authentication(customerAuth())))
+                .andExpect(status().isCreated());
+        mockMvc.perform(get("/api/shops/mine/registration").with(authentication(customerAuth())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    private static MockMultipartHttpServletRequestBuilder browserRegisterRequest() {
+        String shopJson = """
+                {"shopName":"Fresh Fold","address":"123 Main St","contactNumber":"09171234567",
+                 "municipality":"Cebu City","province":"Cebu","businessType":"FULL_SERVICE",
+                 "businessEmail":"owner@example.com","latitude":10.3157,"longitude":123.8854,
+                 "ownerFullName":"Maria Owner","acceptedTerms":true,"termsVersion":"2026-01"}
+                """;
+        return multipart("/api/shops/register")
+                .part(new MockPart("shop", null, shopJson.getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_JSON))
+                .file(new MockMultipartFile("documents", "permit.pdf", MediaType.APPLICATION_PDF_VALUE,
+                        "permit".getBytes(StandardCharsets.UTF_8)))
+                .file(new MockMultipartFile("documents", "owner-id.png", MediaType.IMAGE_PNG_VALUE,
+                        "id".getBytes(StandardCharsets.UTF_8)))
+                .part(new MockPart("documentTypes", "BUSINESS_PERMIT".getBytes(StandardCharsets.UTF_8)))
+                .part(new MockPart("documentTypes", "OWNER_ID".getBytes(StandardCharsets.UTF_8)));
     }
 
     private static UsernamePasswordAuthenticationToken customerAuth() {
