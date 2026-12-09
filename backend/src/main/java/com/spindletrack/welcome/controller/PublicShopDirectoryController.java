@@ -1,4 +1,8 @@
-package com.spindletrack.auth;
+package com.spindletrack.welcome.controller;
+
+import com.spindletrack.welcome.service.RegistrationRateLimitService;
+import com.spindletrack.welcome.service.PublicClientAddressResolver;
+import com.spindletrack.welcome.service.PublicShopDirectoryService;
 
 import com.spindletrack.common.service.ShopRatingService;
 import com.spindletrack.common.service.NominatimReverseGeocoder;

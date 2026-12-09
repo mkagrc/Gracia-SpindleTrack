@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.welcome.service.RegistrationRateLimitService;
+import com.spindletrack.welcome.service.PublicOrderLookupService;
+
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
 
 import com.spindletrack.common.service.ShopOrderService;

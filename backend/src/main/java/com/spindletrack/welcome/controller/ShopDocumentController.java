@@ -1,4 +1,6 @@
-package com.spindletrack.auth;
+package com.spindletrack.welcome.controller;
+
+import com.spindletrack.welcome.service.ShopRegistrationService;
 
 import com.spindletrack.security.FirebasePrincipal;
 

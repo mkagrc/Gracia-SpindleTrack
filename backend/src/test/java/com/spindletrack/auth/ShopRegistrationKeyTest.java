@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.welcome.service.ShopRegistrationService;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 

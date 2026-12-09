@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.welcome.dto;
 
 import com.spindletrack.common.dto.ShopDocumentMetadata;
 

@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.welcome.dto;
 
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;

@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.welcome.service.PublicClientAddressResolver;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;

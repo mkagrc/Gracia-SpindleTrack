@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.welcome.service;
 
 import java.net.InetAddress;
 import java.util.ArrayList;

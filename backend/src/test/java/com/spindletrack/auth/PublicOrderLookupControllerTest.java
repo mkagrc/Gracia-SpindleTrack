@@ -1,5 +1,9 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.welcome.controller.PublicOrderLookupController;
+import com.spindletrack.welcome.service.PublicClientAddressResolver;
+import com.spindletrack.welcome.service.PublicOrderLookupService;
+
 import com.spindletrack.security.FirebaseTokenVerifier;
 
 import com.spindletrack.common.repository.UserAccountRepository;

@@ -1,5 +1,9 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.welcome.service.RegistrationNotificationService;
+import com.spindletrack.welcome.service.ShopRegistrationService;
+import com.spindletrack.welcome.service.ShopRegistrationEligibility;
+
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
 
 import com.spindletrack.common.model.UserAccount;

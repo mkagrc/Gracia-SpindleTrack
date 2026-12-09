@@ -1,4 +1,4 @@
-package com.spindletrack.auth;
+package com.spindletrack.welcome.service;
 
 import com.spindletrack.common.model.UserAccount;
 

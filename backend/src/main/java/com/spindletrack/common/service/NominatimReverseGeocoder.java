@@ -1,7 +1,7 @@
 package com.spindletrack.common.service;
 
 import com.spindletrack.auth.OwnerShopService;
-import com.spindletrack.auth.PublicShopDirectoryService;
+import com.spindletrack.welcome.service.PublicShopDirectoryService;
 
 import java.time.Duration;
 import java.time.Instant;

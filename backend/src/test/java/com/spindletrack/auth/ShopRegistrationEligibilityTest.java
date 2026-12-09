@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.welcome.service.ShopRegistrationEligibility;
+
 import com.spindletrack.common.model.UserAccount;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;

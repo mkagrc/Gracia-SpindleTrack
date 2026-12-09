@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.welcome.service.RegistrationRateLimitService;
+
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

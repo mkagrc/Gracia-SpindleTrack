@@ -1,4 +1,7 @@
-package com.spindletrack.auth;
+package com.spindletrack.welcome.controller;
+
+import com.spindletrack.welcome.service.PublicClientAddressResolver;
+import com.spindletrack.welcome.service.PublicOrderLookupService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
