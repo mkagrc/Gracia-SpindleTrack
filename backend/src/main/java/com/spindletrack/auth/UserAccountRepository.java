@@ -14,6 +14,7 @@ import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.Timestamp;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,9 +27,24 @@ public class UserAccountRepository {
     private static final String ADMIN_MARKER_COLLECTION = "systemMetadata";
     private static final String ADMIN_MARKER_ID = "platformAdmin";
     private final FirebaseAdminTokenVerifier firebase;
+    private final SessionAccountCache sessionCache;
 
-    public UserAccountRepository(FirebaseAdminTokenVerifier firebase) { this.firebase = firebase; }
-    public Optional<UserAccount> findByFirebaseUid(String uid) { return findByLookup("uid", uid); }
+    public UserAccountRepository(FirebaseAdminTokenVerifier firebase) { this(firebase, new SessionAccountCache()); }
+
+    @Autowired
+    public UserAccountRepository(FirebaseAdminTokenVerifier firebase, SessionAccountCache sessionCache) {
+        this.firebase = firebase;
+        this.sessionCache = sessionCache;
+    }
+
+    public Optional<UserAccount> findByFirebaseUid(String uid) {
+        if (uid == null || uid.isBlank()) return Optional.empty();
+        Optional<UserAccount> cached = sessionCache.get(uid);
+        if (cached != null) return cached;
+        Optional<UserAccount> loaded = findByLookup("uid", uid);
+        sessionCache.put(uid, loaded);
+        return loaded;
+    }
     public Optional<UserAccount> findByEmail(String email) { return findByLookup("email", normalizeEmail(email)); }
     public Optional<UserAccount> findById(String userId) {
         if (userId == null || userId.isBlank()) return Optional.empty();
@@ -46,7 +62,9 @@ public class UserAccountRepository {
         update.put("address", blankToNull(address));
         update.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
         FirestoreSupport.await(user.update(update));
-        return findById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in before continuing."));
+        UserAccount refreshed = findById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in before continuing."));
+        sessionCache.invalidate(refreshed.firebaseUid());
+        return refreshed;
     }
 
     public Optional<UserAccount> findVerifiedCustomerByEmail(String email) {
@@ -103,6 +121,7 @@ public class UserAccountRepository {
             if (adminSnapshot != null) tx.create(adminMarker, Map.of("userId", user.getId()));
             return null;
         });
+        sessionCache.invalidate(uid);
     }
 
     public void bindAndPromotePlatformAdmin(String userId, String uid, String displayName, String email) {
@@ -132,6 +151,7 @@ public class UserAccountRepository {
             if (!admin.exists()) tx.create(adminMarker, Map.of("userId", userId));
             return null;
         });
+        sessionCache.invalidate(uid);
     }
 
     public void updateIdentity(String userId, String uid, String displayName, String email) {
@@ -157,28 +177,30 @@ public class UserAccountRepository {
             tx.update(user, update);
             return null;
         });
+        sessionCache.invalidate(uid);
     }
 
     public void promotePlatformAdmin(String userId) {
         Firestore db = firebase.firestore();
         DocumentReference user = db.collection(USERS).document(userId);
         DocumentReference adminMarker = db.collection(ADMIN_MARKER_COLLECTION).document(ADMIN_MARKER_ID);
-        FirestoreSupport.transact(db, tx -> {
+        String uid = FirestoreSupport.transact(db, tx -> {
             DocumentSnapshot snapshot = FirestoreSupport.await(tx.get(user));
             DocumentSnapshot admin = FirestoreSupport.await(tx.get(adminMarker));
             if (!snapshot.exists()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in before continuing.");
             assertAdminSlotAvailable(admin, userId);
             tx.update(user, Map.of("role", "PLATFORM_ADMIN", "shopId", com.google.cloud.firestore.FieldValue.delete(), "updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp()));
             if (!admin.exists()) tx.create(adminMarker, Map.of("userId", userId));
-            return null;
+            return snapshot.getString("firebaseUid");
         });
+        sessionCache.invalidate(uid);
     }
 
     public void demotePlatformAdmin(String userId) {
         Firestore db = firebase.firestore();
         DocumentReference user = db.collection(USERS).document(userId);
         DocumentReference adminMarker = db.collection(ADMIN_MARKER_COLLECTION).document(ADMIN_MARKER_ID);
-        FirestoreSupport.transact(db, tx -> {
+        String uid = FirestoreSupport.transact(db, tx -> {
             DocumentSnapshot snapshot = FirestoreSupport.await(tx.get(user));
             DocumentSnapshot admin = FirestoreSupport.await(tx.get(adminMarker));
             if (!snapshot.exists()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in before continuing.");
@@ -188,11 +210,14 @@ public class UserAccountRepository {
             update.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
             tx.update(user, update);
             if (admin.exists() && userId.equals(admin.getString("userId"))) tx.delete(adminMarker);
-            return null;
+            return snapshot.getString("firebaseUid");
         });
+        sessionCache.invalidate(uid);
     }
 
     public void setSessionClaims(String uid, String role, String shopId) { firebase.setSessionClaims(uid, role, shopId); }
+
+    public void invalidateSession(String firebaseUid) { sessionCache.invalidate(firebaseUid); }
 
     private Optional<UserAccount> findByLookup(String kind, String value) {
         if (value == null || value.isBlank()) return Optional.empty();

@@ -131,6 +131,7 @@ export function OrdersListPage({ readOnly = false }) {
       .then((entries) => { if (active) setCounts(Object.fromEntries(entries)); });
     return () => { active = false; };
   }, [search, reload]);
+  const hasActiveRows = rows.some((row) => row?.stage !== 'CLAIMED' && row?.stage !== 'CANCELLED');
   useOrderPolling(() => {
     if (!rows.length) return undefined;
     return api.get('/api/shops/orders', { params: queryParams(0) })
@@ -139,7 +140,7 @@ export function OrdersListPage({ readOnly = false }) {
         const updates = new Map(first.content.map((row) => [row.id, row]));
         setRows((current) => current.map((row) => updates.get(row.id) || row));
       });
-  }, { enabled: !loading && rows.length > 0 });
+  }, { enabled: !loading && rows.length > 0 && hasActiveRows });
   const countValues = LAUNDRY_STAGES.map((value) => counts[value]);
   const countsReady = countValues.every((value) => Number.isFinite(value));
   const chipItems = [

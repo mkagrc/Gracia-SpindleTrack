@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -113,6 +115,22 @@ class PublicShopDirectoryServiceTest {
 
         assertEquals(List.of("shop-bookable"), results.stream()
                 .map(PublicShopDirectoryService.PublicShopSummary::shopId).toList());
+    }
+
+    @Test
+    void activeServiceIndexIsCachedBetweenSearchesUntilInvalidated() {
+        ServiceFixture f = new ServiceFixture();
+        f.addShop("shop-A", "Alpha Laundry", "Manila", "ACTIVE", null, null);
+        ActiveServiceShopCache cache = new ActiveServiceShopCache();
+        PublicShopDirectoryService service = new PublicShopDirectoryService(f.firebase, cache);
+
+        service.search("", null, null, 0);
+        service.search("", null, null, 0);
+        verify(f.svcsCollection, times(1)).whereEqualTo("active", true);
+
+        cache.invalidate();
+        service.search("", null, null, 0);
+        verify(f.svcsCollection, times(2)).whereEqualTo("active", true);
     }
 
     @Test

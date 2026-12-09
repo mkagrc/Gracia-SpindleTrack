@@ -156,6 +156,8 @@ class CustomerLinkedOrderServiceTest {
         QuerySnapshot histories = mock(QuerySnapshot.class);
         when(f.histories.whereEqualTo("shopId", "shop-A")).thenReturn(historyShopQuery);
         when(historyShopQuery.whereEqualTo("orderId", "order-own")).thenReturn(historyOrderQuery);
+        when(historyOrderQuery.orderBy("changedAt", Query.Direction.DESCENDING)).thenReturn(historyOrderQuery);
+        when(historyOrderQuery.limit(50)).thenReturn(historyOrderQuery);
         when(historyOrderQuery.get()).thenReturn(ApiFutures.immediateFuture(histories));
         when(histories.getDocuments()).thenReturn(List.of());
 

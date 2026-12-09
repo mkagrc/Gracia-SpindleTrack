@@ -199,7 +199,7 @@ export default function CustomerOrderDetailPage() {
     };
     void fetchOrder(true);
     const refreshVisible = () => { if (typeof document === 'undefined' || document.visibilityState !== 'visible') return; void fetchOrder(false); };
-    const timer = window.setInterval(refreshVisible, 10_000);
+    const timer = window.setInterval(refreshVisible, 30_000);
     document.addEventListener('visibilitychange', refreshVisible);
     return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshVisible); };
   }, [orderId, reload]);

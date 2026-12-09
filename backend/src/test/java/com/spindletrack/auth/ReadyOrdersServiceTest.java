@@ -66,10 +66,12 @@ class ReadyOrdersServiceTest {
             when(shopDoc.getString("status")).thenReturn("ACTIVE");
 
             when(ordersCol.whereEqualTo("shopId", "shop-A")).thenReturn(ordersQuery);
+            when(ordersQuery.whereIn("stage", List.of("READY", "CLAIMED"))).thenReturn(ordersQuery);
             when(ordersQuery.get()).thenReturn(ApiFutures.immediateFuture(ordersRows));
             when(ordersRows.getDocuments()).thenReturn(List.of());
 
-            when(historyCol.whereEqualTo("shopId", "shop-A")).thenReturn(historyQuery);
+            when(historyCol.whereIn(org.mockito.ArgumentMatchers.eq("orderId"),
+                    org.mockito.ArgumentMatchers.<List<String>>any())).thenReturn(historyQuery);
             when(historyQuery.get()).thenReturn(ApiFutures.immediateFuture(historyRows));
             when(historyRows.getDocuments()).thenReturn(List.of());
         }
@@ -97,6 +99,7 @@ class ReadyOrdersServiceTest {
 
         QueryDocumentSnapshot historyEvent(String orderId, String stage, Timestamp ts) {
             QueryDocumentSnapshot doc = mock(QueryDocumentSnapshot.class);
+            when(doc.getString("shopId")).thenReturn("shop-A");
             when(doc.getString("orderId")).thenReturn(orderId);
             when(doc.getString("stage")).thenReturn(stage);
             when(doc.get("changedAt")).thenReturn(ts);

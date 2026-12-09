@@ -49,7 +49,7 @@ export function walkInStepTime(value) {
 export function shouldPoll(order, tabHidden) {
   if (tabHidden || !order) return false;
   const stage = normalizeStage(order.currentStage || order.stage);
-  return Boolean(stage) && stage !== 'CLAIMED';
+  return Boolean(stage) && stage !== 'CLAIMED' && stage !== 'CANCELLED';
 }
 
 export function pickActiveShops(shops, limit = 3) {
