@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export default function useOrderPolling(callback, { enabled = true, intervalMs = 10_000 } = {}) {
+export default function useOrderPolling(callback, { enabled = true, intervalMs = 30_000 } = {}) {
   const callbackRef = useRef(callback);
   callbackRef.current = callback;
 
