@@ -17,6 +17,7 @@ import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.QuerySnapshot;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,12 +31,21 @@ public class StaffManagementService {
     private final FirebaseAdminTokenVerifier firebase;
     private final PresenceStore presence;
     private final String frontendBaseUrl;
+    private final SessionAccountCache sessionCache;
 
     public StaffManagementService(FirebaseAdminTokenVerifier firebase, PresenceStore presence,
             @Value("${spindletrack.frontend.base-url:http://localhost:5173}") String frontendBaseUrl) {
+        this(firebase, presence, frontendBaseUrl, new SessionAccountCache());
+    }
+
+    @Autowired
+    public StaffManagementService(FirebaseAdminTokenVerifier firebase, PresenceStore presence,
+            @Value("${spindletrack.frontend.base-url:http://localhost:5173}") String frontendBaseUrl,
+            SessionAccountCache sessionCache) {
         this.firebase = firebase;
         this.presence = presence;
         this.frontendBaseUrl = trimTrailingSlash(frontendBaseUrl);
+        this.sessionCache = sessionCache;
     }
 
     public record InviteRequest(@NotBlank(message = "An email address is required.") @Email(message = "Enter a valid email address.") String email) {}
@@ -176,6 +186,7 @@ public class StaffManagementService {
             return acceptInTransaction(db, tx, tokenMatches.getDocuments().get(0), principal, normalizedEmail, false);
         });
         if (outcome.error() != null) throw new ResponseStatusException(outcome.status(), outcome.error());
+        sessionCache.invalidate(principal.uid());
         firebase.setSessionClaims(principal.uid(), "STAFF", outcome.value().shopId());
         return outcome.value();
     }
@@ -193,6 +204,7 @@ public class StaffManagementService {
             return acceptInTransaction(db, tx, snapshot, principal, normalizedEmail, true);
         });
         if (outcome.error() != null) throw new ResponseStatusException(outcome.status(), outcome.error());
+        sessionCache.invalidate(principal.uid());
         firebase.setSessionClaims(principal.uid(), "STAFF", outcome.value().shopId());
         return outcome.value();
     }
@@ -305,6 +317,7 @@ public class StaffManagementService {
             tx.update(user, Map.of("active", false, "updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp()));
             return mapStaff(current, false, null);
         });
+        sessionCache.invalidate(staff.firebaseUid());
         firebase.setSessionClaims(staff.firebaseUid(), "STAFF", ownerShop);
         return staff;
     }
@@ -323,6 +336,7 @@ public class StaffManagementService {
                     "updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp()));
             return mapStaff(current, Boolean.TRUE.equals(current.getBoolean("active")), null);
         });
+        sessionCache.invalidate(removed.firebaseUid());
         firebase.setSessionClaims(removed.firebaseUid(), "CUSTOMER", null);
         return removed;
     }
