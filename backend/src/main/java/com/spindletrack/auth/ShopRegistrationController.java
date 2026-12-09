@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -39,7 +40,7 @@ public class ShopRegistrationController {
     @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<ShopRegistrationResponse> register(@Valid @RequestPart("shop") ShopRegistrationRequest request,
             @RequestPart(value = "documents", required = false) List<MultipartFile> documents,
-            @RequestPart(value = "documentTypes", required = false) List<String> documentTypes,
+            @RequestParam(value = "documentTypes", required = false) List<String> documentTypes,
             @AuthenticationPrincipal FirebasePrincipal principal, HttpServletRequest servletRequest) {
         int attemptsToday = rateLimit.recordAttempt(clientAddressResolver.resolve(servletRequest));
         if (attemptsToday > 3) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
@@ -58,7 +59,7 @@ public class ShopRegistrationController {
     @PreAuthorize("hasRole('CUSTOMER') or hasRole('OWNER')")
     public ShopRegistrationResponse resubmit(@Valid @RequestPart("shop") ShopRegistrationRequest request,
             @RequestPart(value = "documents", required = false) List<MultipartFile> documents,
-            @RequestPart(value = "documentTypes", required = false) List<String> documentTypes,
+            @RequestParam(value = "documentTypes", required = false) List<String> documentTypes,
             @AuthenticationPrincipal FirebasePrincipal principal) {
         return registrations.resubmit(principal.uid(), request, documents, documentTypes);
     }
@@ -87,7 +88,7 @@ public class ShopRegistrationController {
     @PreAuthorize("hasRole('CUSTOMER') or hasRole('OWNER')")
     public ShopDocumentMetadata replaceDocument(@PathVariable String documentId,
             @RequestPart("document") MultipartFile document,
-            @RequestPart("documentType") String documentType,
+            @RequestParam("documentType") String documentType,
             @AuthenticationPrincipal FirebasePrincipal principal) {
         return registrations.replaceDocument(principal.uid(), documentId, document, documentType);
     }
