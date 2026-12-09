@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.util.FirestoreSupport;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;

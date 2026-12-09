@@ -1,5 +1,14 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.util.ShopProfileImageValidator;
+import com.spindletrack.common.model.UserAccount;
+import com.spindletrack.common.util.ShopDocumentPolicy;
+import com.spindletrack.common.repository.ShopDocumentRepository;
+import com.spindletrack.common.service.FileStorageService;
+import com.spindletrack.common.service.ActiveServiceShopCache;
+import com.spindletrack.common.service.NominatimReverseGeocoder;
+import com.spindletrack.common.service.SessionAccountCache;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;

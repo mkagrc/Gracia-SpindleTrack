@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.dto.ShopHistoryEntry;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

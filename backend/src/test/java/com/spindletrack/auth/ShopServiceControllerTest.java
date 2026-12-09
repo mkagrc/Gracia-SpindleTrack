@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.repository.UserAccountRepository;
+import com.spindletrack.common.service.ShopServiceCatalog;
+
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;

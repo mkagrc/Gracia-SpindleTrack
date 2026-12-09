@@ -1,5 +1,9 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.service.ShopRatingService;
+import com.spindletrack.common.repository.UserAccountRepository;
+import com.spindletrack.common.service.ShopOrderService;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -12,7 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 
-import com.spindletrack.LaundryStage;
+import com.spindletrack.common.model.LaundryStage;
 import com.spindletrack.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

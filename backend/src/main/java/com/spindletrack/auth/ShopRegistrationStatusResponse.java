@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.dto.ShopDocumentMetadata;
+
 import java.time.LocalDateTime;
 import java.util.List;
 

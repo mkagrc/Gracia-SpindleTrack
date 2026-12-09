@@ -1,5 +1,20 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.exception.FileStorageConfigurationException;
+import com.spindletrack.common.model.UserAccount;
+import com.spindletrack.common.util.ShopDocumentPolicy;
+import com.spindletrack.common.dto.ValidatedShopDocument;
+import com.spindletrack.common.util.ShopDocumentAccessPolicy;
+import com.spindletrack.common.repository.ShopDocumentRepository;
+import com.spindletrack.common.dto.ShopHistoryEntry;
+import com.spindletrack.common.repository.UserAccountRepository;
+import com.spindletrack.common.service.FileStorageService;
+import com.spindletrack.common.model.ShopDocumentRecord;
+import com.spindletrack.common.util.FirestoreSupport;
+import com.spindletrack.common.dto.ShopDocumentMetadata;
+import com.spindletrack.common.dto.ShopDocumentDownload;
+import com.spindletrack.common.dto.ShopDocumentCreate;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDateTime;
@@ -375,7 +390,7 @@ public class ShopRegistrationService {
         return pending != null ? pending : user.getString("shopId");
     }
 
-    static List<ShopHistoryEntry> historyEntries(Firestore db, String shopId, boolean includeActor) {
+    public static List<ShopHistoryEntry> historyEntries(Firestore db, String shopId, boolean includeActor) {
         return FirestoreSupport.await(db.collection("shopReviewHistory").whereEqualTo("shopId", shopId).get())
                 .getDocuments().stream()
                 .map(doc -> new ShopHistoryEntry(doc.getId(), doc.getString("action"), doc.getString("reason"),
@@ -391,11 +406,11 @@ public class ShopRegistrationService {
         return historyEntries(firebase.firestore(), applicationShopId(account), false);
     }
 
-    static String registrationKey(String name, String address) {
+    public static String registrationKey(String name, String address) {
         return nameKey(name) + "|" + nameKey(address);
     }
 
-    static String nameKey(String value) {
+    public static String nameKey(String value) {
         return value == null ? "" : value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
     }
 

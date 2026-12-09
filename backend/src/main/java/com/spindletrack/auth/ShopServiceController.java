@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.service.ShopServiceCatalog;
+
 import java.util.List;
 
 import jakarta.validation.Valid;

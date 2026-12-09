@@ -1,5 +1,9 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.util.OrderPricing;
+import com.spindletrack.common.service.ShopOrderService;
+import com.spindletrack.common.util.FirestoreSupport;
+
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -12,7 +16,7 @@ import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.QuerySnapshot;
-import com.spindletrack.LaundryStage;
+import com.spindletrack.common.model.LaundryStage;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;

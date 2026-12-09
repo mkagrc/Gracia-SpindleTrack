@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.model.ShopDocumentType;
+import com.spindletrack.common.util.ShopDocumentValidator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 

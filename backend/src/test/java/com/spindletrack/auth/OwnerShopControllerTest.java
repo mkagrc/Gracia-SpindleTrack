@@ -1,5 +1,9 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.service.ShopRatingService;
+import com.spindletrack.common.repository.UserAccountRepository;
+import com.spindletrack.common.service.NominatimReverseGeocoder;
+
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;

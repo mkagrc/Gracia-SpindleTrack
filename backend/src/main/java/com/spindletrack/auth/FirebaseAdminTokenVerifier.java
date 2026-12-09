@@ -62,7 +62,7 @@ public class FirebaseAdminTokenVerifier implements FirebaseTokenVerifier {
         }
     }
 
-    static FirebaseIdentity identityFromClaims(String uid, Map<String, Object> claims) {
+    public static FirebaseIdentity identityFromClaims(String uid, Map<String, Object> claims) {
         FirebaseIdentity identity = identityFromClaimsForInvitationInbox(uid, claims);
         if (!identity.emailVerified()) {
             throw new FirebaseAuthenticationException(HttpStatus.UNAUTHORIZED, "Please verify your email address before signing in.");
@@ -70,7 +70,7 @@ public class FirebaseAdminTokenVerifier implements FirebaseTokenVerifier {
         return identity;
     }
 
-    static FirebaseIdentity identityFromClaimsForInvitationInbox(String uid, Map<String, Object> claims) {
+    public static FirebaseIdentity identityFromClaimsForInvitationInbox(String uid, Map<String, Object> claims) {
         String email = stringClaim(claims, "email");
         if (email == null || email.isBlank()) {
             throw new FirebaseAuthenticationException(HttpStatus.UNAUTHORIZED, "The Firebase account does not have an email address.");
@@ -78,8 +78,8 @@ public class FirebaseAdminTokenVerifier implements FirebaseTokenVerifier {
         return new FirebaseIdentity(uid, email.trim(), stringClaim(claims, "name"), Boolean.TRUE.equals(claims.get("email_verified")));
     }
 
-    Firestore firestore() { return FirestoreClient.getFirestore(firebaseApp()); }
-    FirebaseDatabase realtimeDatabase() {
+    public Firestore firestore() { return FirestoreClient.getFirestore(firebaseApp()); }
+    public FirebaseDatabase realtimeDatabase() {
         if (databaseUrl.isBlank()) throw new FirebaseAuthenticationException(HttpStatus.SERVICE_UNAVAILABLE, "Firebase Realtime Database is not configured. Set FIREBASE_DATABASE_URL.");
         FirebaseDatabase current = firebaseDatabase;
         if (current != null) return current;
@@ -89,7 +89,7 @@ public class FirebaseAdminTokenVerifier implements FirebaseTokenVerifier {
         }
     }
 
-    void setSessionClaims(String uid, String role, String shopId) {
+    public void setSessionClaims(String uid, String role, String shopId) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("role", role);
         if (shopId != null && !shopId.isBlank()) claims.put("shopId", shopId);
@@ -101,7 +101,7 @@ public class FirebaseAdminTokenVerifier implements FirebaseTokenVerifier {
         removeOtherRolePresenceNodes(uid, role);
     }
 
-    void removeOtherRolePresenceNodes(String uid, String role) {
+    public void removeOtherRolePresenceNodes(String uid, String role) {
         String currentGroup = PRESENCE_GROUPS.get(role);
         if (uid == null || uid.isBlank() || currentGroup == null) return;
         for (String group : PRESENCE_GROUPS.values()) {

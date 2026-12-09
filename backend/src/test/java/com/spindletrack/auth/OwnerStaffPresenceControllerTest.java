@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.repository.UserAccountRepository;
+import com.spindletrack.common.service.UserPresenceService;
+
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;

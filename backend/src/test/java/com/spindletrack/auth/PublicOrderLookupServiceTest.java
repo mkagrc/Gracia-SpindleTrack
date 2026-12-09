@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.service.ShopOrderService;
+import com.spindletrack.common.model.LaundryStage;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -125,7 +128,7 @@ class PublicOrderLookupServiceTest {
 
         assertEquals("O-000123", result.orderCode());
         assertEquals("********4567", result.maskedMobile());
-        assertEquals(com.spindletrack.LaundryStage.READY, result.currentStage());
+        assertEquals(LaundryStage.READY, result.currentStage());
         assertEquals("PENDING", result.paymentStatus());
         assertEquals(new java.math.BigDecimal("2.50"), result.quantity());
         assertEquals("piece", result.unit());
@@ -261,7 +264,7 @@ class PublicOrderLookupServiceTest {
         ShopOrderService.OrderSummary pendingSummary = new ShopOrderService.OrderSummary(
                 "order-walkin-1", "shop-string-1", "O-000123", "Walk In", "639171234567",
                 null, "svc-1", "Wash", new java.math.BigDecimal("2.00"), new java.math.BigDecimal("100.00"),
-                "", com.spindletrack.LaundryStage.RECEIVED, java.time.Instant.now(), "staff-1",
+                "", LaundryStage.RECEIVED, java.time.Instant.now(), "staff-1",
                 "PENDING", "PAYPAL", null, null, null, "PP-PUB-99",
                 "https://www.sandbox.paypal.com/checkoutnow?token=PP-PUB-99", 10000L, "order-walkin-1");
         when(shopOrders.createPublicPayPalOrder(eq("order-walkin-1"), any()))

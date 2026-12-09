@@ -1,5 +1,7 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.util.FirestoreSupport;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -59,7 +61,7 @@ public class RegistrationRateLimitService {
         checkPublicOrderLookupLimit(remoteAddress, Instant.now());
     }
 
-    void checkPublicOrderLookupLimit(String remoteAddress, Instant now) {
+    public void checkPublicOrderLookupLimit(String remoteAddress, Instant now) {
         String ipHash = hashAddress(remoteAddress == null ? "unknown" : remoteAddress);
         long nowEpoch = now.getEpochSecond();
         Firestore db = firebase.firestore();
@@ -128,7 +130,7 @@ public class RegistrationRateLimitService {
                 Instant.now());
     }
 
-    int recordPublicOrderLookupAttempt(String remoteAddress, Instant now) {
+    public int recordPublicOrderLookupAttempt(String remoteAddress, Instant now) {
         return recordSlidingWindow(remoteAddress, "orderLookup",
                 ORDER_LOOKUP_WINDOW_SECONDS, ORDER_LOOKUP_MAX_ATTEMPTS,
                 "Too many order lookup attempts. Please wait 15 minutes and try again.",
@@ -161,7 +163,7 @@ public class RegistrationRateLimitService {
         });
     }
 
-    static String hashAddress(String remoteAddress) {
+    public static String hashAddress(String remoteAddress) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(remoteAddress.getBytes(StandardCharsets.UTF_8));

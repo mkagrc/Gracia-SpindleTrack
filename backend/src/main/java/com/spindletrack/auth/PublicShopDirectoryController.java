@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.service.ShopRatingService;
+import com.spindletrack.common.service.NominatimReverseGeocoder;
+
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;

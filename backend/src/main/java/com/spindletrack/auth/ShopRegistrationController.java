@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.dto.ShopHistoryEntry;
+import com.spindletrack.common.dto.ShopDocumentMetadata;
+
 import java.net.URI;
 import java.util.List;
 

@@ -1,5 +1,9 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.service.ShopRatingService;
+import com.spindletrack.common.repository.UserAccountRepository;
+import com.spindletrack.common.service.NominatimReverseGeocoder;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;

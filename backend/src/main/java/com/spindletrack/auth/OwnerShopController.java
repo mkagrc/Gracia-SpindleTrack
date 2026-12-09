@@ -1,5 +1,9 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.service.ShopRatingService;
+import com.spindletrack.common.dto.ShopDocumentDownload;
+import com.spindletrack.common.service.NominatimReverseGeocoder;
+
 import jakarta.validation.Valid;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;

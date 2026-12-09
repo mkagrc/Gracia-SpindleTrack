@@ -1,5 +1,13 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.util.ShopDocumentPolicy;
+import com.spindletrack.common.repository.ShopDocumentRepository;
+import com.spindletrack.common.dto.ShopHistoryEntry;
+import com.spindletrack.common.util.FirestoreSupport;
+import com.spindletrack.common.dto.ShopDocumentMetadata;
+import com.spindletrack.common.service.ActiveServiceShopCache;
+import com.spindletrack.common.service.SessionAccountCache;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;

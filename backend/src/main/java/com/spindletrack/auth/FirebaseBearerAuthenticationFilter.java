@@ -1,5 +1,9 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.model.UserAccount;
+import com.spindletrack.common.util.ShopOperationPolicy;
+import com.spindletrack.common.repository.UserAccountRepository;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;

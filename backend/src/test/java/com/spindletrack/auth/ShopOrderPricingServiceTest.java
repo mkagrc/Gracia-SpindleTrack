@@ -1,5 +1,8 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.service.ShopOrderService;
+import com.spindletrack.common.model.LaundryStage;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -135,7 +138,7 @@ class ShopOrderPricingServiceTest {
         verify(f.tx, never()).create(eq(f.stageHistory), any());
 
         when(f.orderSnapshot.getString("paymentStatus")).thenReturn("PAID");
-        assertEquals(com.spindletrack.LaundryStage.CLAIMED, service.advance(f.staff(), "order-A").stage());
+        assertEquals(LaundryStage.CLAIMED, service.advance(f.staff(), "order-A").stage());
         verify(f.tx).update(eq(f.order), argThat(values -> "CLAIMED".equals(values.get("stage"))));
     }
 

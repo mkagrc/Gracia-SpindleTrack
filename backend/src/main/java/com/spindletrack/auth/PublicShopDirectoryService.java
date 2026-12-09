@@ -1,5 +1,12 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.service.ShopAddOnCatalog;
+import com.spindletrack.common.service.ShopRatingService;
+import com.spindletrack.common.util.OrderPricing;
+import com.spindletrack.common.util.FirestoreSupport;
+import com.spindletrack.common.service.ShopServiceCatalog;
+import com.spindletrack.common.service.ActiveServiceShopCache;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -24,7 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class PublicShopDirectoryService {
 
-    static final int PAGE_SIZE = 20;
+    public static final int PAGE_SIZE = 20;
 
     /** Public fields returned for every shop in a listing or detail call. */
     public record PublicShopSummary(
@@ -378,7 +385,7 @@ public class PublicShopDirectoryService {
                 nearbyGroups);
     }
 
-    static String normalizeMunicipality(String value) {
+    public static String normalizeMunicipality(String value) {
         String trimmed = OwnerShopService.normalizeOptionalText(value);
         if (trimmed == null) return null;
         String lower = trimmed.toLowerCase(Locale.ROOT);
@@ -401,7 +408,7 @@ public class PublicShopDirectoryService {
      * Returns null when either party has no coordinates.
      * Never stores or logs the caller's coordinates.
      */
-    static BigDecimal computeDistance(Double fromLat, Double fromLng,
+    public static BigDecimal computeDistance(Double fromLat, Double fromLng,
                                       Double toLat,   Double toLng) {
         if (fromLat == null || fromLng == null || toLat == null || toLng == null) return null;
         double earthKm = 6371.0;

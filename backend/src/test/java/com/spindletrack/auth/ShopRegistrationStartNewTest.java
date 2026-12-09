@@ -1,5 +1,12 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.model.UserAccount;
+import com.spindletrack.common.util.ShopDocumentPolicy;
+import com.spindletrack.common.util.ShopDocumentAccessPolicy;
+import com.spindletrack.common.repository.ShopDocumentRepository;
+import com.spindletrack.common.repository.UserAccountRepository;
+import com.spindletrack.common.service.FileStorageService;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;

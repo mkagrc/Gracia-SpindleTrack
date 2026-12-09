@@ -1,5 +1,12 @@
 package com.spindletrack.auth;
 
+import com.spindletrack.common.util.ShopProfileImageValidator;
+import com.spindletrack.common.exception.FileStorageConfigurationException;
+import com.spindletrack.common.service.FileStorageService;
+import com.spindletrack.common.util.FirestoreSupport;
+import com.spindletrack.common.dto.ShopDocumentDownload;
+import com.spindletrack.common.service.NominatimReverseGeocoder;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -27,7 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class OwnerShopService {
     /** Firestore field name for the stored filename of the profile image. */
-    static final String PROFILE_IMAGE_FILENAME_FIELD = "profileImageFilename";
+    public static final String PROFILE_IMAGE_FILENAME_FIELD = "profileImageFilename";
 
     private final FirebaseAdminTokenVerifier firebase;
     private final FileStorageService fileStorage;
@@ -116,7 +123,7 @@ public class OwnerShopService {
      * Returns the URL that clients use to fetch the profile image, or null if no image is stored.
      * The URL is a backend-served endpoint, not a direct storage path.
      */
-    static String profileImageUrl(DocumentSnapshot shop) {
+    public static String profileImageUrl(DocumentSnapshot shop) {
         String filename = shop.getString(PROFILE_IMAGE_FILENAME_FIELD);
         if (filename == null || filename.isBlank()) return null;
         String url = "/api/shops/profile-image/" + shop.getId();
@@ -286,7 +293,7 @@ public class OwnerShopService {
 
     // ── helpers ───────────────────────────────────────────────────────────────
 
-    static void validateCoordinates(Double lat, Double lng) {
+    public static void validateCoordinates(Double lat, Double lng) {
         if ((lat == null) != (lng == null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Latitude and longitude must both be provided or both omitted.");
@@ -300,7 +307,7 @@ public class OwnerShopService {
     }
 
     /** Shop pins must sit inside the Philippines so the public map never plots stray shops. */
-    static void validatePhilippinesCoordinates(Double lat, Double lng) {
+    public static void validatePhilippinesCoordinates(Double lat, Double lng) {
         if (lat == null) return;
         if (lat >= 4.5 && lat <= 21.5 && lng >= 116.0 && lng <= 127.0) return;
         boolean swapped = lng >= 4.5 && lng <= 21.5 && lat >= 116.0 && lat <= 127.0;
@@ -313,7 +320,7 @@ public class OwnerShopService {
      * Validates weekly open hours and converts them to Firestore-friendly maps.
      * Returns null when the caller omitted the field so existing values are preserved.
      */
-    static List<Map<String, Object>> validateOpenHours(List<OpenHoursEntry> entries) {
+    public static List<Map<String, Object>> validateOpenHours(List<OpenHoursEntry> entries) {
         if (entries == null) return null;
         List<Map<String, Object>> rows = new ArrayList<>();
         Set<Integer> seenDays = new HashSet<>();
@@ -349,7 +356,7 @@ public class OwnerShopService {
     }
 
     /** Reads the stored weekly schedule; returns an empty list when none is set. */
-    static List<OpenHoursEntry> openHours(DocumentSnapshot shop) {
+    public static List<OpenHoursEntry> openHours(DocumentSnapshot shop) {
         Object raw = shop.get("openHours");
         if (!(raw instanceof List<?> list) || list.isEmpty()) return List.of();
         List<OpenHoursEntry> entries = new ArrayList<>();
@@ -382,7 +389,7 @@ public class OwnerShopService {
                     "Shop profile editing is available only while the shop is ACTIVE.");
     }
 
-    static ShopProfile profile(DocumentSnapshot shop) {
+    public static ShopProfile profile(DocumentSnapshot shop) {
         return new ShopProfile(
                 shop.getId(),
                 shop.getString("name"),
@@ -397,11 +404,11 @@ public class OwnerShopService {
                 openHours(shop));
     }
 
-    static boolean hasText(String value) {
+    public static boolean hasText(String value) {
         return value != null && !value.isBlank();
     }
 
-    static String normalizeOptionalText(String value) {
+    public static String normalizeOptionalText(String value) {
         if (value == null) return null;
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
