@@ -5,6 +5,7 @@ import {
   Plus, Store, Users, Wrench,
 } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
+import { refreshAccountFeed, subscribeToAccountFeed } from '@shared/services/accountPoller.js';
 import { useAuth } from '@shared/services/AuthContext.jsx';
 import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
 import Toast from '@shared/components/Toast.jsx';
@@ -132,21 +133,14 @@ export default function AppShell({ children }) {
 
   useEffect(() => {
     if (role !== 'CUSTOMER' || !firebaseUser?.emailVerified) { setPendingInvitations([]); return undefined; }
-    let active = true;
-    const refresh = () => api.get('/api/me/invitations')
-      .then(({ data }) => { if (active) setPendingInvitations(Array.isArray(data) ? data : []); })
-      .catch(() => { /* Keep last-known invitations visible during transient fetch failures. */ });
-    const refreshOnFocus = () => { void refresh(); };
-    const refreshAfterAction = () => { void refresh(); };
-    void refresh();
-    window.addEventListener('focus', refreshOnFocus);
+    const unsubscribe = subscribeToAccountFeed('invitations', setPendingInvitations);
+    const refreshAfterAction = () => { void refreshAccountFeed('invitations'); };
     window.addEventListener('spindletrack:invitations-changed', refreshAfterAction);
     return () => {
-      active = false;
-      window.removeEventListener('focus', refreshOnFocus);
+      unsubscribe();
       window.removeEventListener('spindletrack:invitations-changed', refreshAfterAction);
     };
-  }, [role, session?.email, firebaseUser]);
+  }, [role, firebaseUser]);
 
   const leave = async () => { await signOut(); navigate('/sign-in', { replace: true }); };
   const dismissPrompt = (invitation) => {

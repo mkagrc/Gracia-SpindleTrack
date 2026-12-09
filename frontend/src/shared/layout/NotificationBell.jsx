@@ -2,32 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Check } from 'lucide-react';
 import api from '@shared/services/api.js';
+import { refreshAccountFeed, subscribeToAccountFeed } from '@shared/services/accountPoller.js';
 import { formatDateTime } from '@shared/utils/formatters.js';
 
 export default function NotificationBell() {
   const [items, setItems] = useState([]);
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
-  const load = () => api.get('/api/me/notifications')
-    .then(({ data }) => setItems(Array.isArray(data) ? data : []))
-    .catch(() => { /* The bell stays quiet during transient failures. */ });
+  const load = () => refreshAccountFeed('notifications');
 
-  useEffect(() => { void load(); }, []);
-  useEffect(() => {
-    const refresh = () => { void load(); };
-    window.addEventListener('focus', refresh);
-    const refreshVisible = () => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      void load();
-    };
-    const timer = window.setInterval(refreshVisible, 60_000);
-    document.addEventListener('visibilitychange', refreshVisible);
-    return () => {
-      window.removeEventListener('focus', refresh);
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refreshVisible);
-    };
-  }, []);
+  useEffect(() => subscribeToAccountFeed('notifications', setItems), []);
   useEffect(() => {
     const close = (event) => { if (ref.current && !ref.current.contains(event.target)) setOpen(false); };
     document.addEventListener('mousedown', close);
