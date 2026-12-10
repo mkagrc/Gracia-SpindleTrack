@@ -63,6 +63,7 @@ export default function Navbar({ menu = [], user, pendingInvitations = [], onSig
             name={name}
             email={email}
             initials={pillInitials(name, email)}
+            photoUrl={user?.photoUrl || null}
             roleLabel={user?.roleLabel || 'Customer'}
             onSignOut={onSignOut}
             profilePath="/customer/profile"

@@ -3041,6 +3041,14 @@ section.is-in-view .welcome-shop-card {
   font-weight: 800;
   box-shadow: 0 14px 28px rgba(14, 116, 144, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
 }
+.topbar-avatar img,
+.sidebar-avatar img,
+.profile-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
 .profile-pill {
   display: inline-flex;
   align-items: center;

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  BadgeCheck, Check, Clock3, Eye, EyeOff, KeyRound, LoaderCircle, Mail, MapPin, Phone, Save, ShieldCheck, UserRound, X,
+  BadgeCheck, Camera, Check, Clock3, Eye, EyeOff, KeyRound, LoaderCircle, Mail, MapPin, Phone, Save, ShieldCheck,
+  Trash2, UserRound, X,
 } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import { useAuth } from '@shared/services/AuthContext.jsx';
@@ -14,6 +15,10 @@ import {
   validateNewPassword,
 } from '@shared/services/passwordAuth.js';
 import AddressPicker from '@shared/components/AddressPicker.jsx';
+import ImageCropModal from '@shared/components/ImageCropModal.jsx';
+import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
+import { deleteProfilePhoto, uploadProfilePhoto } from '@shared/services/profilePhotoService.js';
+import { validateProfilePhotoFile } from '@shared/utils/profilePhoto.js';
 import { validateProfileDraft } from '@shared/utils/profileDraft.js';
 import { normalizePhilippineMobile } from '@shared/utils/philippineMobile.js';
 import { buildViewOnMapUrl } from '@shared/utils/maps.js';
@@ -252,6 +257,12 @@ export default function ProfilePage() {
   const [toast, setToast] = useState(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [stats, setStats] = useState(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const [cropSrc, setCropSrc] = useState('');
+  const [cropName, setCropName] = useState('');
+  const [removePhotoOpen, setRemovePhotoOpen] = useState(false);
+  const photoInputRef = useRef(null);
 
   const changePasswordRequested = searchParams.get('changePassword') === '1';
   const isAdmin = session?.role === 'PLATFORM_ADMIN';
@@ -365,9 +376,67 @@ export default function ProfilePage() {
     setEditing(false);
   };
 
+  const pickPhoto = () => photoInputRef.current?.click();
+
+  const onFilePicked = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const validation = validateProfilePhotoFile(file);
+    if (validation) { setPhotoError(validation); return; }
+    setPhotoError('');
+    setCropName(file.name);
+    setCropSrc(URL.createObjectURL(file));
+  };
+
+  const closeCrop = () => {
+    setCropSrc((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return '';
+    });
+    setCropName('');
+  };
+
+  const applyCrop = async (blob) => {
+    closeCrop();
+    if (!firebaseUser) return;
+    setPhotoBusy(true); setPhotoError('');
+    try {
+      const photoUrl = await uploadProfilePhoto(firebaseUser.uid, blob);
+      const { data } = await api.put('/api/me/profile/photo', { photoUrl });
+      setProfile((current) => ({ ...(current || {}), ...(data || {}), photoUrl: data?.photoUrl || photoUrl }));
+      try { await syncSession(firebaseUser); } catch { /* the saved photo still stands */ }
+      setToast({ type: 'success', message: 'Profile picture updated.' });
+    } catch (reason) {
+      setPhotoError(apiErrorMessage(reason, 'The profile picture could not be saved.'));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    if (!firebaseUser) return;
+    setPhotoBusy(true); setPhotoError('');
+    try {
+      await deleteProfilePhoto(firebaseUser.uid);
+      const { data } = await api.delete('/api/me/profile/photo');
+      setProfile((current) => ({ ...(current || {}), ...(data || {}), photoUrl: data?.photoUrl ?? null }));
+      try { await syncSession(firebaseUser); } catch { /* the cleared photo still stands */ }
+      setRemovePhotoOpen(false);
+      setToast({ type: 'success', message: 'Profile picture removed.' });
+    } catch (reason) {
+      const message = apiErrorMessage(reason, 'The profile picture could not be removed.');
+      setPhotoError(message);
+      throw new Error(message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   if (loading) return <div role="status" className="py-12 text-sm text-slate-500">Loading profile…</div>;
 
   const displayName = form.fullName || profile?.fullName || session?.fullName || '';
+  const photoUrl = profile?.photoUrl || session?.photoUrl || null;
   const pinSaved = isValidPhCoordinate(form.latitude, form.longitude);
   const pinUrl = pinSaved
     ? buildViewOnMapUrl({ latitude: form.latitude, longitude: form.longitude })
@@ -380,10 +449,43 @@ export default function ProfilePage() {
   return (
     <>
       <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
+        aria-label="Choose profile picture"
+        onChange={onFilePicked}
+      />
 
       <section className="profile-banner mb-4">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="profile-avatar" aria-hidden="true">{initialOf(displayName)}</span>
+          <div className="flex flex-col items-center gap-2">
+            <span className="profile-avatar" aria-hidden="true">
+              {photoUrl ? <img src={photoUrl} alt="" /> : initialOf(displayName)}
+            </span>
+            <div className="flex flex-wrap justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={pickPhoto}
+                disabled={photoBusy}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-white/15 px-3 text-[11px] font-semibold text-white backdrop-blur transition hover:bg-white/25 disabled:opacity-60"
+              >
+                {photoBusy ? <LoaderCircle size={13} className="animate-spin" aria-hidden="true" /> : <Camera size={13} aria-hidden="true" />}
+                {photoUrl ? 'Replace' : 'Add photo'}
+              </button>
+              {photoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setRemovePhotoOpen(true)}
+                  disabled={photoBusy}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[11px] font-semibold text-white/90 backdrop-blur transition hover:bg-rose-500/40 disabled:opacity-60"
+                >
+                  <Trash2 size={13} aria-hidden="true" />Remove
+                </button>
+              )}
+            </div>
+          </div>
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-200">{ROLE_EYEBROW[role] || 'Your account'}</p>
             <h1 className="mt-1 truncate text-2xl font-extrabold text-white sm:text-3xl">{displayName || 'Your profile'}</h1>
@@ -412,6 +514,9 @@ export default function ProfilePage() {
 
       {error && (
         <div role="alert" className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</div>
+      )}
+      {photoError && (
+        <div role="alert" className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{photoError}</div>
       )}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -529,6 +634,29 @@ export default function ProfilePage() {
             setPasswordOpen(false);
             setToast({ type: 'success', message: 'Your password was updated.' });
           }}
+        />
+      )}
+
+      {cropSrc && (
+        <ImageCropModal
+          imageSrc={cropSrc}
+          fileName={cropName}
+          title="Adjust profile picture"
+          hint="Drag to reposition, then zoom or rotate. The square is shown as your profile picture."
+          onCancel={closeCrop}
+          onApply={(blob) => { void applyCrop(blob); }}
+        />
+      )}
+
+      {removePhotoOpen && (
+        <ConfirmDialog
+          title="Remove profile picture?"
+          message="Your current picture will be removed from your profile and deleted from storage."
+          confirmLabel="Remove picture"
+          tone="danger"
+          loading={photoBusy}
+          onConfirm={removePhoto}
+          onCancel={() => { if (!photoBusy) setRemovePhotoOpen(false); }}
         />
       )}
     </>

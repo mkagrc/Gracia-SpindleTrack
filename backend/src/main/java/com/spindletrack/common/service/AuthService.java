@@ -2,6 +2,7 @@ package com.spindletrack.common.service;
 
 import com.spindletrack.common.model.UserAccount;
 import com.spindletrack.common.dto.ProfileUpdateRequest;
+import com.spindletrack.common.dto.ProfilePhotoRequest;
 import com.spindletrack.common.dto.ProfileResponse;
 import com.spindletrack.common.repository.UserAccountRepository;
 import com.spindletrack.common.dto.AuthSessionResponse;
@@ -74,7 +75,7 @@ public class AuthService {
         users.setSessionClaims(identity.uid(), account.role(), account.shopId());
         return new AuthSessionResponse(account.id(), account.fullName(), account.email(), account.role(),
                 account.shopId(), account.shopStatus(), shop, account.pendingShopId(),
-                account.latitude(), account.longitude());
+                account.latitude(), account.longitude(), account.photoUrl());
     }
 
     public ProfileResponse getProfile(FirebasePrincipal principal) {
@@ -108,6 +109,31 @@ public class AuthService {
                 "Choose a pin inside the Philippines (latitude 4.5 to 21.5, longitude 116 to 127).");
     }
 
+    public ProfileResponse updatePhoto(FirebasePrincipal principal, ProfilePhotoRequest request) {
+        UserAccount current = currentAccount(principal);
+        String photoUrl = request.photoUrl() == null ? "" : request.photoUrl().trim();
+        requireOwnPhotoUrl(principal.uid(), photoUrl);
+        return toProfile(users.updateProfilePhoto(current.id(), photoUrl));
+    }
+
+    public ProfileResponse removePhoto(FirebasePrincipal principal) {
+        UserAccount current = currentAccount(principal);
+        return toProfile(users.updateProfilePhoto(current.id(), null));
+    }
+
+    /** Only files stored under the caller's own users/{uid}/ prefix may be attached. */
+    private static void requireOwnPhotoUrl(String uid, String photoUrl) {
+        if (uid == null || uid.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in before continuing.");
+        }
+        boolean ownPath = photoUrl.contains("users%2F" + uid + "%2F")
+                || photoUrl.contains("users/" + uid + "/");
+        if (!ownPath) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Upload the photo to your own account before saving it.");
+        }
+    }
+
     private UserAccount currentAccount(FirebasePrincipal principal) {
         if (principal == null || principal.userId() == null || principal.userId().isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in before continuing.");
@@ -120,7 +146,7 @@ public class AuthService {
 
     private static ProfileResponse toProfile(UserAccount account) {
         return new ProfileResponse(account.fullName(), account.email(), account.mobileNumber(), account.address(),
-                account.latitude(), account.longitude(), account.createdAt(), account.role());
+                account.photoUrl(), account.latitude(), account.longitude(), account.createdAt(), account.role());
     }
 
     private boolean isAdminEmail(String email) { return !adminEmail.isBlank() && adminEmail.equals(normalizeEmail(email)); }

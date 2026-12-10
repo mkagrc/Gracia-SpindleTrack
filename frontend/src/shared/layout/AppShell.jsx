@@ -177,7 +177,7 @@ export default function AppShell({ children }) {
     } finally { setInviteBusy(false); }
   };
 
-  const user = { name, email, initials, roleLabel: humanRole(role) };
+  const user = { name, email, initials, photoUrl: session?.photoUrl || null, roleLabel: humanRole(role) };
   const variant = role === 'STAFF' ? 'staff' : role === 'OWNER' ? 'owner' : role === 'PLATFORM_ADMIN' ? 'admin' : 'customer';
   const shopName = session?.shop?.name || session?.shopName || 'Your shop';
   const shopImageUrl = session?.shop?.profileImageUrl || session?.shopImageUrl || null;

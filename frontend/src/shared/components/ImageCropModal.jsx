@@ -21,7 +21,14 @@ function clampOffset(next, zoomValue, rotationValue, meta) {
  * 1x-3x zoom, and 90° rotation. Applying only produces a blob for preview;
  * nothing is uploaded until the profile form is saved.
  */
-export default function ImageCropModal({ imageSrc, fileName = '', onCancel, onApply }) {
+export default function ImageCropModal({
+  imageSrc,
+  fileName = '',
+  title = 'Adjust image',
+  hint = 'Drag to reposition, then zoom or rotate. The square is used for both the circular avatar and the card cover.',
+  onCancel,
+  onApply,
+}) {
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -130,8 +137,8 @@ export default function ImageCropModal({ imageSrc, fileName = '', onCancel, onAp
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 id="image-crop-title" className="text-base font-semibold text-ink">Adjust image</h2>
-            <p className="mt-1 text-xs leading-5 text-slate-500">Drag to reposition, then zoom or rotate. The square is used for both the circular avatar and the card cover.</p>
+            <h2 id="image-crop-title" className="text-base font-semibold text-ink">{title}</h2>
+            <p className="mt-1 text-xs leading-5 text-slate-500">{hint}</p>
           </div>
           <button type="button" onClick={onCancel} disabled={busy} aria-label="Close without applying" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100">
             <X size={17} aria-hidden="true" />

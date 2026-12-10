@@ -35,7 +35,7 @@ export function SidebarLink({ item, pendingInvitations = [], onNavigate }) {
   );
 }
 
-export default function Sidebar({ menu, pendingInvitations, name, email, initials, roleLabel, onSignOut, variant }) {
+export default function Sidebar({ menu, pendingInvitations, name, email, initials, photoUrl, roleLabel, onSignOut, variant }) {
   const toned = variant === 'staff' || variant === 'owner' || variant === 'admin';
   const caption = variant === 'admin' ? 'Platform' : 'Manage';
   return (
@@ -48,7 +48,7 @@ export default function Sidebar({ menu, pendingInvitations, name, email, initial
         ))}
       </nav>
       <div className="sidebar-user">
-        <UserMenu name={name} email={email} initials={initials} roleLabel={roleLabel} onSignOut={onSignOut} />
+        <UserMenu name={name} email={email} initials={initials} photoUrl={photoUrl} roleLabel={roleLabel} onSignOut={onSignOut} />
       </div>
     </aside>
   );

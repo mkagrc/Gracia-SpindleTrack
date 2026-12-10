@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, ChevronUp, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 
-export default function UserMenu({ name, email, initials, roleLabel, onSignOut, variant = 'sidebar', profilePath = '/profile', minimal = false }) {
+export default function UserMenu({ name, email, initials, photoUrl, roleLabel, onSignOut, variant = 'sidebar', profilePath = '/profile', minimal = false }) {
   const topbar = variant === 'topbar';
   const location = useLocation();
   const [open, setOpen] = useState(false);
@@ -49,7 +49,9 @@ export default function UserMenu({ name, email, initials, roleLabel, onSignOut, 
         onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); } }}
         className={topbar ? 'topbar-user-button' : 'sidebar-user-button'}
       >
-        <span className={topbar ? 'topbar-avatar' : 'sidebar-avatar'} aria-hidden="true">{initials}</span>
+        <span className={topbar ? 'topbar-avatar' : 'sidebar-avatar'} aria-hidden="true">
+          {photoUrl ? <img src={photoUrl} alt="" loading="lazy" /> : initials}
+        </span>
         <span className="sidebar-user-meta">
           <span className="block truncate text-sm font-semibold text-ink">{name}</span>
           <span className="block truncate text-[11px] font-medium text-slate-500">{roleLabel}</span>

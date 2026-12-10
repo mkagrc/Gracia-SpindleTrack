@@ -5,6 +5,7 @@ import com.spindletrack.security.FirebaseIdentity;
 
 import com.spindletrack.common.model.UserAccount;
 import com.spindletrack.common.dto.ProfileUpdateRequest;
+import com.spindletrack.common.dto.ProfilePhotoRequest;
 import com.spindletrack.common.dto.ProfileResponse;
 import com.spindletrack.common.repository.UserAccountRepository;
 
@@ -186,6 +187,49 @@ class AuthServiceTest {
                 new FirebasePrincipal("uid-25", account.email(), account.fullName(), "user-25", account.role(), null, null));
         assertEquals(10.3157, response.latitude());
         assertEquals(123.8854, response.longitude());
+    }
+
+    @Test
+    void profilePhotoMustLiveUnderTheUsersOwnStoragePath() {
+        UserAccount current = new UserAccount("user-27", "uid-27", "Photo User", "photo@example.com",
+                "CUSTOMER", true, null, null);
+        when(users.findById("user-27")).thenReturn(Optional.of(current));
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> new AuthService(users, "").updatePhoto(
+                        new FirebasePrincipal("uid-27", current.email(), current.fullName(), "user-27", current.role(), null, null),
+                        new ProfilePhotoRequest(
+                                "https://firebasestorage.googleapis.com/v0/b/app.appspot.com/o/users%2Fother-uid%2Fprofile-photo?alt=media")));
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        assertEquals("Upload the photo to your own account before saving it.", exception.getReason());
+    }
+
+    @Test
+    void profilePhotoStoresTheUsersOwnDownloadUrl() {
+        String url = "https://firebasestorage.googleapis.com/v0/b/app.appspot.com/o/users%2Fuid-28%2Fprofile-photo?alt=media&token=t";
+        UserAccount current = new UserAccount("user-28", "uid-28", "Photo User", "photo@example.com",
+                "CUSTOMER", true, null, null);
+        UserAccount updated = new UserAccount("user-28", "uid-28", "Photo User", "photo@example.com",
+                "CUSTOMER", true, null, null, null, null, null, null, null, null, url);
+        when(users.findById("user-28")).thenReturn(Optional.of(current));
+        when(users.updateProfilePhoto("user-28", url)).thenReturn(updated);
+        ProfileResponse response = new AuthService(users, "").updatePhoto(
+                new FirebasePrincipal("uid-28", current.email(), current.fullName(), "user-28", current.role(), null, null),
+                new ProfilePhotoRequest(url));
+        assertEquals(url, response.photoUrl());
+    }
+
+    @Test
+    void removingTheProfilePhotoClearsTheStoredUrl() {
+        UserAccount current = new UserAccount("user-29", "uid-29", "Photo User", "photo@example.com",
+                "CUSTOMER", true, null, null);
+        UserAccount cleared = new UserAccount("user-29", "uid-29", "Photo User", "photo@example.com",
+                "CUSTOMER", true, null, null);
+        when(users.findById("user-29")).thenReturn(Optional.of(current));
+        when(users.updateProfilePhoto("user-29", null)).thenReturn(cleared);
+        ProfileResponse response = new AuthService(users, "").removePhoto(
+                new FirebasePrincipal("uid-29", current.email(), current.fullName(), "user-29", current.role(), null, null));
+        assertEquals(null, response.photoUrl());
+        verify(users).updateProfilePhoto("user-29", null);
     }
 
     @Test
