@@ -165,6 +165,26 @@ npm.cmd run build
 - A pull request is opened from the branch into `develop` and reviewed before merging.
 - `main` receives code only through a release pull request from `develop`.
 
+## Branch ownership
+
+Each role branch contains the whole working system from `develop`, while new work for that role is committed only inside its own folders (see [docs/branches.md](docs/branches.md) for full details):
+
+| Branch | Frontend folder | Backend package |
+| --- | --- | --- |
+| `feature/welcome-page` | `frontend/src/features/welcome` | `com.spindletrack.welcome` |
+| `feature/customer` | `frontend/src/features/customer` | `com.spindletrack.customer` |
+| `feature/staff` | `frontend/src/features/staff` | `com.spindletrack.staff` |
+| `feature/owner` | `frontend/src/features/owner` | `com.spindletrack.owner` |
+| `feature/admin` | `frontend/src/features/admin` | `com.spindletrack.admin` |
+| `feature/payment-method` | `frontend/src/features/payment` | `com.spindletrack.payment` |
+
+Rules:
+- Role branches commit only inside their own frontend feature folder and backend role package (plus `docs/` when documenting that role).
+- Shared code (`frontend/src/shared/`, `frontend/src/app/App.jsx`, `frontend/src/shared/styles/index.css`, `com.spindletrack.common`, `com.spindletrack.config`, `com.spindletrack.security`) changes only through a small separate PR to `develop`.
+- Always run `git merge develop` into your role branch before starting new work.
+- Open pull requests into `develop`, never directly into `main`.
+- Check changed files before opening a PR: `git diff --name-only origin/develop...feature/<role>`.
+
 ## Manual checks
 
 After both applications start:
