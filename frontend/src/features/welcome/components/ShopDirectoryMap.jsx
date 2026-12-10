@@ -12,10 +12,12 @@ import { shopOpenNow } from '@shared/utils/openHours.js';
 import {
   DIRECTIONS_MESSAGES,
   DIRECTIONS_PROFILE_PATH,
-  chooseDirectionsStartPoint,
+  afterDirectionsGps,
   currentGpsPosition,
-  finishDirectionsTab,
-  reserveDirectionsTab,
+  directionsPlan,
+  normalizePrecision,
+  openDirectionsTab,
+  savedDirectionsHref,
 } from '@features/customer/utils/directionsStartPoint.js';
 
 function escapeHtml(value) {
@@ -61,7 +63,7 @@ function shopThumb(shop) {
   return thumb;
 }
 
-function buildPopup(shop, onView, onDirections) {
+function buildPopup(shop, onView, directions = null) {
   const node = document.createElement('div');
   node.className = 'map-popup';
 
@@ -133,27 +135,84 @@ function buildPopup(shop, onView, onDirections) {
     actions.appendChild(button);
   }
 
-  let directionsNote = null;
-  const directionsHref = buildDirectionsUrl(shop);
-  if (directionsHref) {
-    const directions = document.createElement('a');
-    directions.className = 'map-popup-directions';
-    directions.href = directionsHref;
-    directions.target = '_blank';
-    directions.rel = 'noopener noreferrer';
-    directions.textContent = 'Directions';
-    directionsNote = document.createElement('p');
-    directionsNote.className = 'map-popup-direction-note';
-    directionsNote.style.cssText = 'margin:6px 0 0;font-size:11px;line-height:1.35;font-weight:600;color:#475569;';
-    directions.addEventListener('click', (event) => {
-      event.preventDefault();
-      void onDirections(shop, directionsNote);
-    });
-    actions.appendChild(directions);
+  const plan = directionsPlan(directions);
+  const note = document.createElement('p');
+  note.className = 'map-popup-direction-note';
+  note.style.cssText = 'margin:6px 0 0;font-size:11px;line-height:1.4;font-weight:600;color:#475569;';
+
+  const noteLink = (href, text, blank = false) => {
+    note.textContent = '';
+    const link = document.createElement('a');
+    link.href = href;
+    link.textContent = text;
+    link.style.cssText = 'color:#1D4ED8;font-weight:600;text-decoration:underline;';
+    if (blank) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+    note.appendChild(link);
+  };
+
+  const useGps = async (ignoreSaved = false) => {
+    note.textContent = DIRECTIONS_MESSAGES.BUSY;
+    const profile = await directions?.ensureProfile?.();
+    const resolved = profile
+      ? directionsPlan({
+        signedIn: true,
+        location: profile,
+        precision: normalizePrecision(profile.locationPrecision),
+      })
+      : plan;
+    if (!ignoreSaved && resolved.mode === 'saved') { note.textContent = resolved.message; return; }
+    const outcome = afterDirectionsGps(ignoreSaved ? plan : resolved, await currentGpsPosition());
+    if (outcome.mode !== 'current') {
+      if (outcome.profilePath) noteLink(DIRECTIONS_PROFILE_PATH, DIRECTIONS_MESSAGES.SET_ADDRESS);
+      else note.textContent = outcome.message;
+      return;
+    }
+    const href = buildDirectionsUrl(shop, outcome.origin);
+    if (openDirectionsTab(href)) note.textContent = outcome.message;
+    else noteLink(href, DIRECTIONS_MESSAGES.OPEN, true);
+  };
+
+  if (plan.mode === 'saved') {
+    const href = savedDirectionsHref(shop, plan);
+    if (href) {
+      const link = document.createElement('a');
+      link.className = 'map-popup-directions';
+      link.href = href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'Directions';
+      actions.appendChild(link);
+    }
+    note.textContent = plan.message;
+    const useCurrent = document.createElement('button');
+    useCurrent.type = 'button';
+    useCurrent.textContent = DIRECTIONS_MESSAGES.USE_CURRENT;
+    useCurrent.style.cssText = 'display:block;margin-top:4px;padding:0;border:0;background:transparent;font-size:11px;font-weight:600;color:#1D4ED8;text-decoration:underline;cursor:pointer;';
+    useCurrent.addEventListener('click', () => { void useGps(true); });
+    note.appendChild(useCurrent);
+  } else if (plan.mode === 'gps') {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'map-popup-directions';
+    button.style.cssText = 'background:#fff;cursor:pointer;';
+    button.textContent = 'Get directions';
+    button.addEventListener('click', () => { void useGps(); });
+    actions.appendChild(button);
+  } else {
+    const href = buildDirectionsUrl(shop);
+    if (href) {
+      const link = document.createElement('a');
+      link.className = 'map-popup-directions';
+      link.href = href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'Directions';
+      actions.appendChild(link);
+    }
   }
 
   if (actions.childElementCount) node.appendChild(actions);
-  if (directionsNote) node.appendChild(directionsNote);
+  if (note.textContent || note.childElementCount) node.appendChild(note);
   return node;
 }
 
@@ -194,9 +253,7 @@ export default function ShopDirectoryMap({
   onSelect,
   onView,
   userCoords = null,
-  directionsSignedIn = false,
-  fetchProfile = null,
-  onProfile = null,
+  directions = null,
   className = '',
   style,
 }) {
@@ -206,36 +263,9 @@ export default function ShopDirectoryMap({
   const layerRef = useRef(null);
   const markersRef = useRef(new Map());
   const userMarkerRef = useRef(null);
-  const callbacksRef = useRef({ onSelect, onView, onProfile });
-  callbacksRef.current = { onSelect, onView, onProfile };
-  const directionsRef = useRef({ signedIn: false, fetchProfile: null });
-  directionsRef.current = { signedIn: directionsSignedIn, fetchProfile };
+  const callbacksRef = useRef({ onSelect, onView });
+  callbacksRef.current = { onSelect, onView };
   const [ready, setReady] = useState(false);
-
-  const startDirections = async (shop, note) => {
-    note.textContent = '';
-    const { signedIn, fetchProfile: profileLookup } = directionsRef.current;
-    const tab = reserveDirectionsTab();
-    const start = await chooseDirectionsStartPoint({
-      position: await currentGpsPosition(),
-      signedIn,
-      fetchProfile: profileLookup,
-    });
-    finishDirectionsTab(tab, start.origin || !signedIn ? buildDirectionsUrl(shop, start.origin) : '');
-    if (start.message === DIRECTIONS_MESSAGES.SET_ADDRESS && callbacksRef.current.onProfile) {
-      const link = document.createElement('a');
-      link.href = DIRECTIONS_PROFILE_PATH;
-      link.textContent = DIRECTIONS_MESSAGES.SET_ADDRESS;
-      link.style.cssText = 'color:#1D4ED8;font-weight:600;text-decoration:underline;';
-      link.addEventListener('click', (event) => {
-        event.preventDefault();
-        callbacksRef.current.onProfile?.();
-      });
-      note.appendChild(link);
-    } else {
-      note.textContent = start.message;
-    }
-  };
 
   useEffect(() => {
     let cancelled = false;
@@ -307,7 +337,7 @@ export default function ShopDirectoryMap({
         }),
         zIndexOffset: selected ? 1000 : 0,
       });
-      marker.bindPopup(buildPopup(shop, (shopId) => callbacksRef.current.onView?.(shopId), startDirections), {
+      marker.bindPopup(buildPopup(shop, (shopId) => callbacksRef.current.onView?.(shopId), directions), {
         closeButton: false,
         offset: [0, -8],
         maxWidth: 280,
@@ -334,7 +364,7 @@ export default function ShopDirectoryMap({
       }).addTo(map);
       userMarkerRef.current.bindTooltip('Your location', { direction: 'top', offset: [0, -10] });
     }
-  }, [ready, shops, selectedShopId, highlightShopId, userCoords]);
+  }, [ready, shops, selectedShopId, highlightShopId, userCoords, directions]);
 
   useEffect(() => {
     const map = mapRef.current;
