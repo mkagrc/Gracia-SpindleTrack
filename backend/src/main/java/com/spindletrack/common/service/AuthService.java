@@ -86,9 +86,22 @@ public class AuthService {
         UserAccount current = currentAccount(principal);
         String mobileNumber = normalizeMobile(request.mobileNumber());
         verifyLocation(request.latitude(), request.longitude());
+        String precision = normalizeLocationPrecision(request.locationPrecision(), request.latitude(), request.longitude());
+        Double latitude = "NONE".equals(precision) ? null : request.latitude();
+        Double longitude = "NONE".equals(precision) ? null : request.longitude();
         UserAccount updated = users.updateProfile(current.id(), request.fullName(), mobileNumber,
-                request.address(), request.latitude(), request.longitude());
+                request.address(), latitude, longitude, precision);
         return toProfile(updated);
+    }
+
+    private static String normalizeLocationPrecision(String value, Double latitude, Double longitude) {
+        if (latitude == null || longitude == null) return "NONE";
+        if (value == null || value.isBlank()) return "ADDRESS";
+        String precision = value.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!java.util.Set.of("GPS", "ADDRESS", "BARANGAY", "CITY", "NONE").contains(precision)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Location precision is not valid.");
+        }
+        return precision;
     }
 
     private static String normalizeMobile(String value) {
@@ -120,7 +133,15 @@ public class AuthService {
 
     private static ProfileResponse toProfile(UserAccount account) {
         return new ProfileResponse(account.fullName(), account.email(), account.mobileNumber(), account.address(),
-                account.latitude(), account.longitude(), account.createdAt(), account.role());
+                account.latitude(), account.longitude(), account.createdAt(), account.role(),
+                locationPrecision(account));
+    }
+
+    private static String locationPrecision(UserAccount account) {
+        if (account.locationPrecision() != null && !account.locationPrecision().isBlank()) {
+            return account.locationPrecision();
+        }
+        return account.latitude() != null && account.longitude() != null ? "ADDRESS" : "NONE";
     }
 
     private boolean isAdminEmail(String email) { return !adminEmail.isBlank() && adminEmail.equals(normalizeEmail(email)); }

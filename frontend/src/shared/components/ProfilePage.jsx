@@ -20,7 +20,7 @@ import { initialsFor } from '@shared/utils/initialsAvatar.js';
 import CustomerAddressFields, { EMPTY_CUSTOMER_ADDRESS } from '@shared/components/CustomerAddressFields.jsx';
 import { forwardGeocode } from '@shared/services/publicShopDirectory.js';
 import {
-  ADDRESS_NOT_FOUND_MESSAGE,
+  APPROXIMATE_LOCATION_NOTE,
   composeCustomerAddress,
   resolveProfileCoordinates,
   splitCustomerAddress,
@@ -466,33 +466,25 @@ export default function ProfilePage() {
     const mobileNumber = form.mobileNumber.trim() ? normalizePhilippineMobile(form.mobileNumber) : '';
     const validation = validateProfileDraft({ fullName, mobileNumber, address });
     if (validation) { setError(validation); return; }
-    const gpsUnchanged = Boolean(form.gps) && form.addressAtGps != null
-      && address === String(form.addressAtGps).trim();
+    if (address && !form.street.trim()) { setError('Street / Barangay is required.'); return; }
     setSaving(true); setError('');
-    let geocoded = null;
-    if (address && !gpsUnchanged) {
-      try {
-        geocoded = await forwardGeocode(address);
-      } catch (reason) {
-        setError(apiErrorMessage(reason, 'Address lookup is unavailable right now. Please try again.'));
-        setSaving(false);
-        return;
-      }
-    }
-    const coordinates = resolveProfileCoordinates({
+    const coordinates = await resolveProfileCoordinates({
       address,
+      street: form.street,
+      municipality: form.municipality,
+      province: form.province,
       gps: form.gps,
       addressAtGps: form.addressAtGps,
-      geocoded,
+      geocode: forwardGeocode,
     });
-    if (!coordinates) {
-      setError(ADDRESS_NOT_FOUND_MESSAGE);
-      setSaving(false);
-      return;
-    }
     try {
       const { data } = await api.put('/api/me/profile', {
-        fullName, mobileNumber, address, latitude: coordinates.latitude, longitude: coordinates.longitude,
+        fullName,
+        mobileNumber,
+        address,
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
+        locationPrecision: coordinates.locationPrecision,
       });
       const savedFields = splitCustomerAddress(data?.address ?? address);
       const saved = {
@@ -510,7 +502,11 @@ export default function ProfilePage() {
       if (firebaseUser) {
         try { await syncSession(firebaseUser); } catch { /* the saved profile still stands */ }
       }
-      setToast({ type: 'success', message: 'Profile updated.' });
+      const approximate = Boolean(address) && ['CITY', 'NONE'].includes(coordinates.locationPrecision);
+      setToast({
+        type: 'success',
+        message: approximate ? `Profile updated. ${APPROXIMATE_LOCATION_NOTE}` : 'Profile updated.',
+      });
     } catch (reason) {
       setError(apiErrorMessage(reason, 'Your profile could not be updated.'));
     } finally {

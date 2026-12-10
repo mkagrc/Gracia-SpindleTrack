@@ -10,5 +10,6 @@ public record ProfileResponse(
         Double latitude,
         Double longitude,
         Instant createdAt,
-        String role) {
+        String role,
+        String locationPrecision) {
 }

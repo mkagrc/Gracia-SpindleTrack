@@ -44,7 +44,7 @@ export default function CustomerAddressFields({ value, onChange, required = fals
         setStatus('Address filled from your location. You can still edit it.');
       } catch {
         onChange({ ...current, gps, addressAtGps: null });
-        setStatus('Location captured. Type your address; it will be checked when you save.');
+        setStatus('Location captured. Type your address so directions can be found when you save.');
       } finally {
         setLocating(false);
       }

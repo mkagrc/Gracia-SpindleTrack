@@ -30,7 +30,7 @@ import {
 import { ErrorBanner, homeFor, TERMS_VERSION, TextField } from '@shared/components/AppPrimitives.jsx';
 import CustomerAddressFields, { EMPTY_CUSTOMER_ADDRESS } from '@shared/components/CustomerAddressFields.jsx';
 import { forwardGeocode } from '@shared/services/publicShopDirectory.js';
-import { ADDRESS_NOT_FOUND_MESSAGE, composeCustomerAddress, resolveProfileCoordinates } from '@shared/utils/customerAddress.js';
+import { APPROXIMATE_LOCATION_NOTE, composeCustomerAddress, resolveProfileCoordinates } from '@shared/utils/customerAddress.js';
 import { validateProfileDraft } from '@shared/utils/profileDraft.js';
 
 const MARKETING_LINKS = [
@@ -262,34 +262,29 @@ export function SignInPage() {
         const profile = { fullName: fullName.trim(), mobileNumber: mobileNumber.trim(), address: composed };
         const validation = validateProfileDraft({ ...profile, requireMobile: true, requireAddress: true });
         if (validation) { setError(validation); return; }
-        const gpsUnchanged = Boolean(customerAddress.gps) && customerAddress.addressAtGps != null
-          && composed === String(customerAddress.addressAtGps).trim();
-        let geocoded = null;
-        if (!gpsUnchanged) {
-          try {
-            geocoded = await forwardGeocode(composed);
-          } catch (reason) {
-            setError(apiErrorMessage(reason, 'Address lookup is unavailable right now. Please try again.'));
-            return;
-          }
-        }
-        const coordinates = resolveProfileCoordinates({
+        if (!customerAddress.street.trim()) { setError('Street / Barangay is required.'); return; }
+        const coordinates = await resolveProfileCoordinates({
           address: composed,
+          street: customerAddress.street,
+          municipality: customerAddress.municipality,
+          province: customerAddress.province,
           gps: customerAddress.gps,
           addressAtGps: customerAddress.addressAtGps,
-          geocoded,
+          geocode: forwardGeocode,
         });
-        if (!coordinates) {
-          setError(ADDRESS_NOT_FOUND_MESSAGE);
-          return;
-        }
         await createEmailAccount(email.trim(), password, {
-          ...profile, latitude: coordinates.latitude, longitude: coordinates.longitude,
+          ...profile,
+          latitude: coordinates.latitude,
+          longitude: coordinates.longitude,
+          locationPrecision: coordinates.locationPrecision,
         });
+        const noticeText = ['CITY', 'NONE'].includes(coordinates.locationPrecision)
+          ? `${VERIFICATION_SENT_MESSAGE} ${APPROXIMATE_LOCATION_NOTE}`
+          : VERIFICATION_SENT_MESSAGE;
         setNeedsVerification(false);
         setPassword(''); setConfirm('');
-        setNotice(VERIFICATION_SENT_MESSAGE);
-        navigate('/sign-in', { replace: true, state: { notice: VERIFICATION_SENT_MESSAGE } });
+        setNotice(noticeText);
+        navigate('/sign-in', { replace: true, state: { notice: noticeText } });
       } else {
         setNeedsVerification(false);
         go(await signInEmail(email.trim(), password));

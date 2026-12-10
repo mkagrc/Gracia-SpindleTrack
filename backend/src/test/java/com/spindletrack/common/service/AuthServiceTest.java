@@ -122,16 +122,18 @@ class AuthServiceTest {
         UserAccount current = new UserAccount("user-21", "uid-21", "Old Name", "old@example.com",
                 "OWNER", true, "shop-21", "ACTIVE");
         UserAccount updated = new UserAccount("user-21", "uid-21", "New Name", "old@example.com",
-                "OWNER", true, "shop-21", "ACTIVE", "09990001111", "New address", null);
+                "OWNER", true, "shop-21", "ACTIVE", "09990001111", "New address",
+                10.3157, 123.8854, null, null, "ADDRESS");
         when(users.findById("user-21")).thenReturn(Optional.of(current));
-        when(users.updateProfile("user-21", "New Name", "09990001111", "New address", 10.3157, 123.8854))
+        when(users.updateProfile("user-21", "New Name", "09990001111", "New address", 10.3157, 123.8854, "ADDRESS"))
                 .thenReturn(updated);
         ProfileResponse response = new AuthService(users, "").updateProfile(
                 new FirebasePrincipal("uid-21", current.email(), current.fullName(), "user-21", current.role(), "shop-21", "ACTIVE"),
                 new ProfileUpdateRequest("New Name", "+63 999 000 1111", "New address", 10.3157, 123.8854));
-        verify(users).updateProfile("user-21", "New Name", "09990001111", "New address", 10.3157, 123.8854);
+        verify(users).updateProfile("user-21", "New Name", "09990001111", "New address", 10.3157, 123.8854, "ADDRESS");
         assertEquals("old@example.com", response.email());
         assertEquals("New Name", response.fullName());
+        assertEquals("ADDRESS", response.locationPrecision());
     }
 
     @Test
@@ -141,7 +143,7 @@ class AuthServiceTest {
         UserAccount updated = new UserAccount("user-22", "uid-22", "Phone User", "phone@example.com",
                 "CUSTOMER", true, null, null, "09171234567", "Cebu City", null);
         when(users.findById("user-22")).thenReturn(Optional.of(current));
-        when(users.updateProfile("user-22", "Phone User", "09171234567", "Cebu City", null, null))
+        when(users.updateProfile("user-22", "Phone User", "09171234567", "Cebu City", null, null, "NONE"))
                 .thenReturn(updated);
         ProfileResponse response = new AuthService(users, "").updateProfile(
                 new FirebasePrincipal("uid-22", current.email(), current.fullName(), "user-22", current.role(), null, null),
