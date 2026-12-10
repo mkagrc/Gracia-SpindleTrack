@@ -1,6 +1,5 @@
 package com.spindletrack.common.controller;
 
-import com.spindletrack.common.dto.ProfilePhotoRequest;
 import com.spindletrack.common.dto.ProfileUpdateRequest;
 import com.spindletrack.common.dto.ProfileResponse;
 import com.spindletrack.common.service.AuthService;
@@ -8,7 +7,6 @@ import com.spindletrack.security.FirebasePrincipal;
 
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,16 +31,5 @@ public class MeProfileController {
     public ProfileResponse updateProfile(@AuthenticationPrincipal FirebasePrincipal principal,
             @Valid @RequestBody ProfileUpdateRequest request) {
         return authService.updateProfile(principal, request);
-    }
-
-    @PutMapping("/profile/photo")
-    public ProfileResponse updatePhoto(@AuthenticationPrincipal FirebasePrincipal principal,
-            @Valid @RequestBody ProfilePhotoRequest request) {
-        return authService.updatePhoto(principal, request);
-    }
-
-    @DeleteMapping("/profile/photo")
-    public ProfileResponse removePhoto(@AuthenticationPrincipal FirebasePrincipal principal) {
-        return authService.removePhoto(principal);
     }
 }

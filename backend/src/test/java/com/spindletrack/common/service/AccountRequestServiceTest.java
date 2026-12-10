@@ -33,8 +33,7 @@ class AccountRequestServiceTest {
     private final UserAccountRepository users = mock(UserAccountRepository.class);
     private final FirebaseAdminTokenVerifier firebase = mock(FirebaseAdminTokenVerifier.class);
     private final SessionAccountCache cache = mock(SessionAccountCache.class);
-    private final FirebaseStorageCleanup storage = mock(FirebaseStorageCleanup.class);
-    private final AccountRequestService service = new AccountRequestService(requests, users, firebase, cache, storage);
+    private final AccountRequestService service = new AccountRequestService(requests, users, firebase, cache);
 
     @Test
     void customerCanSubmitARequestAndReadItBack() {
@@ -85,7 +84,7 @@ class AccountRequestServiceTest {
         AccountRequestView decided = service.approve("user-1", adminPrincipal());
 
         assertEquals("APPROVED", decided.status());
-        InOrder order = inOrder(requests, firebase, users, storage, cache);
+        InOrder order = inOrder(requests, firebase, users, cache);
         order.verify(requests).releaseStaff("user-1");
         order.verify(firebase).setSessionClaims("uid-1", "CUSTOMER", null);
         order.verify(requests).anonymizeOrders("user-1");
@@ -93,7 +92,6 @@ class AccountRequestServiceTest {
         order.verify(users).deleteIdentityLookups("uid-1", "deleted@example.com");
         order.verify(requests).purgeAccountRecords("user-1", "uid-1", "deleted@example.com");
         order.verify(firebase).deletePresenceNodes("uid-1");
-        order.verify(storage).deleteProfilePhoto("uid-1");
         order.verify(cache).invalidate("uid-1");
         order.verify(requests).markDeletionComplete("user-1", "admin-user", null);
     }
@@ -173,7 +171,6 @@ class AccountRequestServiceTest {
         service.approve("user-1", adminPrincipal());
 
         verify(requests).markDeletionComplete("user-1", "admin-user", "Skipped cleanup for: presence node.");
-        verify(storage).deleteProfilePhoto("uid-1");
     }
 
     @Test

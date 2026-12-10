@@ -32,7 +32,6 @@ public class FirebaseAdminTokenVerifier implements FirebaseTokenVerifier {
     private volatile FirebaseApp firebaseApp;
     private volatile FirebaseAuth firebaseAuth;
     private volatile FirebaseDatabase firebaseDatabase;
-    private volatile GoogleCredentials googleCredentials;
 
     public FirebaseAdminTokenVerifier(
             @Value("${spindletrack.firebase.service-account-path:}") String serviceAccountPath,
@@ -138,40 +137,6 @@ public class FirebaseAdminTokenVerifier implements FirebaseTokenVerifier {
         }
     }
 
-    /** Short-lived OAuth token used to delete a user's Storage object through the REST API. */
-    public String cloudAccessToken() {
-        try {
-            GoogleCredentials scoped = credentials().createScoped(
-                    "https://www.googleapis.com/auth/cloud-platform",
-                    "https://www.googleapis.com/auth/firebase");
-            scoped.refresh();
-            var token = scoped.getAccessToken();
-            if (token == null || token.getTokenValue() == null) {
-                throw new FirebaseAuthenticationException(HttpStatus.SERVICE_UNAVAILABLE, "Firebase storage credentials are not available.");
-            }
-            return token.getTokenValue();
-        } catch (IOException exception) {
-            throw new FirebaseAuthenticationException(HttpStatus.SERVICE_UNAVAILABLE, "Firebase storage credentials could not be refreshed.");
-        }
-    }
-
-    private GoogleCredentials credentials() {
-        GoogleCredentials current = googleCredentials;
-        if (current != null) return current;
-        synchronized (this) {
-            if (googleCredentials != null) return googleCredentials;
-            if (serviceAccountPath == null || serviceAccountPath.isBlank()) {
-                throw new FirebaseAuthenticationException(HttpStatus.SERVICE_UNAVAILABLE, "Firebase storage credentials are not configured.");
-            }
-            try (var input = Files.newInputStream(Path.of(serviceAccountPath))) {
-                googleCredentials = GoogleCredentials.fromStream(input);
-                return googleCredentials;
-            } catch (IOException | RuntimeException exception) {
-                throw new FirebaseAuthenticationException(HttpStatus.SERVICE_UNAVAILABLE, "Firebase storage credentials could not be loaded.");
-            }
-        }
-    }
-
     public void removeOtherRolePresenceNodes(String uid, String role) {
         String currentGroup = PRESENCE_GROUPS.get(role);
         if (uid == null || uid.isBlank() || currentGroup == null) return;
@@ -220,9 +185,8 @@ public class FirebaseAdminTokenVerifier implements FirebaseTokenVerifier {
 
     private FirebaseApp initializeFirebaseApp() {
         try (var input = Files.newInputStream(Path.of(serviceAccountPath))) {
-            GoogleCredentials credentials = GoogleCredentials.fromStream(input);
-            googleCredentials = credentials;
-            FirebaseOptions.Builder options = FirebaseOptions.builder().setCredentials(credentials);
+            FirebaseOptions.Builder options = FirebaseOptions.builder()
+                    .setCredentials(GoogleCredentials.fromStream(input));
             if (!databaseUrl.isBlank()) options.setDatabaseUrl(databaseUrl);
             return FirebaseApp.initializeApp(options.build(), APP_NAME);
         } catch (IOException | RuntimeException exception) {

@@ -77,18 +77,6 @@ public class UserAccountRepository {
         return refreshed;
     }
 
-    public UserAccount updateProfilePhoto(String userId, String photoUrl) {
-        Firestore db = firebase.firestore();
-        DocumentReference user = db.collection(USERS).document(userId);
-        Map<String, Object> update = new HashMap<>();
-        update.put("photoUrl", blankToNull(photoUrl));
-        update.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
-        FirestoreSupport.await(user.update(update));
-        UserAccount refreshed = findById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in before continuing."));
-        sessionCache.invalidate(refreshed.firebaseUid());
-        return refreshed;
-    }
-
     public Optional<UserAccount> findVerifiedCustomerByEmail(String email) {
         String normalized = normalizeEmail(email);
         if (normalized.isBlank()) return Optional.empty();
@@ -290,7 +278,7 @@ public class UserAccountRepository {
                 snapshot.getString("role"), Boolean.TRUE.equals(snapshot.getBoolean("active")), shopId, shopStatus,
                 snapshot.getString("mobileNumber"), snapshot.getString("address"),
                 snapshot.getDouble("latitude"), snapshot.getDouble("longitude"), createdAt,
-                snapshot.getString("pendingShopId"), snapshot.getString("photoUrl"));
+                snapshot.getString("pendingShopId"));
     }
 
     private DocumentReference lookup(String kind, String value) { return firebase.firestore().collection(LOOKUPS).document(hash(kind + ":" + value)); }

@@ -4,7 +4,7 @@ import { LogOut, ShieldCheck, UserRound, X } from 'lucide-react';
 import Brand from '@shared/layout/Brand.jsx';
 import { SidebarLink } from '@shared/layout/Sidebar.jsx';
 
-export default function MobileDrawer({ open, onClose, returnFocusRef, menu, pendingInvitations, name, email, initials, photoUrl, roleLabel, onSignOut }) {
+export default function MobileDrawer({ open, onClose, returnFocusRef, menu, pendingInvitations, name, email, initials, roleLabel, onSignOut }) {
   const closeRef = useRef(null);
 
   useEffect(() => {
@@ -43,7 +43,7 @@ export default function MobileDrawer({ open, onClose, returnFocusRef, menu, pend
         <div className="border-t border-line p-3">
           <div className="flex items-center gap-3 px-2 py-2">
             <span className="sidebar-avatar" aria-hidden="true">
-              {photoUrl ? <img src={photoUrl} alt="" loading="lazy" /> : initials}
+              {initials}
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-ink">{name}</p>

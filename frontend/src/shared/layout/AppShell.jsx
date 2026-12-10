@@ -10,6 +10,7 @@ import { useAuth } from '@shared/services/AuthContext.jsx';
 import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
 import Toast from '@shared/components/Toast.jsx';
 import { customerMenuForInvitations, dismissInvitationPrompt, undismissedInvitations } from '@shared/utils/invitationInbox.js';
+import { initialsFor } from '@shared/utils/initialsAvatar.js';
 import { invitationIdsRemoved, roleRefreshNotificationIds } from '@shared/utils/roleRefresh.js';
 import Brand from '@shared/layout/Brand.jsx';
 import BrandLogo from '@shared/layout/BrandLogo.jsx';
@@ -98,13 +99,6 @@ function adminPageName(pathname) {
   if (ADMIN_PAGE_NAMES[pathname]) return ADMIN_PAGE_NAMES[pathname];
   if (pathname.startsWith('/admin/shops/')) return 'Shop details';
   return 'Workspace';
-}
-
-function initialsFor(name, email) {
-  const source = (name || email || 'Account').trim();
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export default function AppShell({ children }) {
@@ -207,7 +201,7 @@ export default function AppShell({ children }) {
     } finally { setInviteBusy(false); }
   };
 
-  const user = { name, email, initials, photoUrl: session?.photoUrl || null, roleLabel: humanRole(role) };
+  const user = { name, email, initials, roleLabel: humanRole(role) };
   const variant = role === 'STAFF' ? 'staff' : role === 'OWNER' ? 'owner' : role === 'PLATFORM_ADMIN' ? 'admin' : 'customer';
   const shopName = session?.shop?.name || session?.shopName || 'Your shop';
   const shopImageUrl = session?.shop?.profileImageUrl || session?.shopImageUrl || null;

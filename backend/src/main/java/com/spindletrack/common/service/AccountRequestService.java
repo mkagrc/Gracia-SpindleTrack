@@ -23,15 +23,13 @@ public class AccountRequestService {
     private final UserAccountRepository users;
     private final FirebaseAdminTokenVerifier firebase;
     private final SessionAccountCache sessionCache;
-    private final FirebaseStorageCleanup storage;
 
     public AccountRequestService(AccountRequestRepository requests, UserAccountRepository users,
-            FirebaseAdminTokenVerifier firebase, SessionAccountCache sessionCache, FirebaseStorageCleanup storage) {
+            FirebaseAdminTokenVerifier firebase, SessionAccountCache sessionCache) {
         this.requests = requests;
         this.users = users;
         this.firebase = firebase;
         this.sessionCache = sessionCache;
-        this.storage = storage;
     }
 
     public AccountRequestView submit(FirebasePrincipal principal, AccountRequestCreateRequest request) {
@@ -119,11 +117,6 @@ public class AccountRequestService {
                 firebase.deletePresenceNodes(uid);
             } catch (RuntimeException exception) {
                 warnings.add("presence node");
-            }
-            try {
-                storage.deleteProfilePhoto(uid);
-            } catch (RuntimeException exception) {
-                warnings.add("profile picture");
             }
             sessionCache.invalidate(uid);
             String warning = warnings.isEmpty() ? null
