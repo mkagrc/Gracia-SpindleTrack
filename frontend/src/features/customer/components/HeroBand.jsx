@@ -1,5 +1,5 @@
-import { Loader2, ShoppingBag } from 'lucide-react';
 import StatCard from '@features/customer/components/StatCard.jsx';
+import { ACTIVE_ORDERS_ICON, READY_FOR_PICKUP_ICON } from '@features/customer/utils/statIcons.js';
 import Skeleton from '@shared/components/Skeleton.jsx';
 
 export default function HeroBand({ username = '', activeCount = 0, readyCount = 0, loading = false }) {
@@ -13,8 +13,8 @@ export default function HeroBand({ username = '', activeCount = 0, readyCount = 
           <p className="customer-hero-subtext">Here is where your laundry stands today.</p>
         </div>
         <div className="customer-stat-row">
-          <StatCard icon={Loader2} tone="blue" value={activeCount} label="Active orders" loading={loading} />
-          <StatCard icon={ShoppingBag} tone="teal" value={readyCount} label="Ready for pickup" loading={loading} />
+          <StatCard icon={ACTIVE_ORDERS_ICON} tone="blue" value={activeCount} label="Active orders" loading={loading} />
+          <StatCard icon={READY_FOR_PICKUP_ICON} tone="teal" value={readyCount} label="Ready for pickup" loading={loading} />
         </div>
       </div>
     </section>

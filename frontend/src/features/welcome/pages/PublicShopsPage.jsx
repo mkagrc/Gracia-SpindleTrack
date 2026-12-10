@@ -11,6 +11,7 @@ import {
   MapPin, Maximize2, Navigation, Phone, Search, Shirt, Star, Store, X,
 } from 'lucide-react';
 
+import api from '@shared/services/api.js';
 import { getShopDetail, getNearbyGrouped, getShopRatings, reverseGeocode, searchShops } from '@shared/services/publicShopDirectory.js';
 import { normalizePublicShopDetail, normalizePublicShopList, normalizePublicNearbyResult } from '@shared/utils/orderPageData.js';
 import { isValidPhCoordinate, phCoordinateIssue } from '@shared/utils/philippines.js';
@@ -23,6 +24,14 @@ import { useAuth } from '@shared/services/AuthContext.jsx';
 import { CEBU_MUNICIPALITIES } from '@shared/utils/cebuMunicipalities.js';
 import { groupServicesByCategory, serviceUnitLabel } from '@shared/utils/shopDetail.js';
 import { DAY_SHORT, formatClock, normalizeSchedule, shopOpenNow, todayLabel, weeklyHours } from '@shared/utils/openHours.js';
+import {
+  DIRECTIONS_MESSAGES,
+  DIRECTIONS_PROFILE_PATH,
+  chooseDirectionsStartPoint,
+  currentGpsPosition,
+  finishDirectionsTab,
+  reserveDirectionsTab,
+} from '@features/customer/utils/directionsStartPoint.js';
 
 const ShopDirectoryMap = lazy(() => import('@features/welcome/components/ShopDirectoryMap.jsx'));
 
@@ -71,6 +80,8 @@ function matchesQuery(shop, query) {
    and reuse it for the card starting price and the map popup services. */
 const detailCache = new Map();
 
+const readProfileLocation = () => api.get('/api/me/profile').then(({ data }) => data);
+
 function useShopDetails(shops) {
   const [, setVersion] = useState(0);
   const ids = (shops || []).map((shop) => shop.shopId).filter(Boolean).join('|');
@@ -107,15 +118,29 @@ function ErrorMessage({ message, onRetry }) {
 
 /* ── directory list ───────────────────────────────────────────────────────── */
 
-function ShopCard({ shop, details, selected, onHover, onLeave, origin = null }) {
+function ShopCard({ shop, details, selected, onHover, onLeave, signedIn = false, fetchProfile = null }) {
   const dist = distanceLabel(shop.distanceKm);
   const locationText = formatMunicipalityProvince(shop);
   const price = startingPriceFromServices(details?.services);
   const openState = shopOpenNow(details?.openHours);
   const pinIssue = phCoordinateIssue(shop.latitude, shop.longitude);
-  const directionsUrl = buildDirectionsUrl(shop, origin);
+  const directionsUrl = buildDirectionsUrl(shop);
   const ratingCount = Number(shop.ratingCount) || 0;
   const ratingAverage = Number(shop.ratingAverage) || 0;
+  const [directions, setDirections] = useState({ message: '', busy: false });
+
+  const startDirections = async () => {
+    if (directions.busy) return;
+    setDirections({ message: '', busy: true });
+    const tab = reserveDirectionsTab();
+    const start = await chooseDirectionsStartPoint({
+      position: await currentGpsPosition(),
+      signedIn,
+      fetchProfile,
+    });
+    finishDirectionsTab(tab, start.origin || !signedIn ? buildDirectionsUrl(shop, start.origin) : '');
+    setDirections({ message: start.message, busy: false });
+  };
   return (
     <div
       className={`shop-card group ${selected ? 'is-selected' : ''}`}
@@ -177,16 +202,25 @@ function ShopCard({ shop, details, selected, onHover, onLeave, origin = null }) 
       </Link>
       {directionsUrl && (
         <div className="shop-card-footer">
-          <a
-            href={directionsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="shop-card-directions"
-            title={hasExactLocation(shop) ? 'Open driving directions' : 'Directions use the shop address; the pin is not set'}
-          >
-            <Navigation size={13} aria-hidden="true" />
-            Directions
-          </a>
+          <div className="flex min-w-0 flex-col items-start gap-1">
+            <button
+              type="button"
+              onClick={startDirections}
+              disabled={directions.busy}
+              className="shop-card-directions disabled:opacity-60"
+              title={hasExactLocation(shop) ? 'Open driving directions' : 'Directions use the shop address; the pin is not set'}
+            >
+              <Navigation size={13} aria-hidden="true" />
+              Directions
+            </button>
+            {directions.message && (
+              <span className="text-[11px] font-medium leading-4 text-slate-500">
+                {directions.message === DIRECTIONS_MESSAGES.SET_ADDRESS
+                  ? <>Set your address in your <Link to={DIRECTIONS_PROFILE_PATH} className="font-semibold text-[#1D4ED8] underline underline-offset-2">profile</Link></>
+                  : directions.message}
+              </span>
+            )}
+          </div>
           {!hasExactLocation(shop) && <span className="shop-card-directions-hint">Approximate location</span>}
         </div>
       )}
@@ -220,6 +254,7 @@ function HowItWorks() {
 
 export function ShopListPage() {
   const { session } = useAuth();
+  const directionsProfile = session ? readProfileLocation : null;
   const [searchParams] = useSearchParams();
   const appliedUrlSearch = useRef(false);
   const [query, setQuery] = useState('');
@@ -414,7 +449,9 @@ export function ShopListPage() {
     onSelect: (shopId) => setSelectedShopId((current) => current === shopId ? null : shopId),
     onView: (shopId) => navigate(`/shops/${shopId}`),
     userCoords: callerCoords,
-    directionsOrigin: session,
+    directionsSignedIn: Boolean(session),
+    fetchProfile: directionsProfile,
+    onProfile: () => navigate(DIRECTIONS_PROFILE_PATH),
   };
 
   return (
@@ -524,7 +561,7 @@ export function ShopListPage() {
                           <ShopCard
                             key={shop.shopId}
                             shop={shop}
-                            details={getDetails(shop.shopId)} origin={session}
+                            details={getDetails(shop.shopId)} signedIn={Boolean(session)} fetchProfile={directionsProfile}
                             selected={selectedShopId === shop.shopId}
                             onHover={() => setHoveredShopId(shop.shopId)}
                             onLeave={() => setHoveredShopId(null)}
@@ -545,7 +582,7 @@ export function ShopListPage() {
                             <ShopCard
                               key={shop.shopId}
                               shop={shop}
-                              details={getDetails(shop.shopId)} origin={session}
+                              details={getDetails(shop.shopId)} signedIn={Boolean(session)} fetchProfile={directionsProfile}
                               selected={selectedShopId === shop.shopId}
                               onHover={() => setHoveredShopId(shop.shopId)}
                               onLeave={() => setHoveredShopId(null)}
@@ -583,7 +620,7 @@ export function ShopListPage() {
                         <ShopCard
                           key={shop.shopId}
                           shop={shop}
-                          details={getDetails(shop.shopId)} origin={session}
+                          details={getDetails(shop.shopId)} signedIn={Boolean(session)} fetchProfile={directionsProfile}
                           selected={selectedShopId === shop.shopId}
                           onHover={() => setHoveredShopId(shop.shopId)}
                           onLeave={() => setHoveredShopId(null)}
@@ -815,11 +852,13 @@ function ReviewsPanel({ shopId }) {
 
 function ShopDetailPage() {
   const { session } = useAuth();
+  const navigate = useNavigate();
   const { shopId } = useParams();
   const [shop, setShop] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('services');
+  const [directions, setDirections] = useState({ message: '', busy: false });
 
   useEffect(() => {
     let active = true;
@@ -870,9 +909,23 @@ function ShopDetailPage() {
 
   const hasCoords = isValidPhCoordinate(shop.latitude, shop.longitude);
   const hasAddress = Boolean(shop.address || shop.municipality);
-  const directionsUrl = buildDirectionsUrl(shop, session) || null;
+  const directionsUrl = buildDirectionsUrl(shop) || null;
+  const directionsProfile = session ? readProfileLocation : null;
   const telHref = shop.contactNumber ? `tel:${String(shop.contactNumber).replace(/[^\d+]/g, '')}` : null;
   const areaLabel = formatMunicipalityProvince(shop);
+
+  const startDirections = async () => {
+    if (directions.busy) return;
+    setDirections({ message: '', busy: true });
+    const tab = reserveDirectionsTab();
+    const start = await chooseDirectionsStartPoint({
+      position: await currentGpsPosition(),
+      signedIn: Boolean(session),
+      fetchProfile: directionsProfile,
+    });
+    finishDirectionsTab(tab, start.origin || !session ? buildDirectionsUrl(shop, start.origin) : '');
+    setDirections({ message: start.message, busy: false });
+  };
   const serviceGroups = groupServicesByCategory(shop.services);
   const addOns = (Array.isArray(shop.addOns) ? shop.addOns : []).filter((item) => item && item.active !== false);
   const schedule = normalizeSchedule(shop.openHours);
@@ -1040,7 +1093,7 @@ function ShopDetailPage() {
                   {hasCoords && (
                     <div className="overflow-hidden rounded-2xl lg:hidden" style={{ height: 260 }}>
                       <Suspense fallback={<div className="h-full w-full bg-slate-100" aria-hidden="true" />}>
-                        <ShopDirectoryMap shops={[shop]} directionsOrigin={session} />
+                        <ShopDirectoryMap shops={[shop]} directionsSignedIn={Boolean(session)} fetchProfile={directionsProfile} onProfile={() => navigate(DIRECTIONS_PROFILE_PATH)} />
                       </Suspense>
                     </div>
                   )}
@@ -1059,7 +1112,7 @@ function ShopDetailPage() {
               <div className="map-card-body min-h-[300px] flex-1">
                 {hasCoords ? (
                   <Suspense fallback={<div className="h-full w-full bg-slate-100" aria-hidden="true" />}>
-                    <ShopDirectoryMap shops={[shop]} directionsOrigin={session} style={{ minHeight: 300 }} />
+                    <ShopDirectoryMap shops={[shop]} directionsSignedIn={Boolean(session)} fetchProfile={directionsProfile} onProfile={() => navigate(DIRECTIONS_PROFILE_PATH)} style={{ minHeight: 300 }} />
                   </Suspense>
                 ) : (
                   <div className="grid h-full min-h-[300px] place-items-center bg-white p-8 text-center">
@@ -1080,9 +1133,14 @@ function ShopDetailPage() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {directionsUrl ? (
-                    <a href={directionsUrl} target="_blank" rel="noopener noreferrer" className="btn-customer min-h-10 rounded-full px-4 text-sm">
+                    <button
+                      type="button"
+                      onClick={startDirections}
+                      disabled={directions.busy}
+                      className="btn-customer min-h-10 rounded-full px-4 text-sm disabled:opacity-60"
+                    >
                       <Navigation size={15} aria-hidden="true" />Get directions
-                    </a>
+                    </button>
                   ) : (
                     <span className="btn-customer min-h-10 cursor-not-allowed rounded-full px-4 text-sm opacity-60"><Navigation size={15} aria-hidden="true" />Get directions</span>
                   )}
@@ -1092,6 +1150,13 @@ function ShopDetailPage() {
                     </a>
                   )}
                 </div>
+                {directions.message && (
+                  <p className="text-xs font-medium text-slate-500">
+                    {directions.message === DIRECTIONS_MESSAGES.SET_ADDRESS
+                      ? <>Set your address in your <Link to={DIRECTIONS_PROFILE_PATH} className="font-semibold text-[#1D4ED8] underline underline-offset-2">profile</Link></>
+                      : directions.message}
+                  </p>
+                )}
                 {directionsUrl && !hasCoords && (
                   <p className="text-xs font-medium text-amber-700">Exact map location not set by the shop; directions may be approximate.</p>
                 )}

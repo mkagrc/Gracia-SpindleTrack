@@ -266,7 +266,6 @@
 }
 .customer-stat-icon.is-blue { background: var(--dash-blue-100); color: var(--dash-blue-600); }
 .customer-stat-icon.is-teal { background: var(--dash-teal-100); color: var(--dash-teal-500); }
-.customer-stat-icon.is-blue svg { animation: customer-stat-spin 3s linear infinite; }
 .customer-stat-copy { display: flex; flex-direction: column; min-width: 0; }
 .customer-stat-value {
   font-size: 24px;
@@ -639,7 +638,6 @@
   .latest-order-shell,
   .latest-order-empty,
   .ui-skeleton,
-  .customer-stat-icon.is-blue svg,
   .customer-paypal-spinner,
   .order-stepper-step.is-current .order-stepper-circle,
   .order-stepper-line { animation: none !important; }
