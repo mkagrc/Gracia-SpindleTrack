@@ -16,8 +16,15 @@ import {
   isEmailPasswordUser,
   validateNewPassword,
 } from '@shared/services/passwordAuth.js';
-import AddressPicker from '@shared/components/AddressPicker.jsx';
 import { initialsFor } from '@shared/utils/initialsAvatar.js';
+import CustomerAddressFields, { EMPTY_CUSTOMER_ADDRESS } from '@shared/components/CustomerAddressFields.jsx';
+import { forwardGeocode } from '@shared/services/publicShopDirectory.js';
+import {
+  ADDRESS_NOT_FOUND_MESSAGE,
+  composeCustomerAddress,
+  resolveProfileCoordinates,
+  splitCustomerAddress,
+} from '@shared/utils/customerAddress.js';
 import { validateProfileDraft } from '@shared/utils/profileDraft.js';
 import { normalizePhilippineMobile } from '@shared/utils/philippineMobile.js';
 import { buildViewOnMapUrl } from '@shared/utils/maps.js';
@@ -239,15 +246,15 @@ function ChangePasswordModal({ firebaseUser, onClose, onSuccess }) {
   );
 }
 
-// ── Account deactivation / deletion request dialog ────────────────────────────
-function AccountRequestDialog({ type, emailPassword, recentLogin, onCancel, onSubmit }) {
+// ── Account deletion request dialog ──────────────────────────────────────────
+function AccountRequestDialog({ emailPassword, recentLogin, onCancel, onSubmit }) {
   const [reason, setReason] = useState('');
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const needsPassword = type === 'DELETE' && emailPassword;
-  const needsRecentLogin = type === 'DELETE' && !emailPassword;
+  const needsPassword = emailPassword;
+  const needsRecentLogin = !emailPassword;
   const blocked = needsRecentLogin && !recentLogin;
 
   const submit = async (event) => {
@@ -263,7 +270,7 @@ function AccountRequestDialog({ type, emailPassword, recentLogin, onCancel, onSu
     setBusy(true);
     setError('');
     try {
-      await onSubmit({ type, reason: reason.trim() || null, password: password || null });
+      await onSubmit({ type: 'DELETE', reason: reason.trim() || null, password: password || null });
     } catch (failure) {
       setError(apiErrorMessage(failure, 'The account request could not be submitted.'));
     } finally {
@@ -287,7 +294,7 @@ function AccountRequestDialog({ type, emailPassword, recentLogin, onCancel, onSu
           <span className="profile-modal-icon" aria-hidden="true"><ShieldAlert size={19} /></span>
           <div className="min-w-0 flex-1">
             <h2 id="account-request-title" className="text-lg font-bold text-[#0A1F3C]">
-              {type === 'DELETE' ? 'Request account deletion' : 'Request deactivation'}
+              Request account deletion
             </h2>
             <p className="mt-0.5 text-xs leading-5 text-slate-500">A platform administrator reviews every request.</p>
           </div>
@@ -297,7 +304,7 @@ function AccountRequestDialog({ type, emailPassword, recentLogin, onCancel, onSu
         </div>
 
         <div className="profile-modal-body space-y-4">
-          <p className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm leading-6 text-rose-900">{accountRequestMessage(type)}</p>
+          <p className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm leading-6 text-rose-900">{accountRequestMessage()}</p>
           {needsPassword && (
             <PasswordField
               id="deletion-password"
@@ -352,7 +359,7 @@ export default function ProfilePage() {
   const [searchParams] = useSearchParams();
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({
-    fullName: '', mobileNumber: '', address: '', latitude: null, longitude: null,
+    fullName: '', mobileNumber: '', ...EMPTY_CUSTOMER_ADDRESS, latitude: null, longitude: null,
   });
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -412,13 +419,16 @@ export default function ProfilePage() {
     api.get('/api/me/profile')
       .then(({ data }) => {
         if (!active) return;
+        const savedAddress = splitCustomerAddress(data?.address || '');
         setProfile(data || {});
         setForm({
           fullName: data?.fullName || data?.name || session?.fullName || '',
           mobileNumber: data?.mobileNumber || data?.phone || '',
-          address: data?.address || '',
+          ...savedAddress,
           latitude: data?.latitude ?? null,
           longitude: data?.longitude ?? null,
+          gps: null,
+          addressAtGps: null,
         });
       })
       .catch((reason) => {
@@ -436,16 +446,14 @@ export default function ProfilePage() {
     return () => { active = false; };
   }, []);
 
-  const submitAccountRequestForm = async ({ type, reason, password }) => {
-    if (type === 'DELETE' && password) await reauthenticateAccount(password);
-    const created = await submitAccountRequest({ type, reason });
+  const submitAccountRequestForm = async ({ reason, password }) => {
+    if (password) await reauthenticateAccount(password);
+    const created = await submitAccountRequest({ type: 'DELETE', reason });
     setAccountRequest(created);
     setRequestType(null);
     setToast({
       type: 'success',
-      message: type === 'DELETE'
-        ? 'Deletion request submitted. A platform administrator will review it.'
-        : 'Deactivation request submitted. A platform administrator will review it.',
+      message: 'Deletion request submitted. A platform administrator will review it.',
     });
   };
 
@@ -454,23 +462,47 @@ export default function ProfilePage() {
   const save = async (e) => {
     e.preventDefault();
     const fullName = form.fullName.trim();
-    const address = form.address.trim();
+    const address = composeCustomerAddress(form);
     const mobileNumber = form.mobileNumber.trim() ? normalizePhilippineMobile(form.mobileNumber) : '';
-    const validation = validateProfileDraft({
-      fullName, mobileNumber, address, latitude: form.latitude, longitude: form.longitude,
-    });
+    const validation = validateProfileDraft({ fullName, mobileNumber, address });
     if (validation) { setError(validation); return; }
+    const gpsUnchanged = Boolean(form.gps) && form.addressAtGps != null
+      && address === String(form.addressAtGps).trim();
     setSaving(true); setError('');
+    let geocoded = null;
+    if (address && !gpsUnchanged) {
+      try {
+        geocoded = await forwardGeocode(address);
+      } catch (reason) {
+        setError(apiErrorMessage(reason, 'Address lookup is unavailable right now. Please try again.'));
+        setSaving(false);
+        return;
+      }
+    }
+    const coordinates = resolveProfileCoordinates({
+      address,
+      gps: form.gps,
+      addressAtGps: form.addressAtGps,
+      geocoded,
+    });
+    if (!coordinates) {
+      setError(ADDRESS_NOT_FOUND_MESSAGE);
+      setSaving(false);
+      return;
+    }
     try {
       const { data } = await api.put('/api/me/profile', {
-        fullName, mobileNumber, address, latitude: form.latitude, longitude: form.longitude,
+        fullName, mobileNumber, address, latitude: coordinates.latitude, longitude: coordinates.longitude,
       });
+      const savedFields = splitCustomerAddress(data?.address ?? address);
       const saved = {
         fullName: data?.fullName || fullName,
         mobileNumber: data?.mobileNumber ?? mobileNumber,
-        address: data?.address ?? address,
-        latitude: data?.latitude ?? form.latitude,
-        longitude: data?.longitude ?? form.longitude,
+        ...savedFields,
+        latitude: data?.latitude ?? coordinates.latitude,
+        longitude: data?.longitude ?? coordinates.longitude,
+        gps: null,
+        addressAtGps: null,
       };
       setForm(saved);
       setProfile(data || { ...profile, ...saved });
@@ -487,12 +519,15 @@ export default function ProfilePage() {
   };
 
   const cancelEdit = () => {
+    const savedAddress = splitCustomerAddress(profile?.address || '');
     setForm({
       fullName: profile?.fullName || profile?.name || session?.fullName || '',
       mobileNumber: profile?.mobileNumber || profile?.phone || '',
-      address: profile?.address || '',
+      ...savedAddress,
       latitude: profile?.latitude ?? null,
       longitude: profile?.longitude ?? null,
+      gps: null,
+      addressAtGps: null,
     });
     setEditing(false);
   };
@@ -565,12 +600,9 @@ export default function ProfilePage() {
                 <Field label="Mobile number" type="tel" inputMode="tel" maxLength={32} placeholder="09171234567" value={form.mobileNumber} onChange={update('mobileNumber')} />
                 <p className="mt-1 text-xs text-slate-500">Philippine mobile format, e.g. 09171234567.</p>
               </div>
-              <AddressPicker
-                address={form.address}
-                latitude={form.latitude}
-                longitude={form.longitude}
-                onAddressChange={(value) => setForm((current) => ({ ...current, address: value }))}
-                onLocationChange={(lat, lng) => setForm((current) => ({ ...current, latitude: lat, longitude: lng }))}
+              <CustomerAddressFields
+                value={form}
+                onChange={(next) => setForm((current) => ({ ...current, ...next }))}
               />
               <div className="flex flex-wrap gap-2 border-t border-[#EEF3F9] pt-5">
                 <button type="button" onClick={cancelEdit} disabled={saving} className="btn-secondary min-h-11 px-4 text-sm">Cancel</button>
@@ -602,7 +634,7 @@ export default function ProfilePage() {
                   <span className="profile-tile-icon" aria-hidden="true"><MapPin size={15} /></span>
                   <div className="min-w-0">
                     <dt className="profile-tile-label">Address</dt>
-                    <dd className="mt-0.5 text-sm font-semibold text-ink">{form.address || 'Not set'}</dd>
+                    <dd className="mt-0.5 text-sm font-semibold text-ink">{composeCustomerAddress(form) || 'Not set'}</dd>
                     <dd className="mt-1 text-xs text-slate-500">
                       {pinSaved
                         ? <a href={pinUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand">Pin saved · View on map</a>
@@ -659,12 +691,9 @@ export default function ProfilePage() {
                   </p>
                 )}
                 <p className="mt-3 text-xs leading-5 text-slate-500">
-                  Deactivate to disable sign-in temporarily, or request permanent deletion of your account.
+                  Request permanent deletion of your account. A platform administrator reviews every request.
                 </p>
                 <div className="mt-4 flex flex-col gap-2">
-                  <button type="button" onClick={() => setRequestType('DEACTIVATE')} className="btn-secondary min-h-11 justify-center text-sm">
-                    <ShieldAlert size={16} aria-hidden="true" />Request deactivation
-                  </button>
                   <button
                     type="button"
                     onClick={() => setRequestType('DELETE')}
@@ -693,8 +722,6 @@ export default function ProfilePage() {
 
       {requestType && (
         <AccountRequestDialog
-          key={requestType}
-          type={requestType}
           emailPassword={isEmailPasswordUser(firebaseUser)}
           recentLogin={recentlySignedIn}
           onCancel={() => setRequestType(null)}

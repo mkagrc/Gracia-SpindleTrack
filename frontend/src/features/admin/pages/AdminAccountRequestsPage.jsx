@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Clock3, RotateCcw, ShieldAlert, UserCheck, UserX } from 'lucide-react';
+import { Clock3, UserCheck, UserX } from 'lucide-react';
 import { apiErrorMessage } from '@shared/services/api.js';
 import {
   approveAccountRequest,
   listAccountRequests,
-  listDeactivatedAccounts,
-  reactivateAccount,
   rejectAccountRequest,
 } from '@shared/services/accountRequests.js';
 import { Card, EmptyState, PageHeader } from '@shared/components/BentoUI.jsx';
@@ -31,10 +29,8 @@ function RequestRow({ request, busy, onApprove, onReject }) {
           <p className="truncate text-sm font-semibold text-ink">{request.fullName || request.email || 'Account'}</p>
           <p className="break-all text-xs text-slate-500">{request.email} · {roleLabel(request.role)}</p>
         </div>
-        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${
-          request.type === 'DELETE' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'
-        }`}>
-          {request.type === 'DELETE' ? <UserX size={13} aria-hidden="true" /> : <ShieldAlert size={13} aria-hidden="true" />}
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700">
+          <UserX size={13} aria-hidden="true" />
           {requestTypeLabel(request.type)}
         </span>
       </div>
@@ -59,7 +55,6 @@ function RequestRow({ request, busy, onApprove, onReject }) {
 
 export default function AdminAccountRequestsPage() {
   const [pending, setPending] = useState(null);
-  const [deactivated, setDeactivated] = useState(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [approving, setApproving] = useState(null);
@@ -71,11 +66,9 @@ export default function AdminAccountRequestsPage() {
   useEffect(() => {
     let active = true;
     setError('');
-    Promise.all([listAccountRequests(), listDeactivatedAccounts()])
-      .then(([requests, accounts]) => {
-        if (!active) return;
-        setPending(requests);
-        setDeactivated(accounts);
+    listAccountRequests()
+      .then((requests) => {
+        if (active) setPending(requests);
       })
       .catch((reason) => {
         if (active) setError(apiErrorMessage(reason, 'Account requests could not be loaded.'));
@@ -93,9 +86,7 @@ export default function AdminAccountRequestsPage() {
       setApproving(null);
       setToast({
         type: 'success',
-        message: request.type === 'DELETE'
-          ? `${request.fullName || request.email} was deleted.`
-          : `${request.fullName || request.email} was deactivated.`,
+        message: `${request.fullName || request.email} was deleted.`,
       });
       refresh();
     } finally {
@@ -117,20 +108,7 @@ export default function AdminAccountRequestsPage() {
     }
   };
 
-  const reactivate = async (account) => {
-    setBusy(account.userId);
-    try {
-      await reactivateAccount(account.userId);
-      setToast({ type: 'success', message: `${account.fullName || account.email} can sign in again.` });
-      refresh();
-    } catch (reason) {
-      setToast({ type: 'error', message: apiErrorMessage(reason, 'The account could not be reactivated.') });
-    } finally {
-      setBusy('');
-    }
-  };
-
-  const loading = pending == null || deactivated == null;
+  const loading = pending == null;
 
   return (
     <>
@@ -138,66 +116,36 @@ export default function AdminAccountRequestsPage() {
       <PageHeader
         eyebrow="Platform administration"
         title="Account requests"
-        description="Review deactivation and deletion requests, and re-enable accounts you previously deactivated."
+        description="Review account deletion requests."
       />
 
       {error && <div role="alert" className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</div>}
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card title={`Pending requests (${pending?.length ?? 0})`}>
-          {loading ? (
-            <p role="status" className="py-6 text-sm text-slate-500">Loading requests…</p>
-          ) : pending.length === 0 ? (
-            <EmptyState icon={UserCheck} title="No pending requests">Account requests appear here for review.</EmptyState>
-          ) : (
-            <ul className="mt-4 space-y-3">
-              {pending.map((request) => (
-                <RequestRow
-                  key={request.userId}
-                  request={request}
-                  busy={busy === request.userId}
-                  onApprove={() => setApproving(request)}
-                  onReject={() => { setRejectReason(''); setRejecting(request); }}
-                />
-              ))}
-            </ul>
-          )}
-        </Card>
-
-        <Card title={`Deactivated accounts (${deactivated?.length ?? 0})`}>
-          {loading ? (
-            <p role="status" className="py-6 text-sm text-slate-500">Loading accounts…</p>
-          ) : deactivated.length === 0 ? (
-            <EmptyState icon={ShieldAlert} title="No deactivated accounts">Approved deactivations are listed here so you can reactivate them.</EmptyState>
-          ) : (
-            <ul className="mt-4 space-y-3">
-              {deactivated.map((account) => (
-                <li key={account.userId} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6EDF6] bg-white p-4">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">{account.fullName || account.email || 'Account'}</p>
-                    <p className="break-all text-xs text-slate-500">{account.email} · {roleLabel(account.role)}</p>
-                    <p className="mt-1 text-xs text-slate-500">Deactivated {dateTime(account.deactivatedAt)}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => reactivate(account)}
-                    disabled={busy === account.userId}
-                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
-                  >
-                    <RotateCcw size={16} aria-hidden="true" />Reactivate
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
+      <Card title={`Pending requests (${pending?.length ?? 0})`}>
+        {loading ? (
+          <p role="status" className="py-6 text-sm text-slate-500">Loading requests…</p>
+        ) : pending.length === 0 ? (
+          <EmptyState icon={UserCheck} title="No pending requests">Account requests appear here for review.</EmptyState>
+        ) : (
+          <ul className="mt-4 space-y-3">
+            {pending.map((request) => (
+              <RequestRow
+                key={request.userId}
+                request={request}
+                busy={busy === request.userId}
+                onApprove={() => setApproving(request)}
+                onReject={() => { setRejectReason(''); setRejecting(request); }}
+              />
+            ))}
+          </ul>
+        )}
+      </Card>
 
       {approving && (
         <ConfirmDialog
-          title={approving.type === 'DELETE' ? 'Delete this account?' : 'Deactivate this account?'}
-          message={`${approving.fullName || approving.email}\n\n${accountRequestMessage(approving.type)}`}
-          confirmLabel={approving.type === 'DELETE' ? 'Delete account' : 'Deactivate account'}
+          title="Delete this account?"
+          message={`${approving.fullName || approving.email}\n\n${accountRequestMessage()}`}
+          confirmLabel="Delete account"
           tone="danger"
           loading={busy === approving.userId}
           onConfirm={approve}

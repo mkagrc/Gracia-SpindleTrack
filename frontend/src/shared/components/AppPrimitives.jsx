@@ -51,7 +51,7 @@ export function TextAreaField({ label, value, onChange, ...props }) {
   return <label className="field-label">{label}<textarea value={value} onChange={onChange} {...props} className="field-textarea mt-1.5" /></label>;
 }
 
-export function MunicipalityFields({ municipality, province, onMunicipalityChange, onProvinceChange }) {
+export function MunicipalityFields({ municipality, province, onMunicipalityChange, onProvinceChange, required = true }) {
   const options = municipality && !CEBU_MUNICIPALITIES.includes(municipality)
     ? [municipality, ...CEBU_MUNICIPALITIES]
     : CEBU_MUNICIPALITIES;
@@ -62,7 +62,7 @@ export function MunicipalityFields({ municipality, province, onMunicipalityChang
         <select
           value={municipality}
           onChange={onMunicipalityChange}
-          required
+          required={required}
           className="field-input mt-1.5"
         >
           <option value="">Select municipality…</option>

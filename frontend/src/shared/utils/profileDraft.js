@@ -16,7 +16,6 @@ export function validateProfileDraft({
   longitude,
   requireMobile = false,
   requireAddress = false,
-  requireLocation = false,
 }) {
   const name = String(fullName ?? '').trim();
   if (!name) return 'Full name is required.';
@@ -36,6 +35,5 @@ export function validateProfileDraft({
   if (hasLat && !isValidPhCoordinate(latitude, longitude)) {
     return 'Choose a pin inside the Philippines.';
   }
-  if (requireLocation && !hasLat) return 'Choose your location on the map.';
   return '';
 }

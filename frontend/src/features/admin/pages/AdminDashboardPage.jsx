@@ -63,9 +63,6 @@ export default function AdminDashboardPage() {
 
   const roleCounts = counts?.roles || {};
   const totalUsers = counts?.users || 0;
-  const activeShare = counts && counts.active + counts.pending > 0
-    ? Math.round((counts.active / (counts.active + counts.pending)) * 100)
-    : 0;
   const number = (value) => (loading && !counts ? '\u2014' : value);
 
   return (
@@ -89,9 +86,6 @@ export default function AdminDashboardPage() {
           <p className="mt-2 text-4xl font-extrabold tabular-nums text-white">
             {loading && !counts ? '\u2014' : <CountUp value={counts?.active ?? 0} fromZero />}
           </p>
-          <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-cyan-100">
-            {loading && !counts ? '\u2014' : `${activeShare}%`} of registered shops
-          </span>
           <p className="mt-3 text-xs leading-5 text-white/65">Shop profiles currently active and visible in the public directory.</p>
           <Link to="/admin/shops?status=ACTIVE" className="admin-hero-button mt-5">
             View active shops<ArrowRight size={15} aria-hidden="true" />

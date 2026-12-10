@@ -365,7 +365,7 @@ export function OrderDetailPage({ readOnly = false }) {
           </>}
         />
         {(detail?.priceLog || []).length > 0 && <Card title="Price log">
-          <ul className="divide-y divide-line/70">{detail.priceLog.map((entry, index) => <li key={entry.id || index} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span className="font-medium text-ink">{money(entry.previousPrice)} <span className="text-slate-400">\u2192</span> {money(entry.newPrice)}</span><span className="text-xs text-slate-500">{entry.changedByName || 'Staff'}{entry.changedAt ? ` \u00b7 ${dateTime(entry.changedAt)}` : ''}</span></li>)}</ul>
+          <ul className="divide-y divide-line/70">{detail.priceLog.map((entry, index) => <li key={entry.id || index} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span className="font-medium text-ink">{money(entry.previousPrice)} <span className="text-slate-400">→</span> {money(entry.newPrice)}</span><span className="text-xs text-slate-500">{entry.changedByName || 'Staff'}{entry.changedAt ? ` \u00b7 ${dateTime(entry.changedAt)}` : ''}</span></li>)}</ul>
         </Card>}
       </div>
       {detail?.invoice && <div className="mt-5"><InvoiceSection invoice={detail.invoice} order={order} /></div>}

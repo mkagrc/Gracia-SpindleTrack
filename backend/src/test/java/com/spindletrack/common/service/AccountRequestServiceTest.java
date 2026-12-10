@@ -39,14 +39,14 @@ class AccountRequestServiceTest {
     void customerCanSubmitARequestAndReadItBack() {
         when(users.findById("user-1")).thenReturn(Optional.of(customer("CUSTOMER", null)));
         when(requests.submit(any(), anyString(), any()))
-                .thenReturn(request("user-1", "DEACTIVATE", "PENDING", "uid-1", "deleted@example.com"));
+                .thenReturn(request("user-1", "DELETE", "PENDING", "uid-1", "deleted@example.com"));
         when(requests.find("user-1"))
-                .thenReturn(Optional.of(request("user-1", "DEACTIVATE", "PENDING", "uid-1", "deleted@example.com")));
+                .thenReturn(Optional.of(request("user-1", "DELETE", "PENDING", "uid-1", "deleted@example.com")));
 
-        AccountRequestView created = service.submit(customerPrincipal(), new AccountRequestCreateRequest("DEACTIVATE", null));
+        AccountRequestView created = service.submit(customerPrincipal(), new AccountRequestCreateRequest("DELETE", null));
 
         assertEquals("PENDING", created.status());
-        assertEquals("DEACTIVATE", created.type());
+        assertEquals("DELETE", created.type());
         assertEquals("PENDING", service.mine(customerPrincipal()).status());
     }
 
@@ -57,17 +57,15 @@ class AccountRequestServiceTest {
     }
 
     @Test
-    void deactivationDisablesTheAuthUserAndEvictsTheSessionCache() {
+    void onlyDeletionRequestsCanBeApproved() {
         when(requests.find("user-1"))
                 .thenReturn(Optional.of(request("user-1", "DEACTIVATE", "PENDING", "uid-1", "deleted@example.com")));
-        when(requests.decideDeactivation("user-1", "admin-user"))
-                .thenReturn(request("user-1", "DEACTIVATE", "APPROVED", "uid-1", "deleted@example.com"));
 
-        AccountRequestView decided = service.approve("user-1", adminPrincipal());
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.approve("user-1", adminPrincipal()));
 
-        assertEquals("APPROVED", decided.status());
-        verify(firebase).setUserDisabled("uid-1", true);
-        verify(cache).invalidate("uid-1");
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        verifyNoInteractions(firebase);
     }
 
     @Test
@@ -174,18 +172,11 @@ class AccountRequestServiceTest {
     }
 
     @Test
-    void rejectionPassesATrimmedReasonAndReactivationReEnablesTheAuthUser() {
+    void rejectionPassesATrimmedReason() {
         when(requests.decideReject("user-1", "admin-user", null))
                 .thenReturn(request("user-1", "DELETE", "REJECTED", "uid-1", "deleted@example.com"));
         service.reject("user-1", adminPrincipal(), "   ");
         verify(requests).decideReject("user-1", "admin-user", null);
-
-        when(users.findById("user-1")).thenReturn(Optional.of(new UserAccount("user-1", "uid-1", "Deleted User",
-                "deleted@example.com", "CUSTOMER", false, null, null)));
-        service.reactivate("user-1", adminPrincipal());
-        verify(firebase).setUserDisabled("uid-1", false);
-        verify(requests).reactivate("user-1", "admin-user");
-        verify(cache).invalidate("uid-1");
     }
 
     @Test

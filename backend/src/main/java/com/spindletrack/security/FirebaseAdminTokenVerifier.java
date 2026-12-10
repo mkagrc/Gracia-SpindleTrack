@@ -8,7 +8,6 @@ import java.util.Map;
 
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.firebase.auth.AuthErrorCode;
-import com.google.firebase.auth.UserRecord;
 import com.google.cloud.firestore.Firestore;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
@@ -101,15 +100,6 @@ public class FirebaseAdminTokenVerifier implements FirebaseTokenVerifier {
             throw new FirebaseAuthenticationException(HttpStatus.SERVICE_UNAVAILABLE, "Firebase authorization claims could not be refreshed.");
         }
         removeOtherRolePresenceNodes(uid, role);
-    }
-
-    public void setUserDisabled(String uid, boolean disabled) {
-        try {
-            firebaseAuth().updateUser(new UserRecord.UpdateRequest(uid).setDisabled(disabled));
-        } catch (FirebaseAuthException exception) {
-            throw new FirebaseAuthenticationException(HttpStatus.SERVICE_UNAVAILABLE,
-                    disabled ? "The account could not be disabled in Firebase." : "The account could not be re-enabled in Firebase.");
-        }
     }
 
     public void deleteAuthUser(String uid) {

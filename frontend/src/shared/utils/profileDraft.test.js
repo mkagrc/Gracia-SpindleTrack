@@ -7,11 +7,8 @@ const validSignup = {
   fullName: 'Maria Santos',
   mobileNumber: '+63 917 123 4567',
   address: 'Poblacion, Consolacion, Cebu',
-  latitude: 10.3772,
-  longitude: 123.9578,
   requireMobile: true,
   requireAddress: true,
-  requireLocation: true,
 };
 
 test('accepts a complete signup draft', () => {
@@ -22,13 +19,9 @@ test('requires a name', () => {
   assert.equal(validateProfileDraft({ ...validSignup, fullName: '  ' }), 'Full name is required.');
 });
 
-test('signup requires phone, address, and a pin', () => {
+test('signup requires phone and address without asking for a pin', () => {
   assert.equal(validateProfileDraft({ ...validSignup, mobileNumber: '' }), 'Mobile number is required.');
   assert.equal(validateProfileDraft({ ...validSignup, address: '' }), 'Address is required.');
-  assert.equal(
-    validateProfileDraft({ ...validSignup, latitude: null, longitude: null }),
-    'Choose your location on the map.',
-  );
 });
 
 test('rejects non-Philippine phone numbers and pins outside the Philippines', () => {

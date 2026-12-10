@@ -2,7 +2,6 @@ package com.spindletrack.common.service;
 
 import com.spindletrack.common.dto.AccountRequestCreateRequest;
 import com.spindletrack.common.dto.AccountRequestView;
-import com.spindletrack.common.dto.DeactivatedAccountView;
 import com.spindletrack.common.model.UserAccount;
 import com.spindletrack.common.repository.AccountRequestRepository;
 import com.spindletrack.common.repository.AccountRequestRepository.AccountRequestRecord;
@@ -49,20 +48,9 @@ public class AccountRequestService {
         return requests.pending().stream().map(AccountRequestService::view).toList();
     }
 
-    public List<DeactivatedAccountView> deactivated(FirebasePrincipal admin) {
-        requireAdmin(admin);
-        return requests.deactivated();
-    }
-
     public AccountRequestView approve(String targetUserId, FirebasePrincipal admin) {
         requireAdmin(admin);
         AccountRequestRecord request = pendingRequest(targetUserId);
-        if ("DEACTIVATE".equals(request.type())) {
-            if (request.firebaseUid() != null) firebase.setUserDisabled(request.firebaseUid(), true);
-            AccountRequestRecord decided = requests.decideDeactivation(targetUserId, admin.userId());
-            sessionCache.invalidate(request.firebaseUid());
-            return view(decided);
-        }
         if (!"DELETE".equals(request.type())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown account request type.");
         }
@@ -73,18 +61,6 @@ public class AccountRequestService {
         requireAdmin(admin);
         String decisionReason = reason == null || reason.isBlank() ? null : reason.trim();
         return view(requests.decideReject(targetUserId, admin.userId(), decisionReason));
-    }
-
-    public void reactivate(String targetUserId, FirebasePrincipal admin) {
-        requireAdmin(admin);
-        UserAccount account = users.findById(targetUserId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "The account no longer exists."));
-        if (account.active()) throw new ResponseStatusException(HttpStatus.CONFLICT, "This account is already active.");
-        if (account.firebaseUid() != null && !account.firebaseUid().isBlank()) {
-            firebase.setUserDisabled(account.firebaseUid(), false);
-        }
-        requests.reactivate(targetUserId, admin.userId());
-        sessionCache.invalidate(account.firebaseUid());
     }
 
     private AccountRequestRecord deleteAccount(String targetUserId, FirebasePrincipal admin, AccountRequestRecord request) {

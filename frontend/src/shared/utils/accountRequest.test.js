@@ -8,8 +8,7 @@ import {
   requestTypeLabel,
 } from './accountRequest.js';
 
-test('labels account request types and statuses', () => {
-  assert.equal(requestTypeLabel('DEACTIVATE'), 'Deactivation');
+test('labels account deletion requests and statuses', () => {
   assert.equal(requestTypeLabel('DELETE'), 'Account deletion');
   assert.equal(requestTypeLabel('OTHER'), 'Account request');
   assert.equal(requestStatusLabel('PENDING'), 'Awaiting review');
@@ -27,7 +26,7 @@ test('isRecentLogin accepts sign-ins inside the ten minute window', () => {
   assert.equal(RECENT_LOGIN_WINDOW_MS, 10 * 60 * 1000);
 });
 
-test('deletion copy warns about permanence while deactivation explains it can be reversed', () => {
-  assert.match(accountRequestMessage('DELETE'), /permanently deleted/);
-  assert.match(accountRequestMessage('DEACTIVATE'), /reactivate/);
+test('deletion copy warns that the account cannot be restored', () => {
+  assert.match(accountRequestMessage(), /permanently deleted/);
+  assert.match(accountRequestMessage(), /cannot be undone/);
 });

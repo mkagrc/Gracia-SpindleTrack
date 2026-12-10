@@ -1,6 +1,5 @@
 package com.spindletrack.common.repository;
 
-import com.spindletrack.common.dto.DeactivatedAccountView;
 import com.spindletrack.common.model.UserAccount;
 import com.spindletrack.common.util.FirestoreSupport;
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
@@ -92,23 +91,6 @@ public class AccountRequestRepository {
             return new AccountRequestRecord(account.id(), type, "PENDING", blankToNull(reason), null,
                     account.fullName(), account.email(), account.role(), account.firebaseUid(),
                     null, null, null);
-        });
-    }
-
-    public AccountRequestRecord decideDeactivation(String userId, String adminUserId) {
-        Firestore db = firebase.firestore();
-        return FirestoreSupport.transact(db, tx -> {
-            DocumentReference request = db.collection(REQUESTS).document(userId);
-            DocumentReference user = db.collection(USERS).document(userId);
-            DocumentSnapshot requestSnapshot = FirestoreSupport.await(tx.get(request));
-            DocumentSnapshot userSnapshot = FirestoreSupport.await(tx.get(user));
-            AccountRequestRecord record = requirePending(requestSnapshot);
-            if (!userSnapshot.exists()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The account no longer exists.");
-            tx.update(user, Map.of("active", false, "status", "DEACTIVATED",
-                    "updatedAt", FieldValue.serverTimestamp()));
-            tx.update(request, decidedFields("APPROVED", adminUserId, null));
-            tx.create(db.collection(AUDIT).document(), audit("ACCOUNT_DEACTIVATED", record, adminUserId, null));
-            return record;
         });
     }
 
@@ -238,40 +220,6 @@ public class AccountRequestRepository {
                 .toList();
     }
 
-    public List<DeactivatedAccountView> deactivated() {
-        QuerySnapshot rows = FirestoreSupport.await(firebase.firestore().collection(USERS)
-                .whereEqualTo("status", "DEACTIVATED").get());
-        return rows.getDocuments().stream().map(doc -> new DeactivatedAccountView(
-                doc.getId(), firstNonBlank(doc.getString("displayName"), doc.getString("fullName")),
-                doc.getString("email"), doc.getString("role"),
-                FirestoreSupport.dateTime(doc.get("updatedAt"))))
-                .sorted(Comparator.comparing(DeactivatedAccountView::fullName,
-                        Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
-                .toList();
-    }
-
-    public void reactivate(String userId, String adminUserId) {
-        Firestore db = firebase.firestore();
-        FirestoreSupport.transact(db, tx -> {
-            DocumentReference user = db.collection(USERS).document(userId);
-            DocumentSnapshot snapshot = FirestoreSupport.await(tx.get(user));
-            if (!snapshot.exists()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The account no longer exists.");
-            if (Boolean.TRUE.equals(snapshot.getBoolean("active"))) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "This account is already active.");
-            }
-            tx.update(user, Map.of("active", true, "status", "ACTIVE",
-                    "updatedAt", FieldValue.serverTimestamp()));
-            Map<String, Object> audit = new HashMap<>();
-            audit.put("action", "ACCOUNT_REACTIVATED");
-            audit.put("targetUserId", userId);
-            audit.put("targetEmail", snapshot.getString("email"));
-            audit.put("actedBy", adminUserId);
-            audit.put("actedAt", FieldValue.serverTimestamp());
-            tx.create(db.collection(AUDIT).document(), audit);
-            return null;
-        });
-    }
-
     private AccountRequestRecord requirePending(DocumentSnapshot snapshot) {
         if (!snapshot.exists()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Account request was not found.");
         if (!"PENDING".equals(snapshot.getString("status"))) {
@@ -313,5 +261,4 @@ public class AccountRequestRepository {
     }
 
     private static String blankToNull(String value) { return value == null || value.isBlank() ? null : value.trim(); }
-    private static String firstNonBlank(String first, String fallback) { return first == null || first.isBlank() ? fallback : first; }
 }

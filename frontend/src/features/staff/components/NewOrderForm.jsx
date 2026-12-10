@@ -217,7 +217,7 @@ export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
                     <span className="font-semibold text-ink">{item.name}</span>
                     <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border ${selected ? 'border-brand bg-brand text-white' : 'border-slate-300'}`} aria-hidden="true">{selected && <Check size={12} />}</span>
                   </span>
-                  <span className="mt-1 text-xs text-slate-500">{item.category || 'Other'} \u00b7 {itemType.replaceAll('_', ' ')}</span>
+                  <span className="mt-1 text-xs text-slate-500">{item.category || 'Other'} · {itemType.replaceAll('_', ' ')}</span>
                   <span className="mt-3 flex items-baseline justify-between gap-2">
                     <span className="text-sm font-semibold tabular-nums text-brand-800">{formatPeso(item.pricePerUnit)}</span>
                     <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Per {billingUnit(itemType)}</span>
@@ -256,7 +256,7 @@ export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
         <div className="mt-5 space-y-3 border-t border-white/15 pt-4">
           <div className="flex justify-between gap-3 text-sm"><span className="min-w-0 truncate text-brand-100">{service ? `${service.name} \u00b7 ${type.replaceAll('_', ' ')}` : 'Select a service'}</span><span className="shrink-0 font-semibold tabular-nums">{formatPeso(estimate.serviceSubtotal)}</span></div>
           {billedAsMinimum && <p className="text-xs leading-5 text-brand-100/80">Billed as {formatKgValue(billedQuantity)} kg (minimum {formatKgValue(serviceMinimumKg)} kg).</p>}
-          {estimate.addOnLines.map((line, index) => <div key={`${line.addOnId}-${index}`} className="flex justify-between gap-3 text-sm"><span className="min-w-0 truncate text-brand-100">{line.name || 'Add-on'} \u00d7 {line.quantity || 0}</span><span className="shrink-0 font-semibold tabular-nums">{formatPeso(line.lineTotal)}</span></div>)}
+          {estimate.addOnLines.map((line, index) => <div key={`${line.addOnId}-${index}`} className="flex justify-between gap-3 text-sm"><span className="min-w-0 truncate text-brand-100">{line.name || 'Add-on'} × {line.quantity || 0}</span><span className="shrink-0 font-semibold tabular-nums">{formatPeso(line.lineTotal)}</span></div>)}
         </div>
         <p className="mt-4 text-xs leading-5 text-brand-100/80">Preview only. The server calculates the final total from the selected catalog prices.</p>
       </div>

@@ -60,3 +60,13 @@ export function reverseGeocode({ lat, lng }) {
   const params = new URLSearchParams({ lat, lng });
   return directoryFetch(`/api/public/shops/reverse-geocode?${params}`);
 }
+
+/**
+ * Forward geocodes a written address to lat/lng using the backend Nominatim proxy.
+ * @param {string} query
+ * @returns {Promise<{ latitude: number|null, longitude: number|null, displayName: string|null }>}
+ */
+export function forwardGeocode(query) {
+  const params = new URLSearchParams({ q: query });
+  return directoryFetch(`/api/public/shops/geocode?${params}`);
+}

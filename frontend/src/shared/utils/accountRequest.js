@@ -1,6 +1,6 @@
 export const RECENT_LOGIN_WINDOW_MS = 10 * 60 * 1000;
 
-const TYPE_LABELS = { DEACTIVATE: 'Deactivation', DELETE: 'Account deletion' };
+const TYPE_LABELS = { DELETE: 'Account deletion' };
 const STATUS_LABELS = { PENDING: 'Awaiting review', APPROVED: 'Approved', REJECTED: 'Rejected' };
 
 export function requestTypeLabel(type) {
@@ -18,8 +18,6 @@ export function isRecentLogin(lastSignInTime, nowMs = Date.now()) {
   return age >= 0 && age <= RECENT_LOGIN_WINDOW_MS;
 }
 
-export function accountRequestMessage(type) {
-  return type === 'DELETE'
-    ? 'Your account will be permanently deleted. Orders, payments and history are kept but no longer linked to you. This cannot be undone.'
-    : 'Your account will be disabled and you will be signed out. A platform administrator must reactivate it before you can sign in again.';
+export function accountRequestMessage() {
+  return 'Your account will be permanently deleted. Orders, payments and history are kept but no longer linked to you. This cannot be undone.';
 }

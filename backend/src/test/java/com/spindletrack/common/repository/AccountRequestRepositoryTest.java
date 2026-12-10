@@ -62,37 +62,10 @@ class AccountRequestRepositoryTest {
         fixture.tx.read(requestRef, fixture.snapshot(true, "status", "PENDING"));
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
-                () -> fixture.repository().submit(customer(), "DEACTIVATE", null));
+                () -> fixture.repository().submit(customer(), "DELETE", null));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
         assertTrue(fixture.tx.writes().isEmpty());
-    }
-
-    @Test
-    void deactivationUpdatesTheUserAndWritesAnAuditEntry() {
-        Fixture fixture = new Fixture();
-        DocumentReference requestRef = fixture.doc("accountRequests", "user-1");
-        DocumentReference userRef = fixture.doc("users", "user-1");
-        DocumentReference auditRef = fixture.newAuditRef();
-        fixture.tx.read(requestRef, fixture.snapshot(true, "status", "PENDING", "type", "DEACTIVATE",
-                        "email", "deleted@example.com", "role", "CUSTOMER"))
-                .read(userRef, fixture.snapshot(true));
-
-        fixture.repository().decideDeactivation("user-1", "admin-user");
-
-        List<OrderedTransactionFake.Write> writes = fixture.tx.writes();
-        assertEquals(3, writes.size());
-        assertEquals("update", writes.get(0).operation());
-        assertSame(userRef, writes.get(0).reference());
-        assertEquals(false, writes.get(0).data().get("active"));
-        assertEquals("DEACTIVATED", writes.get(0).data().get("status"));
-        assertEquals("update", writes.get(1).operation());
-        assertSame(requestRef, writes.get(1).reference());
-        assertEquals("APPROVED", writes.get(1).data().get("status"));
-        assertEquals("admin-user", writes.get(1).data().get("decidedBy"));
-        assertEquals("create", writes.get(2).operation());
-        assertSame(auditRef, writes.get(2).reference());
-        assertEquals("ACCOUNT_DEACTIVATED", writes.get(2).data().get("action"));
     }
 
     @Test
