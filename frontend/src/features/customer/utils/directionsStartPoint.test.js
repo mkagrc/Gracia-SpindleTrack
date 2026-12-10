@@ -3,86 +3,105 @@ import test from 'node:test';
 import {
   DIRECTIONS_MESSAGES,
   DIRECTIONS_PROFILE_PATH,
-  chooseDirectionsStartPoint,
+  afterDirectionsGps,
+  createDirectionsProfileCache,
   currentGpsPosition,
+  currentLocationStart,
+  directionsPlan,
   savedAddressStartPoint,
+  savedDirectionsHref,
 } from './directionsStartPoint.js';
 
 const GPS = { coords: { latitude: 10.3772, longitude: 123.9578 } };
 const SAVED = { latitude: 10.3157, longitude: 123.8854 };
+const SHOP = { shopId: 's1', name: 'Wash Hub', latitude: 10.2965, longitude: 123.9012 };
 
 function profileWith(locationPrecision) {
   return { ...SAVED, locationPrecision };
 }
 
-test('GPS success uses the current location without reading the profile', async () => {
-  let profileReads = 0;
-  const start = await chooseDirectionsStartPoint({
-    position: GPS,
-    signedIn: true,
-    fetchProfile: async () => { profileReads += 1; return profileWith('ADDRESS'); },
-  });
-  assert.deepEqual(start, {
-    origin: { latitude: 10.3772, longitude: 123.9578 },
-    message: DIRECTIONS_MESSAGES.CURRENT,
-  });
-  assert.equal(profileReads, 0);
-});
-
-test('GPS denied falls back to an ADDRESS or BARANGAY profile location', async () => {
+test('a saved pin is used first for ADDRESS and BARANGAY precision', () => {
   for (const precision of ['ADDRESS', 'BARANGAY']) {
-    const start = await chooseDirectionsStartPoint({
-      position: null,
-      signedIn: true,
-      fetchProfile: async () => profileWith(precision),
-    });
-    assert.deepEqual(start, { origin: SAVED, message: DIRECTIONS_MESSAGES.SAVED });
+    const plan = directionsPlan({ signedIn: true, location: profileWith(precision), precision });
+    assert.equal(plan.mode, 'saved');
+    assert.deepEqual(plan.origin, SAVED);
+    assert.equal(plan.message, DIRECTIONS_MESSAGES.SAVED);
   }
 });
 
-test('GPS denied with CITY precision labels the saved address as approximate', async () => {
-  const start = await chooseDirectionsStartPoint({
-    position: null,
-    signedIn: true,
-    fetchProfile: async () => profileWith('CITY'),
-  });
-  assert.deepEqual(start, { origin: SAVED, message: DIRECTIONS_MESSAGES.APPROXIMATE });
+test('CITY precision labels the saved address as approximate', () => {
+  const plan = directionsPlan({ signedIn: true, location: profileWith('CITY'), precision: 'city' });
+  assert.equal(plan.mode, 'saved');
+  assert.deepEqual(plan.origin, SAVED);
+  assert.equal(plan.message, DIRECTIONS_MESSAGES.APPROXIMATE);
 });
 
-test('GPS denied with NONE or no saved pin asks for a profile address', async () => {
-  for (const profile of [profileWith('NONE'), { latitude: null, longitude: null, locationPrecision: 'ADDRESS' }, null]) {
-    const start = await chooseDirectionsStartPoint({
-      position: null,
-      signedIn: true,
-      fetchProfile: async () => profile,
-    });
-    assert.deepEqual(start, {
-      origin: null,
-      message: DIRECTIONS_MESSAGES.SET_ADDRESS,
-      profilePath: DIRECTIONS_PROFILE_PATH,
-    });
-  }
+test('an unknown precision still uses the saved pin with the plain label', () => {
+  const plan = directionsPlan({ signedIn: true, location: SAVED, precision: '' });
+  assert.equal(plan.mode, 'saved');
+  assert.equal(plan.message, DIRECTIONS_MESSAGES.SAVED);
 });
 
-test('a failed profile read is treated as no saved location', async () => {
-  const start = await chooseDirectionsStartPoint({
-    position: null,
-    signedIn: true,
-    fetchProfile: async () => { throw new Error('offline'); },
-  });
-  assert.equal(start.origin, null);
-  assert.equal(start.message, DIRECTIONS_MESSAGES.SET_ADDRESS);
+test('no saved pin (or NONE) falls back to GPS', () => {
+  assert.equal(directionsPlan({ signedIn: true, location: null }).mode, 'gps');
+  assert.equal(directionsPlan({ signedIn: true, location: profileWith('NONE'), precision: 'NONE' }).mode, 'gps');
+  assert.equal(directionsPlan({ signedIn: true, location: { latitude: null, longitude: null } }).mode, 'gps');
+  const current = currentLocationStart(GPS);
+  assert.equal(current.mode, 'current');
+  assert.equal(current.message, DIRECTIONS_MESSAGES.CURRENT);
 });
 
-test('visitors keep the no-saved-location behavior without reading a profile', async () => {
-  let profileReads = 0;
-  const start = await chooseDirectionsStartPoint({
-    position: null,
-    signedIn: false,
-    fetchProfile: async () => { profileReads += 1; return profileWith('ADDRESS'); },
+test('GPS denial without a saved pin prompts for the profile address', () => {
+  const denied = afterDirectionsGps(directionsPlan({ signedIn: true, location: null }), null);
+  assert.equal(denied.mode, 'none');
+  assert.equal(denied.message, DIRECTIONS_MESSAGES.SET_ADDRESS);
+  assert.equal(denied.profilePath, DIRECTIONS_PROFILE_PATH);
+  assert.equal(DIRECTIONS_PROFILE_PATH, '/profile');
+});
+
+test('GPS denial keeps an available saved pin', () => {
+  const savedPlan = directionsPlan({ signedIn: true, location: profileWith('ADDRESS'), precision: 'ADDRESS' });
+  const denied = afterDirectionsGps(savedPlan, null);
+  assert.equal(denied.mode, 'saved');
+  assert.equal(denied.message, DIRECTIONS_MESSAGES.GPS_FAILED);
+});
+
+test('the saved-pin anchor href is ready synchronously before any click', () => {
+  const plan = directionsPlan({ signedIn: true, location: profileWith('ADDRESS'), precision: 'ADDRESS' });
+  const href = savedDirectionsHref(SHOP, plan);
+  assert.match(href, /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1/);
+  assert.ok(href.includes(`destination=${SHOP.latitude},${SHOP.longitude}`));
+  assert.ok(href.includes(`origin=${SAVED.latitude},${SAVED.longitude}`));
+});
+
+test('signed-out visitors get a destination-only href', () => {
+  const href = savedDirectionsHref(SHOP, directionsPlan({ signedIn: false }));
+  assert.ok(href.includes(`destination=${SHOP.latitude},${SHOP.longitude}`));
+  assert.equal(href.includes('origin='), false);
+});
+
+test('the profile cache performs at most one read per signed-in session', async () => {
+  let calls = 0;
+  const cache = createDirectionsProfileCache(async () => {
+    calls += 1;
+    return profileWith('CITY');
   });
-  assert.deepEqual(start, { origin: null, message: '' });
-  assert.equal(profileReads, 0);
+  const session = { userId: 'u1', role: 'CUSTOMER' };
+  const [first, second] = await Promise.all([cache.load(session), cache.load(session)]);
+  await cache.load(session);
+  assert.equal(calls, 1);
+  assert.equal(first.locationPrecision, 'CITY');
+  assert.equal(second.locationPrecision, 'CITY');
+  assert.equal(cache.get(session).locationPrecision, 'CITY');
+});
+
+test('a failed profile read is cached and still resolves once', async () => {
+  let calls = 0;
+  const cache = createDirectionsProfileCache(async () => { calls += 1; throw new Error('offline'); });
+  const session = { userId: 'u2' };
+  assert.equal(await cache.load(session), null);
+  assert.equal(await cache.load(session), null);
+  assert.equal(calls, 1);
 });
 
 test('savedAddressStartPoint ignores NONE and missing pins', () => {

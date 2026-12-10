@@ -4,7 +4,7 @@
  *   /shops          → ShopListPage
  *   /shops/:shopId  → ShopDetailPage
  */
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, ChevronRight, Clock, LoaderCircle,
@@ -26,11 +26,13 @@ import { groupServicesByCategory, serviceUnitLabel } from '@shared/utils/shopDet
 import { DAY_SHORT, formatClock, normalizeSchedule, shopOpenNow, todayLabel, weeklyHours } from '@shared/utils/openHours.js';
 import {
   DIRECTIONS_MESSAGES,
-  DIRECTIONS_PROFILE_PATH,
-  chooseDirectionsStartPoint,
+  afterDirectionsGps,
+  createDirectionsProfileCache,
   currentGpsPosition,
-  finishDirectionsTab,
-  reserveDirectionsTab,
+  directionsPlan,
+  normalizePrecision,
+  openDirectionsTab,
+  savedDirectionsHref,
 } from '@features/customer/utils/directionsStartPoint.js';
 
 const ShopDirectoryMap = lazy(() => import('@features/welcome/components/ShopDirectoryMap.jsx'));
@@ -82,6 +84,90 @@ const detailCache = new Map();
 
 const readProfileLocation = () => api.get('/api/me/profile').then(({ data }) => data);
 
+/* One profile read per signed-in session: it supplies locationPrecision (and a
+   saved pin when the session payload has none) without polling. */
+const directionsProfiles = createDirectionsProfileCache(readProfileLocation);
+
+function useDirectionsProfile(session) {
+  const signedIn = Boolean(session);
+  const sessionKey = session?.userId || '';
+  const [profile, setProfile] = useState(undefined);
+
+  useEffect(() => {
+    if (!signedIn) { setProfile(undefined); return undefined; }
+    let active = true;
+    setProfile(undefined);
+    directionsProfiles.load(session).then((data) => { if (active) setProfile(data || null); });
+    return () => { active = false; };
+  }, [signedIn, sessionKey]);
+
+  return useMemo(() => {
+    if (!signedIn) return { signedIn: false, location: null, precision: '', ensureProfile: null };
+    const loaded = profile !== undefined;
+    return {
+      signedIn: true,
+      location: loaded ? (profile || session) : session,
+      precision: loaded ? normalizePrecision(profile?.locationPrecision) : '',
+      ensureProfile: () => directionsProfiles.load(session),
+    };
+  }, [signedIn, profile, sessionKey, session]);
+}
+
+function useDirectionsStart(shop, directions) {
+  const plan = directionsPlan(directions);
+  const [gps, setGps] = useState({ status: 'idle', message: '', href: '', profilePath: '' });
+  const shopKey = shop?.shopId || '';
+
+  useEffect(() => {
+    setGps({ status: 'idle', message: '', href: '', profilePath: '' });
+  }, [shopKey]);
+
+  const runGps = async ({ ignoreSaved = false } = {}) => {
+    if (gps.status === 'loading') return;
+    setGps({ status: 'loading', message: '', href: '', profilePath: '' });
+    const profile = await directions.ensureProfile?.();
+    const resolved = profile
+      ? directionsPlan({
+        signedIn: true,
+        location: profile,
+        precision: normalizePrecision(profile.locationPrecision),
+      })
+      : plan;
+    if (!ignoreSaved && resolved.mode === 'saved') {
+      setGps({ status: 'idle', message: '', href: '', profilePath: '' });
+      return;
+    }
+    const outcome = afterDirectionsGps(ignoreSaved ? plan : resolved, await currentGpsPosition());
+    if (outcome.mode === 'current') {
+      const href = buildDirectionsUrl(shop, outcome.origin);
+      const opened = openDirectionsTab(href);
+      setGps({ status: opened ? 'opened' : 'blocked', message: outcome.message, href, profilePath: '' });
+      return;
+    }
+    setGps({ status: 'failed', message: outcome.message, href: '', profilePath: outcome.profilePath || '' });
+  };
+
+  const href = plan.mode === 'saved'
+    ? savedDirectionsHref(shop, plan)
+    : plan.mode === 'guest'
+      ? buildDirectionsUrl(shop)
+      : gps.href;
+
+  const message = plan.mode === 'saved'
+    ? (gps.status === 'idle' || gps.status === 'loading' ? plan.message : gps.message)
+    : gps.message;
+
+  return {
+    plan,
+    href,
+    message,
+    profilePath: gps.profilePath,
+    busy: gps.status === 'loading',
+    blocked: gps.status === 'blocked',
+    runGps,
+  };
+}
+
 function useShopDetails(shops) {
   const [, setVersion] = useState(0);
   const ids = (shops || []).map((shop) => shop.shopId).filter(Boolean).join('|');
@@ -118,29 +204,16 @@ function ErrorMessage({ message, onRetry }) {
 
 /* ── directory list ───────────────────────────────────────────────────────── */
 
-function ShopCard({ shop, details, selected, onHover, onLeave, signedIn = false, fetchProfile = null }) {
+function ShopCard({ shop, details, selected, onHover, onLeave, directions }) {
   const dist = distanceLabel(shop.distanceKm);
   const locationText = formatMunicipalityProvince(shop);
   const price = startingPriceFromServices(details?.services);
   const openState = shopOpenNow(details?.openHours);
   const pinIssue = phCoordinateIssue(shop.latitude, shop.longitude);
-  const directionsUrl = buildDirectionsUrl(shop);
+  const start = useDirectionsStart(shop, directions);
+  const directionsAvailable = Boolean(buildDirectionsUrl(shop));
   const ratingCount = Number(shop.ratingCount) || 0;
   const ratingAverage = Number(shop.ratingAverage) || 0;
-  const [directions, setDirections] = useState({ message: '', busy: false });
-
-  const startDirections = async () => {
-    if (directions.busy) return;
-    setDirections({ message: '', busy: true });
-    const tab = reserveDirectionsTab();
-    const start = await chooseDirectionsStartPoint({
-      position: await currentGpsPosition(),
-      signedIn,
-      fetchProfile,
-    });
-    finishDirectionsTab(tab, start.origin || !signedIn ? buildDirectionsUrl(shop, start.origin) : '');
-    setDirections({ message: start.message, busy: false });
-  };
   return (
     <div
       className={`shop-card group ${selected ? 'is-selected' : ''}`}
@@ -200,25 +273,53 @@ function ShopCard({ shop, details, selected, onHover, onLeave, signedIn = false,
           </div>
         </div>
       </Link>
-      {directionsUrl && (
+      {directionsAvailable && (
         <div className="shop-card-footer">
           <div className="flex min-w-0 flex-col items-start gap-1">
-            <button
-              type="button"
-              onClick={startDirections}
-              disabled={directions.busy}
-              className="shop-card-directions disabled:opacity-60"
-              title={hasExactLocation(shop) ? 'Open driving directions' : 'Directions use the shop address; the pin is not set'}
-            >
-              <Navigation size={13} aria-hidden="true" />
-              Directions
-            </button>
-            {directions.message && (
+            {start.plan.mode === 'gps' ? (
+              <button
+                type="button"
+                onClick={() => { void start.runGps(); }}
+                disabled={start.busy}
+                className="shop-card-directions cursor-pointer bg-white disabled:opacity-60"
+                title={hasExactLocation(shop) ? 'Open driving directions' : 'Directions use the shop address; the pin is not set'}
+              >
+                {start.busy ? <LoaderCircle size={13} className="animate-spin" aria-hidden="true" /> : <Navigation size={13} aria-hidden="true" />}
+                Get directions
+              </button>
+            ) : (
+              <a
+                href={start.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shop-card-directions"
+                title={hasExactLocation(shop) ? 'Open driving directions' : 'Directions use the shop address; the pin is not set'}
+              >
+                <Navigation size={13} aria-hidden="true" />
+                Get directions
+              </a>
+            )}
+            {start.blocked && start.href && (
+              <a href={start.href} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[#1D4ED8] underline underline-offset-2">
+                {DIRECTIONS_MESSAGES.OPEN}
+              </a>
+            )}
+            {start.message && (
               <span className="text-[11px] font-medium leading-4 text-slate-500">
-                {directions.message === DIRECTIONS_MESSAGES.SET_ADDRESS
-                  ? <>Set your address in your <Link to={DIRECTIONS_PROFILE_PATH} className="font-semibold text-[#1D4ED8] underline underline-offset-2">profile</Link></>
-                  : directions.message}
+                {start.profilePath
+                  ? <>Set your address in your <Link to={start.profilePath} className="font-semibold text-[#1D4ED8] underline underline-offset-2">profile</Link></>
+                  : start.message}
               </span>
+            )}
+            {start.plan.mode === 'saved' && (
+              <button
+                type="button"
+                onClick={() => { void start.runGps({ ignoreSaved: true }); }}
+                disabled={start.busy}
+                className="text-[11px] font-semibold text-[#1D4ED8] underline underline-offset-2 disabled:opacity-60"
+              >
+                {start.busy ? DIRECTIONS_MESSAGES.BUSY : DIRECTIONS_MESSAGES.USE_CURRENT}
+              </button>
             )}
           </div>
           {!hasExactLocation(shop) && <span className="shop-card-directions-hint">Approximate location</span>}
@@ -254,7 +355,7 @@ function HowItWorks() {
 
 export function ShopListPage() {
   const { session } = useAuth();
-  const directionsProfile = session ? readProfileLocation : null;
+  const directions = useDirectionsProfile(session);
   const [searchParams] = useSearchParams();
   const appliedUrlSearch = useRef(false);
   const [query, setQuery] = useState('');
@@ -449,9 +550,7 @@ export function ShopListPage() {
     onSelect: (shopId) => setSelectedShopId((current) => current === shopId ? null : shopId),
     onView: (shopId) => navigate(`/shops/${shopId}`),
     userCoords: callerCoords,
-    directionsSignedIn: Boolean(session),
-    fetchProfile: directionsProfile,
-    onProfile: () => navigate(DIRECTIONS_PROFILE_PATH),
+    directions,
   };
 
   return (
@@ -561,7 +660,7 @@ export function ShopListPage() {
                           <ShopCard
                             key={shop.shopId}
                             shop={shop}
-                            details={getDetails(shop.shopId)} signedIn={Boolean(session)} fetchProfile={directionsProfile}
+                            details={getDetails(shop.shopId)} directions={directions}
                             selected={selectedShopId === shop.shopId}
                             onHover={() => setHoveredShopId(shop.shopId)}
                             onLeave={() => setHoveredShopId(null)}
@@ -582,7 +681,7 @@ export function ShopListPage() {
                             <ShopCard
                               key={shop.shopId}
                               shop={shop}
-                              details={getDetails(shop.shopId)} signedIn={Boolean(session)} fetchProfile={directionsProfile}
+                              details={getDetails(shop.shopId)} directions={directions}
                               selected={selectedShopId === shop.shopId}
                               onHover={() => setHoveredShopId(shop.shopId)}
                               onLeave={() => setHoveredShopId(null)}
@@ -620,7 +719,7 @@ export function ShopListPage() {
                         <ShopCard
                           key={shop.shopId}
                           shop={shop}
-                          details={getDetails(shop.shopId)} signedIn={Boolean(session)} fetchProfile={directionsProfile}
+                          details={getDetails(shop.shopId)} directions={directions}
                           selected={selectedShopId === shop.shopId}
                           onHover={() => setHoveredShopId(shop.shopId)}
                           onLeave={() => setHoveredShopId(null)}
@@ -852,13 +951,13 @@ function ReviewsPanel({ shopId }) {
 
 function ShopDetailPage() {
   const { session } = useAuth();
-  const navigate = useNavigate();
   const { shopId } = useParams();
   const [shop, setShop] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('services');
-  const [directions, setDirections] = useState({ message: '', busy: false });
+  const directionsContext = useDirectionsProfile(session);
+  const shopDirections = useDirectionsStart(shop, directionsContext);
 
   useEffect(() => {
     let active = true;
@@ -910,22 +1009,8 @@ function ShopDetailPage() {
   const hasCoords = isValidPhCoordinate(shop.latitude, shop.longitude);
   const hasAddress = Boolean(shop.address || shop.municipality);
   const directionsUrl = buildDirectionsUrl(shop) || null;
-  const directionsProfile = session ? readProfileLocation : null;
   const telHref = shop.contactNumber ? `tel:${String(shop.contactNumber).replace(/[^\d+]/g, '')}` : null;
   const areaLabel = formatMunicipalityProvince(shop);
-
-  const startDirections = async () => {
-    if (directions.busy) return;
-    setDirections({ message: '', busy: true });
-    const tab = reserveDirectionsTab();
-    const start = await chooseDirectionsStartPoint({
-      position: await currentGpsPosition(),
-      signedIn: Boolean(session),
-      fetchProfile: directionsProfile,
-    });
-    finishDirectionsTab(tab, start.origin || !session ? buildDirectionsUrl(shop, start.origin) : '');
-    setDirections({ message: start.message, busy: false });
-  };
   const serviceGroups = groupServicesByCategory(shop.services);
   const addOns = (Array.isArray(shop.addOns) ? shop.addOns : []).filter((item) => item && item.active !== false);
   const schedule = normalizeSchedule(shop.openHours);
@@ -1093,7 +1178,7 @@ function ShopDetailPage() {
                   {hasCoords && (
                     <div className="overflow-hidden rounded-2xl lg:hidden" style={{ height: 260 }}>
                       <Suspense fallback={<div className="h-full w-full bg-slate-100" aria-hidden="true" />}>
-                        <ShopDirectoryMap shops={[shop]} directionsSignedIn={Boolean(session)} fetchProfile={directionsProfile} onProfile={() => navigate(DIRECTIONS_PROFILE_PATH)} />
+                        <ShopDirectoryMap shops={[shop]} directions={directionsContext} />
                       </Suspense>
                     </div>
                   )}
@@ -1112,7 +1197,7 @@ function ShopDetailPage() {
               <div className="map-card-body min-h-[300px] flex-1">
                 {hasCoords ? (
                   <Suspense fallback={<div className="h-full w-full bg-slate-100" aria-hidden="true" />}>
-                    <ShopDirectoryMap shops={[shop]} directionsSignedIn={Boolean(session)} fetchProfile={directionsProfile} onProfile={() => navigate(DIRECTIONS_PROFILE_PATH)} style={{ minHeight: 300 }} />
+                    <ShopDirectoryMap shops={[shop]} directions={directionsContext} style={{ minHeight: 300 }} />
                   </Suspense>
                 ) : (
                   <div className="grid h-full min-h-[300px] place-items-center bg-white p-8 text-center">
@@ -1133,14 +1218,20 @@ function ShopDetailPage() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {directionsUrl ? (
-                    <button
-                      type="button"
-                      onClick={startDirections}
-                      disabled={directions.busy}
-                      className="btn-customer min-h-10 rounded-full px-4 text-sm disabled:opacity-60"
-                    >
-                      <Navigation size={15} aria-hidden="true" />Get directions
-                    </button>
+                    shopDirections.plan.mode === 'gps' ? (
+                      <button
+                        type="button"
+                        onClick={() => { void shopDirections.runGps(); }}
+                        disabled={shopDirections.busy}
+                        className="btn-customer min-h-10 rounded-full px-4 text-sm disabled:opacity-60"
+                      >
+                        {shopDirections.busy ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" /> : <Navigation size={15} aria-hidden="true" />}Get directions
+                      </button>
+                    ) : (
+                      <a href={shopDirections.href} target="_blank" rel="noopener noreferrer" className="btn-customer min-h-10 rounded-full px-4 text-sm">
+                        <Navigation size={15} aria-hidden="true" />Get directions
+                      </a>
+                    )
                   ) : (
                     <span className="btn-customer min-h-10 cursor-not-allowed rounded-full px-4 text-sm opacity-60"><Navigation size={15} aria-hidden="true" />Get directions</span>
                   )}
@@ -1150,12 +1241,27 @@ function ShopDetailPage() {
                     </a>
                   )}
                 </div>
-                {directions.message && (
+                {shopDirections.blocked && shopDirections.href && (
+                  <a href={shopDirections.href} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#1D4ED8] underline underline-offset-2">
+                    {DIRECTIONS_MESSAGES.OPEN}
+                  </a>
+                )}
+                {shopDirections.message && (
                   <p className="text-xs font-medium text-slate-500">
-                    {directions.message === DIRECTIONS_MESSAGES.SET_ADDRESS
-                      ? <>Set your address in your <Link to={DIRECTIONS_PROFILE_PATH} className="font-semibold text-[#1D4ED8] underline underline-offset-2">profile</Link></>
-                      : directions.message}
+                    {shopDirections.profilePath
+                      ? <>Set your address in your <Link to={shopDirections.profilePath} className="font-semibold text-[#1D4ED8] underline underline-offset-2">profile</Link></>
+                      : shopDirections.message}
                   </p>
+                )}
+                {shopDirections.plan.mode === 'saved' && (
+                  <button
+                    type="button"
+                    onClick={() => { void shopDirections.runGps({ ignoreSaved: true }); }}
+                    disabled={shopDirections.busy}
+                    className="self-start text-xs font-semibold text-[#1D4ED8] underline underline-offset-2 disabled:opacity-60"
+                  >
+                    {shopDirections.busy ? DIRECTIONS_MESSAGES.BUSY : DIRECTIONS_MESSAGES.USE_CURRENT}
+                  </button>
                 )}
                 {directionsUrl && !hasCoords && (
                   <p className="text-xs font-medium text-amber-700">Exact map location not set by the shop; directions may be approximate.</p>

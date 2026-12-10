@@ -15,6 +15,8 @@ import {
 } from '@shared/services/emailVerificationAuth.js';
 import { postAuthDestination, takeInvitationReturn } from '@shared/utils/invitationReturn.js';
 import {
+  PUBLIC_DIRECTORY_LABEL,
+  PUBLIC_DIRECTORY_PATH,
   WELCOME_AUTH_LABEL,
   WELCOME_AUTH_PATH,
   authModeFromPath,
@@ -77,6 +79,9 @@ function MarketingHeader() {
         <div className="flex min-w-0 items-center gap-8">
           <Brand />
           <nav aria-label="Welcome navigation" className="marketing-nav hidden md:flex">
+            <Link to={PUBLIC_DIRECTORY_PATH} className="marketing-nav-link">
+              {PUBLIC_DIRECTORY_LABEL}
+            </Link>
             {MARKETING_LINKS.map((link) => (
               <a
                 key={link.id}
@@ -108,6 +113,9 @@ function MarketingHeader() {
         </div>
       </div>
       <div id="marketing-mobile-menu" className={`marketing-mobile-panel md:hidden ${open ? 'is-open' : ''}`}>
+        <Link to={PUBLIC_DIRECTORY_PATH} className="marketing-mobile-link" onClick={() => setOpen(false)}>
+          {PUBLIC_DIRECTORY_LABEL}
+        </Link>
         {MARKETING_LINKS.map((link) => (
           <a key={link.id} href={`#${link.id}`} onClick={(event) => jump(event, link.id)} className="marketing-mobile-link">
             {link.label}
