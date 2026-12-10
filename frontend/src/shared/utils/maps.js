@@ -3,7 +3,7 @@
  * Shop coordinates are the source of truth; the formatted address is only a
  * fallback when the shop has no exact pin yet.
  */
-import { fullShopAddress, isValidPhCoordinate } from '@shared/utils/philippines.js';
+import { fullShopAddress, isValidPhCoordinate } from './philippines.js';
 
 export const DIRECTIONS_APPROXIMATE_HINT =
   'Exact map location not set by the shop; directions may be approximate.';
@@ -17,14 +17,30 @@ export function hasExactLocation(shop) {
   return Boolean(shop) && isValidPhCoordinate(shop.latitude, shop.longitude);
 }
 
-export function buildDirectionsUrl(shop) {
+const toNumber = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+/** Accepts either { latitude, longitude } (session/profile) or { lat, lng }. */
+function originCoordinate(origin) {
+  if (!origin) return null;
+  const lat = toNumber(origin.latitude ?? origin.lat);
+  const lng = toNumber(origin.longitude ?? origin.lng);
+  return isValidPhCoordinate(lat, lng) ? `${lat},${lng}` : null;
+}
+
+export function buildDirectionsUrl(shop, origin = null) {
   if (!shop) return '';
+  const originParam = originCoordinate(origin);
+  const suffix = `${originParam ? `&origin=${originParam}` : ''}&travelmode=driving`;
   if (hasExactLocation(shop)) {
-    return `https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}&travelmode=driving`;
+    return `https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}${suffix}`;
   }
   const address = formatShopAddress(shop);
   return address
-    ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}&travelmode=driving`
+    ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}${suffix}`
     : '';
 }
 

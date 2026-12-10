@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  BadgeCheck, Check, Clock3, Eye, EyeOff, KeyRound, LoaderCircle, Mail, MapPin, Phone, Save, ShieldCheck, UserRound, X,
+  BadgeCheck, Check, Clock3, Eye, EyeOff, KeyRound, LoaderCircle, Mail, MapPin, Phone, Save, ShieldAlert,
+  ShieldCheck, UserRound, UserX, X,
 } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import { useAuth } from '@shared/services/AuthContext.jsx';
+import { getMyAccountRequest, submitAccountRequest } from '@shared/services/accountRequests.js';
+import { accountRequestMessage, isRecentLogin, requestStatusLabel, requestTypeLabel } from '@shared/utils/accountRequest.js';
 import Toast from '@shared/components/Toast.jsx';
 import { Card } from '@shared/components/BentoUI.jsx';
 import {
@@ -13,6 +16,19 @@ import {
   isEmailPasswordUser,
   validateNewPassword,
 } from '@shared/services/passwordAuth.js';
+import { initialsFor } from '@shared/utils/initialsAvatar.js';
+import CustomerAddressFields, { EMPTY_CUSTOMER_ADDRESS } from '@shared/components/CustomerAddressFields.jsx';
+import { forwardGeocode } from '@shared/services/publicShopDirectory.js';
+import {
+  APPROXIMATE_LOCATION_NOTE,
+  composeCustomerAddress,
+  resolveProfileCoordinates,
+  splitCustomerAddress,
+} from '@shared/utils/customerAddress.js';
+import { validateProfileDraft } from '@shared/utils/profileDraft.js';
+import { normalizePhilippineMobile } from '@shared/utils/philippineMobile.js';
+import { buildViewOnMapUrl } from '@shared/utils/maps.js';
+import { isValidPhCoordinate } from '@shared/utils/philippines.js';
 
 const inputClass = 'field-input mt-1.5';
 const prettyRole = (role) =>
@@ -28,8 +44,6 @@ const displayDateTime = (value) => {
     ? 'Not available'
     : new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short' }).format(parsed);
 };
-const initialOf = (value) => (value || 'A').trim().charAt(0).toUpperCase();
-
 const ROLE_EYEBROW = {
   PLATFORM_ADMIN: 'Platform administration',
   OWNER: 'Owner workspace',
@@ -232,12 +246,121 @@ function ChangePasswordModal({ firebaseUser, onClose, onSuccess }) {
   );
 }
 
+// ── Account deletion request dialog ──────────────────────────────────────────
+function AccountRequestDialog({ emailPassword, recentLogin, onCancel, onSubmit }) {
+  const [reason, setReason] = useState('');
+  const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const needsPassword = emailPassword;
+  const needsRecentLogin = !emailPassword;
+  const blocked = needsRecentLogin && !recentLogin;
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (blocked) {
+      setError('For your security, sign out and sign in again before deleting your account.');
+      return;
+    }
+    if (needsPassword && !password) {
+      setError('Enter your password to continue.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await onSubmit({ type: 'DELETE', reason: reason.trim() || null, password: password || null });
+    } catch (failure) {
+      setError(apiErrorMessage(failure, 'The account request could not be submitted.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="profile-modal-backdrop"
+      onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) onCancel(); }}
+    >
+      <form
+        onSubmit={submit}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="account-request-title"
+        className="profile-modal"
+      >
+        <div className="profile-modal-head">
+          <span className="profile-modal-icon" aria-hidden="true"><ShieldAlert size={19} /></span>
+          <div className="min-w-0 flex-1">
+            <h2 id="account-request-title" className="text-lg font-bold text-[#0A1F3C]">
+              Request account deletion
+            </h2>
+            <p className="mt-0.5 text-xs leading-5 text-slate-500">A platform administrator reviews every request.</p>
+          </div>
+          <button type="button" onClick={onCancel} disabled={busy} aria-label="Close account request dialog" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600">
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="profile-modal-body space-y-4">
+          <p className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm leading-6 text-rose-900">{accountRequestMessage()}</p>
+          {needsPassword && (
+            <PasswordField
+              id="deletion-password"
+              label="Confirm your password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="current-password"
+              visible={visible}
+              onToggle={() => setVisible((current) => !current)}
+            />
+          )}
+          {needsRecentLogin && !recentLogin && (
+            <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">You signed in a while ago. Sign out and sign in again, then retry the deletion request.</p>
+          )}
+          {needsRecentLogin && recentLogin && (
+            <p className="text-xs text-slate-500">You signed in recently, so no password re-entry is needed.</p>
+          )}
+          <label className="block text-sm font-medium text-slate-700">
+            Reason (optional)
+            <textarea
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              maxLength={500}
+              rows={3}
+              placeholder="Tell the administrator why you are leaving…"
+              className="field-input mt-1.5"
+            />
+            <span className="mt-1 block text-right text-xs text-slate-500">{reason.length}/500</span>
+          </label>
+          {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+        </div>
+
+        <div className="profile-modal-footer">
+          <button type="button" onClick={onCancel} disabled={busy} className="btn-secondary min-h-11 px-4 text-sm">Cancel</button>
+          <button
+            type="submit"
+            disabled={busy || blocked}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}
+            {busy ? 'Submitting…' : 'Submit request'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function ProfilePage() {
-  const { session, firebaseUser, syncSession } = useAuth();
+  const { session, firebaseUser, syncSession, reauthenticateAccount } = useAuth();
   const [searchParams] = useSearchParams();
   const [profile, setProfile] = useState(null);
-  const [form, setForm] = useState({ fullName: '', mobileNumber: '', address: '' });
+  const [form, setForm] = useState({
+    fullName: '', mobileNumber: '', ...EMPTY_CUSTOMER_ADDRESS, latitude: null, longitude: null,
+  });
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -245,6 +368,8 @@ export default function ProfilePage() {
   const [toast, setToast] = useState(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [stats, setStats] = useState(null);
+  const [accountRequest, setAccountRequest] = useState(null);
+  const [requestType, setRequestType] = useState(null);
 
   const changePasswordRequested = searchParams.get('changePassword') === '1';
   const isAdmin = session?.role === 'PLATFORM_ADMIN';
@@ -294,11 +419,16 @@ export default function ProfilePage() {
     api.get('/api/me/profile')
       .then(({ data }) => {
         if (!active) return;
+        const savedAddress = splitCustomerAddress(data?.address || '');
         setProfile(data || {});
         setForm({
           fullName: data?.fullName || data?.name || session?.fullName || '',
           mobileNumber: data?.mobileNumber || data?.phone || '',
-          address: data?.address || '',
+          ...savedAddress,
+          latitude: data?.latitude ?? null,
+          longitude: data?.longitude ?? null,
+          gps: null,
+          addressAtGps: null,
         });
       })
       .catch((reason) => {
@@ -308,31 +438,75 @@ export default function ProfilePage() {
     return () => { active = false; };
   }, [session?.fullName]);
 
+  useEffect(() => {
+    let active = true;
+    getMyAccountRequest()
+      .then((data) => { if (active) setAccountRequest(data); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const submitAccountRequestForm = async ({ reason, password }) => {
+    if (password) await reauthenticateAccount(password);
+    const created = await submitAccountRequest({ type: 'DELETE', reason });
+    setAccountRequest(created);
+    setRequestType(null);
+    setToast({
+      type: 'success',
+      message: 'Deletion request submitted. A platform administrator will review it.',
+    });
+  };
+
   const update = (key) => (e) => setForm((cur) => ({ ...cur, [key]: e.target.value }));
 
   const save = async (e) => {
     e.preventDefault();
     const fullName = form.fullName.trim();
-    const mobileNumber = form.mobileNumber.trim();
-    const address = form.address.trim();
-    if (!fullName) { setError('Full name is required.'); return; }
-    if (mobileNumber) {
-      const digits = mobileNumber.replace(/\D/g, '');
-      if (!/^[0-9+()\s-]+$/.test(mobileNumber) || digits.length < 7 || digits.length > 15) {
-        setError('Enter a valid mobile number (7 to 15 digits).');
-        return;
-      }
-    }
+    const address = composeCustomerAddress(form);
+    const mobileNumber = form.mobileNumber.trim() ? normalizePhilippineMobile(form.mobileNumber) : '';
+    const validation = validateProfileDraft({ fullName, mobileNumber, address });
+    if (validation) { setError(validation); return; }
+    if (address && !form.street.trim()) { setError('Street / Barangay is required.'); return; }
     setSaving(true); setError('');
+    const coordinates = await resolveProfileCoordinates({
+      address,
+      street: form.street,
+      municipality: form.municipality,
+      province: form.province,
+      gps: form.gps,
+      addressAtGps: form.addressAtGps,
+      geocode: forwardGeocode,
+    });
     try {
-      const { data } = await api.put('/api/me/profile', { fullName, mobileNumber, address });
-      setForm({ fullName, mobileNumber, address });
-      setProfile(data || { ...profile, fullName, mobileNumber, address });
+      const { data } = await api.put('/api/me/profile', {
+        fullName,
+        mobileNumber,
+        address,
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
+        locationPrecision: coordinates.locationPrecision,
+      });
+      const savedFields = splitCustomerAddress(data?.address ?? address);
+      const saved = {
+        fullName: data?.fullName || fullName,
+        mobileNumber: data?.mobileNumber ?? mobileNumber,
+        ...savedFields,
+        latitude: data?.latitude ?? coordinates.latitude,
+        longitude: data?.longitude ?? coordinates.longitude,
+        gps: null,
+        addressAtGps: null,
+      };
+      setForm(saved);
+      setProfile(data || { ...profile, ...saved });
       setEditing(false);
       if (firebaseUser) {
         try { await syncSession(firebaseUser); } catch { /* the saved profile still stands */ }
       }
-      setToast({ type: 'success', message: 'Profile updated.' });
+      const approximate = Boolean(address) && ['CITY', 'NONE'].includes(coordinates.locationPrecision);
+      setToast({
+        type: 'success',
+        message: approximate ? `Profile updated. ${APPROXIMATE_LOCATION_NOTE}` : 'Profile updated.',
+      });
     } catch (reason) {
       setError(apiErrorMessage(reason, 'Your profile could not be updated.'));
     } finally {
@@ -341,10 +515,15 @@ export default function ProfilePage() {
   };
 
   const cancelEdit = () => {
+    const savedAddress = splitCustomerAddress(profile?.address || '');
     setForm({
       fullName: profile?.fullName || profile?.name || session?.fullName || '',
       mobileNumber: profile?.mobileNumber || profile?.phone || '',
-      address: profile?.address || '',
+      ...savedAddress,
+      latitude: profile?.latitude ?? null,
+      longitude: profile?.longitude ?? null,
+      gps: null,
+      addressAtGps: null,
     });
     setEditing(false);
   };
@@ -352,10 +531,15 @@ export default function ProfilePage() {
   if (loading) return <div role="status" className="py-12 text-sm text-slate-500">Loading profile…</div>;
 
   const displayName = form.fullName || profile?.fullName || session?.fullName || '';
+  const pinSaved = isValidPhCoordinate(form.latitude, form.longitude);
+  const pinUrl = pinSaved
+    ? buildViewOnMapUrl({ latitude: form.latitude, longitude: form.longitude })
+    : '';
   const email = profile?.email || firebaseUser?.email || session?.email || 'Not available';
   const role = session?.role;
   const emailVerified = firebaseUser?.emailVerified;
   const lastSignIn = firebaseUser?.metadata?.lastSignInTime;
+  const recentlySignedIn = isRecentLogin(lastSignIn);
 
   return (
     <>
@@ -363,7 +547,11 @@ export default function ProfilePage() {
 
       <section className="profile-banner mb-4">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="profile-avatar" aria-hidden="true">{initialOf(displayName)}</span>
+          <div className="flex flex-col items-center gap-2">
+            <span className="profile-avatar" aria-hidden="true">
+              {initialsFor(displayName, email)}
+            </span>
+          </div>
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-200">{ROLE_EYEBROW[role] || 'Your account'}</p>
             <h1 className="mt-1 truncate text-2xl font-extrabold text-white sm:text-3xl">{displayName || 'Your profile'}</h1>
@@ -404,11 +592,14 @@ export default function ProfilePage() {
           {editing ? (
             <form onSubmit={save} className="mt-5 space-y-4">
               <Field label="Full name" required maxLength={160} value={form.fullName} onChange={update('fullName')} />
-              <Field label="Mobile number" type="tel" maxLength={32} value={form.mobileNumber} onChange={update('mobileNumber')} />
-              <label className="block text-sm font-medium text-slate-700">
-                Address
-                <textarea rows={3} maxLength={500} value={form.address} onChange={update('address')} className={`${inputClass} py-3`} />
-              </label>
+              <div>
+                <Field label="Mobile number" type="tel" inputMode="tel" maxLength={32} placeholder="09171234567" value={form.mobileNumber} onChange={update('mobileNumber')} />
+                <p className="mt-1 text-xs text-slate-500">Philippine mobile format, e.g. 09171234567.</p>
+              </div>
+              <CustomerAddressFields
+                value={form}
+                onChange={(next) => setForm((current) => ({ ...current, ...next }))}
+              />
               <div className="flex flex-wrap gap-2 border-t border-[#EEF3F9] pt-5">
                 <button type="button" onClick={cancelEdit} disabled={saving} className="btn-secondary min-h-11 px-4 text-sm">Cancel</button>
                 <button type="submit" disabled={saving} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0A1F3C] px-5 text-sm font-semibold text-white transition hover:bg-[#123A6B] disabled:opacity-50">
@@ -437,7 +628,15 @@ export default function ProfilePage() {
                 </div>
                 <div className="profile-tile sm:col-span-2">
                   <span className="profile-tile-icon" aria-hidden="true"><MapPin size={15} /></span>
-                  <div className="min-w-0"><dt className="profile-tile-label">Address</dt><dd className="mt-0.5 text-sm font-semibold text-ink">{form.address || 'Not set'}</dd></div>
+                  <div className="min-w-0">
+                    <dt className="profile-tile-label">Address</dt>
+                    <dd className="mt-0.5 text-sm font-semibold text-ink">{composeCustomerAddress(form) || 'Not set'}</dd>
+                    <dd className="mt-1 text-xs text-slate-500">
+                      {pinSaved
+                        ? <a href={pinUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand">Pin saved · View on map</a>
+                        : 'No pin set'}
+                    </dd>
+                  </div>
                 </div>
                 <div className="profile-tile sm:col-span-2">
                   <span className="profile-tile-icon" aria-hidden="true"><Clock3 size={15} /></span>
@@ -473,6 +672,36 @@ export default function ProfilePage() {
             </ul>
           </Card>
 
+          <Card>
+            <h2 className="card-title">Account actions</h2>
+            {accountRequest?.status === 'PENDING' ? (
+              <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+                <p className="font-semibold">{requestTypeLabel(accountRequest.type)} request pending</p>
+                <p className="mt-1">Submitted {displayDateTime(accountRequest.createdAt)}. A platform administrator will review it.</p>
+              </div>
+            ) : (
+              <>
+                {accountRequest && (
+                  <p className="mt-3 text-xs text-slate-500">
+                    Your last request was {requestStatusLabel(accountRequest.status).toLowerCase()} on {displayDateTime(accountRequest.decidedAt)}.
+                  </p>
+                )}
+                <p className="mt-3 text-xs leading-5 text-slate-500">
+                  Request permanent deletion of your account. A platform administrator reviews every request.
+                </p>
+                <div className="mt-4 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRequestType('DELETE')}
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-50"
+                  >
+                    <UserX size={16} aria-hidden="true" />Request account deletion
+                  </button>
+                </div>
+              </>
+            )}
+          </Card>
+
           {isAdmin && (
             <section className="profile-access-card">
               <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-200">Admin access</p>
@@ -486,6 +715,15 @@ export default function ProfilePage() {
           )}
         </div>
       </div>
+
+      {requestType && (
+        <AccountRequestDialog
+          emailPassword={isEmailPasswordUser(firebaseUser)}
+          recentLogin={recentlySignedIn}
+          onCancel={() => setRequestType(null)}
+          onSubmit={submitAccountRequestForm}
+        />
+      )}
 
       {passwordOpen && (
         <ChangePasswordModal

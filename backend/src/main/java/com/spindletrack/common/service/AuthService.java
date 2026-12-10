@@ -5,6 +5,7 @@ import com.spindletrack.common.dto.ProfileUpdateRequest;
 import com.spindletrack.common.dto.ProfileResponse;
 import com.spindletrack.common.repository.UserAccountRepository;
 import com.spindletrack.common.dto.AuthSessionResponse;
+import com.spindletrack.common.util.PhilippineMobile;
 import com.spindletrack.security.FirebaseIdentity;
 import com.spindletrack.security.FirebasePrincipal;
 
@@ -72,7 +73,8 @@ public class AuthService {
         // RTDB rules trust only claims minted here after resolving the authoritative Firestore account.
         users.setSessionClaims(identity.uid(), account.role(), account.shopId());
         return new AuthSessionResponse(account.id(), account.fullName(), account.email(), account.role(),
-                account.shopId(), account.shopStatus(), shop, account.pendingShopId());
+                account.shopId(), account.shopStatus(), shop, account.pendingShopId(),
+                account.latitude(), account.longitude());
     }
 
     public ProfileResponse getProfile(FirebasePrincipal principal) {
@@ -82,8 +84,41 @@ public class AuthService {
 
     public ProfileResponse updateProfile(FirebasePrincipal principal, ProfileUpdateRequest request) {
         UserAccount current = currentAccount(principal);
-        UserAccount updated = users.updateProfile(current.id(), request.fullName(), request.mobileNumber(), request.address());
+        String mobileNumber = normalizeMobile(request.mobileNumber());
+        verifyLocation(request.latitude(), request.longitude());
+        String precision = normalizeLocationPrecision(request.locationPrecision(), request.latitude(), request.longitude());
+        Double latitude = "NONE".equals(precision) ? null : request.latitude();
+        Double longitude = "NONE".equals(precision) ? null : request.longitude();
+        UserAccount updated = users.updateProfile(current.id(), request.fullName(), mobileNumber,
+                request.address(), latitude, longitude, precision);
         return toProfile(updated);
+    }
+
+    private static String normalizeLocationPrecision(String value, Double latitude, Double longitude) {
+        if (latitude == null || longitude == null) return "NONE";
+        if (value == null || value.isBlank()) return "ADDRESS";
+        String precision = value.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!java.util.Set.of("GPS", "ADDRESS", "BARANGAY", "CITY", "NONE").contains(precision)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Location precision is not valid.");
+        }
+        return precision;
+    }
+
+    private static String normalizeMobile(String value) {
+        if (value == null || value.isBlank()) return null;
+        return PhilippineMobile.normalize(value).orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Enter a valid Philippine mobile number (e.g. 09171234567)."));
+    }
+
+    private static void verifyLocation(Double latitude, Double longitude) {
+        if ((latitude == null) != (longitude == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Latitude and longitude must both be provided or both omitted.");
+        }
+        if (latitude == null) return;
+        if (latitude >= 4.5 && latitude <= 21.5 && longitude >= 116.0 && longitude <= 127.0) return;
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Choose a pin inside the Philippines (latitude 4.5 to 21.5, longitude 116 to 127).");
     }
 
     private UserAccount currentAccount(FirebasePrincipal principal) {
@@ -98,7 +133,15 @@ public class AuthService {
 
     private static ProfileResponse toProfile(UserAccount account) {
         return new ProfileResponse(account.fullName(), account.email(), account.mobileNumber(), account.address(),
-                account.createdAt(), account.role());
+                account.latitude(), account.longitude(), account.createdAt(), account.role(),
+                locationPrecision(account));
+    }
+
+    private static String locationPrecision(UserAccount account) {
+        if (account.locationPrecision() != null && !account.locationPrecision().isBlank()) {
+            return account.locationPrecision();
+        }
+        return account.latitude() != null && account.longitude() != null ? "ADDRESS" : "NONE";
     }
 
     private boolean isAdminEmail(String email) { return !adminEmail.isBlank() && adminEmail.equals(normalizeEmail(email)); }

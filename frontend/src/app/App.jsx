@@ -28,6 +28,7 @@ import { OwnerReportsPage } from '@features/owner/pages/OwnerOperationsPages.jsx
 import OwnerStaffPage from '@features/owner/pages/OwnerStaffPage.jsx';
 
 import AdminDashboardPage from '@features/admin/pages/AdminDashboardPage.jsx';
+import AdminAccountRequestsPage from '@features/admin/pages/AdminAccountRequestsPage.jsx';
 import { AdminShopDetailPage, AdminShopsPage, AdminUsersPage } from '@features/admin/pages/AdminManagementPages.jsx';
 
 import PayPalReturnPage from '@features/payment/paypal/PayPalReturnPage.jsx';
@@ -140,6 +141,7 @@ function AppRoutes() {
     <Route path="/admin/shops" element={<RoleGuard roles={['PLATFORM_ADMIN']}><AdminShopsPage /></RoleGuard>} />
     <Route path="/admin/shops/:id" element={<RoleGuard roles={['PLATFORM_ADMIN']}><AdminShopDetailPage /></RoleGuard>} />
     <Route path="/admin/users" element={<RoleGuard roles={['PLATFORM_ADMIN']}><AdminUsersPage /></RoleGuard>} />
+    <Route path="/admin/account-requests" element={<RoleGuard roles={['PLATFORM_ADMIN']}><AdminAccountRequestsPage /></RoleGuard>} />
     <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
     <Route path="/sign-in" element={<Navigate to={postAuthDestination(session, '')} replace />} />
     <Route path="/create-account" element={<Navigate to={postAuthDestination(session, '')} replace />} />

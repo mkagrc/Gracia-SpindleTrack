@@ -73,6 +73,15 @@ public class PublicShopDirectoryController {
         return geocoder.resolve(lat, lng);
     }
 
+    /** Public forward geocode helper for the signup/profile address picker — no authentication required. */
+    @GetMapping("/geocode")
+    public NominatimReverseGeocoder.ForwardResult geocode(
+            @RequestParam(defaultValue = "") String q,
+            HttpServletRequest request) {
+        rateLimit.recordPublicShopDirectoryAttempt(addressResolver.resolve(request));
+        return geocoder.search(q);
+    }
+
     /** Public shop detail — no authentication required. Non-ACTIVE shops return 404. */
     @GetMapping("/{shopId}")
     public PublicShopDirectoryService.PublicShopDetail detail(

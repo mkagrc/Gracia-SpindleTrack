@@ -42,7 +42,9 @@ export default function MobileDrawer({ open, onClose, returnFocusRef, menu, pend
         </nav>
         <div className="border-t border-line p-3">
           <div className="flex items-center gap-3 px-2 py-2">
-            <span className="sidebar-avatar" aria-hidden="true">{initials}</span>
+            <span className="sidebar-avatar" aria-hidden="true">
+              {initials}
+            </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-ink">{name}</p>
               <p className="truncate text-xs text-slate-500">{roleLabel}</p>

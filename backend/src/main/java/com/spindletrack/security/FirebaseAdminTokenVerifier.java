@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import com.google.auth.oauth2.GoogleCredentials;
+import com.google.firebase.auth.AuthErrorCode;
 import com.google.cloud.firestore.Firestore;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
@@ -101,6 +102,31 @@ public class FirebaseAdminTokenVerifier implements FirebaseTokenVerifier {
         removeOtherRolePresenceNodes(uid, role);
     }
 
+    public void deleteAuthUser(String uid) {
+        try {
+            firebaseAuth().deleteUser(uid);
+        } catch (FirebaseAuthException exception) {
+            if (exception.getAuthErrorCode() != AuthErrorCode.USER_NOT_FOUND) {
+                throw new FirebaseAuthenticationException(HttpStatus.SERVICE_UNAVAILABLE, "The Firebase account could not be deleted.");
+            }
+        }
+    }
+
+    public void deletePresenceNodes(String uid) {
+        if (uid == null || uid.isBlank()) return;
+        for (String group : PRESENCE_GROUPS.values()) {
+            try {
+                realtimeDatabase().getReference("presence").child(group).child(uid)
+                        .removeValueAsync().get(3, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Presence cleanup was interrupted.", exception);
+            } catch (Exception exception) {
+                throw new IllegalStateException("Presence cleanup failed.", exception);
+            }
+        }
+    }
+
     public void removeOtherRolePresenceNodes(String uid, String role) {
         String currentGroup = PRESENCE_GROUPS.get(role);
         if (uid == null || uid.isBlank() || currentGroup == null) return;
@@ -149,7 +175,8 @@ public class FirebaseAdminTokenVerifier implements FirebaseTokenVerifier {
 
     private FirebaseApp initializeFirebaseApp() {
         try (var input = Files.newInputStream(Path.of(serviceAccountPath))) {
-            FirebaseOptions.Builder options = FirebaseOptions.builder().setCredentials(GoogleCredentials.fromStream(input));
+            FirebaseOptions.Builder options = FirebaseOptions.builder()
+                    .setCredentials(GoogleCredentials.fromStream(input));
             if (!databaseUrl.isBlank()) options.setDatabaseUrl(databaseUrl);
             return FirebaseApp.initializeApp(options.build(), APP_NAME);
         } catch (IOException | RuntimeException exception) {

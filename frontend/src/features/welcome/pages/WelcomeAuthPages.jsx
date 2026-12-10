@@ -14,7 +14,12 @@ import {
   cooldownRemainingSeconds as passwordResetCooldownSeconds,
 } from '@shared/services/emailVerificationAuth.js';
 import { postAuthDestination, takeInvitationReturn } from '@shared/utils/invitationReturn.js';
-import { authModeFromPath, passwordVisibilityLabel } from '@features/welcome/utils/welcomeAuth.js';
+import {
+  WELCOME_AUTH_LABEL,
+  WELCOME_AUTH_PATH,
+  authModeFromPath,
+  passwordVisibilityLabel,
+} from '@features/welcome/utils/welcomeAuth.js';
 import {
   PASSWORD_RESET_COOLDOWN_SECONDS,
   PASSWORD_RESET_MESSAGE,
@@ -23,6 +28,10 @@ import {
   validatePasswordResetEmail,
 } from '@shared/services/passwordAuth.js';
 import { ErrorBanner, homeFor, TERMS_VERSION, TextField } from '@shared/components/AppPrimitives.jsx';
+import CustomerAddressFields, { EMPTY_CUSTOMER_ADDRESS } from '@shared/components/CustomerAddressFields.jsx';
+import { forwardGeocode } from '@shared/services/publicShopDirectory.js';
+import { APPROXIMATE_LOCATION_NOTE, composeCustomerAddress, resolveProfileCoordinates } from '@shared/utils/customerAddress.js';
+import { validateProfileDraft } from '@shared/utils/profileDraft.js';
 
 const MARKETING_LINKS = [
   { id: 'active-shops', label: 'Active shops' },
@@ -81,8 +90,8 @@ function MarketingHeader() {
           </nav>
         </div>
         <div className="flex items-center gap-2">
-          <Link to="/create-account" className="marketing-signup">
-            Sign up<ArrowRight size={16} aria-hidden="true" />
+          <Link to={WELCOME_AUTH_PATH} className="marketing-signup">
+            {WELCOME_AUTH_LABEL}<ArrowRight size={16} aria-hidden="true" />
           </Link>
           <button
             type="button"
@@ -104,8 +113,8 @@ function MarketingHeader() {
             {link.label}
           </a>
         ))}
-        <Link to="/create-account" className="marketing-mobile-link is-signup" onClick={() => setOpen(false)}>
-          Sign up<ArrowRight size={15} aria-hidden="true" />
+        <Link to={WELCOME_AUTH_PATH} className="marketing-mobile-link is-signup" onClick={() => setOpen(false)}>
+          {WELCOME_AUTH_LABEL}<ArrowRight size={15} aria-hidden="true" />
         </Link>
       </div>
     </header>
@@ -113,8 +122,6 @@ function MarketingHeader() {
 }
 
 export function PublicFrame({ children, marketing = false, auth = false }) {
-  const { pathname } = useLocation();
-  const alreadySigningIn = pathname === '/sign-in' || pathname === '/create-account';
   return (
     <div className={`flex min-h-[100dvh] flex-col ${auth ? 'auth-page' : 'bg-canvas'}`}>
       {marketing ? (
@@ -123,8 +130,8 @@ export function PublicFrame({ children, marketing = false, auth = false }) {
         <header className="border-b border-[#E3EAF2] bg-white">
           <div className="mx-auto flex min-h-[68px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
             <Brand />
-            <Link to={alreadySigningIn ? '/sign-in' : '/create-account'} className="marketing-signup">
-              {alreadySigningIn ? 'Sign in' : 'Sign up'}<ArrowRight size={16} aria-hidden="true" />
+            <Link to={WELCOME_AUTH_PATH} className="marketing-signup">
+              {WELCOME_AUTH_LABEL}<ArrowRight size={16} aria-hidden="true" />
             </Link>
           </div>
         </header>
@@ -191,6 +198,8 @@ export function SignInPage() {
   const { signInGoogle, signInEmail, createEmailAccount, resendEmailVerification, sessionError, clearSessionError } = useAuth();
   const mode = authModeFromPath(location.pathname);
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [confirm, setConfirm] = useState('');
+  const [fullName, setFullName] = useState(''); const [mobileNumber, setMobileNumber] = useState('');
+  const [customerAddress, setCustomerAddress] = useState({ ...EMPTY_CUSTOMER_ADDRESS });
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState(location.state?.notice || '');
   const [needsVerification, setNeedsVerification] = useState(false); const [verifyBusy, setVerifyBusy] = useState(false);
   const [cooldownUntilMs, setCooldownUntilMs] = useState(0);
@@ -249,11 +258,33 @@ export function SignInPage() {
     try {
       if (mode === 'create') {
         if (password !== confirm) throw new Error('Passwords do not match.');
-        await createEmailAccount(email.trim(), password);
+        const composed = composeCustomerAddress(customerAddress);
+        const profile = { fullName: fullName.trim(), mobileNumber: mobileNumber.trim(), address: composed };
+        const validation = validateProfileDraft({ ...profile, requireMobile: true, requireAddress: true });
+        if (validation) { setError(validation); return; }
+        if (!customerAddress.street.trim()) { setError('Street / Barangay is required.'); return; }
+        const coordinates = await resolveProfileCoordinates({
+          address: composed,
+          street: customerAddress.street,
+          municipality: customerAddress.municipality,
+          province: customerAddress.province,
+          gps: customerAddress.gps,
+          addressAtGps: customerAddress.addressAtGps,
+          geocode: forwardGeocode,
+        });
+        await createEmailAccount(email.trim(), password, {
+          ...profile,
+          latitude: coordinates.latitude,
+          longitude: coordinates.longitude,
+          locationPrecision: coordinates.locationPrecision,
+        });
+        const noticeText = ['CITY', 'NONE'].includes(coordinates.locationPrecision)
+          ? `${VERIFICATION_SENT_MESSAGE} ${APPROXIMATE_LOCATION_NOTE}`
+          : VERIFICATION_SENT_MESSAGE;
         setNeedsVerification(false);
         setPassword(''); setConfirm('');
-        setNotice(VERIFICATION_SENT_MESSAGE);
-        navigate('/sign-in', { replace: true, state: { notice: VERIFICATION_SENT_MESSAGE } });
+        setNotice(noticeText);
+        navigate('/sign-in', { replace: true, state: { notice: noticeText } });
       } else {
         setNeedsVerification(false);
         go(await signInEmail(email.trim(), password));
@@ -268,7 +299,7 @@ export function SignInPage() {
       }
     } finally { setBusy(false); }
   };
-  return <PublicFrame auth><main className="auth-shell"><section className="bento-card auth-card w-full"><div className="mx-auto grid h-14 w-14 place-items-center"><BrandLogo variant="icon" size="lg" /></div><h1 className="mt-5 text-center text-2xl font-semibold text-ink">{mode === 'create' ? 'Create your account' : 'Welcome back'}</h1><p className="mt-2 text-center text-sm leading-6 text-slate-500">Sign in to your secure shop workspace. Email/password accounts must verify their email.</p><ErrorBanner error={error || sessionError} />{needsVerification && mode === 'signin' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5"><span className="text-xs text-amber-900">Need another verification link?</span><button type="button" disabled={verifyBusy || busy || cooldownLeft > 0} onClick={resendVerification} className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50">{verifyBusy ? 'Sending\u2026' : cooldownLeft > 0 ? `Resend verification email (${cooldownLeft}s)` : 'Resend verification email'}</button></div>}{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<button type="button" onClick={doGoogle} disabled={busy} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">{busy ? <LoaderCircle size={18} className="animate-spin" /> : <span className="font-bold text-blue-600">G</span>}Continue with Google</button><div className="my-6 flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-400"><span className="h-px flex-1 bg-slate-200" />or email and password<span className="h-px flex-1 bg-slate-200" /></div><form className="space-y-4" onSubmit={doSubmit}><TextField label="Email address" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /><PasswordField id="signin-password" label="Password" autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} />{mode === 'create' && <PasswordField id="signin-confirm-password" label="Confirm password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}<button disabled={busy} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Please wait\u2026' : mode === 'create' ? 'Create account and verify email' : 'Sign in'}</button></form>{mode === 'signin' && <Link to="/forgot-password" className="mt-4 block text-center text-sm font-semibold text-brand">Forgot password?</Link>}{mode === 'create' ? <p className="mt-5 text-center text-sm text-slate-600">Already have an account? <Link to="/sign-in" className="font-semibold text-brand">Sign in</Link></p> : <p className="mt-5 text-center text-sm text-slate-600">New to SpindleTrack? <Link to="/create-account" onClick={() => { setError(''); setNotice(''); setNeedsVerification(false); }} className="font-semibold text-brand">Create an account</Link></p>}<p className="mt-3 text-center text-xs leading-5 text-slate-400">New accounts start as customers. A verified email is required to continue.</p></section></main></PublicFrame>;
+  return <PublicFrame auth><main className="auth-shell" style={mode === 'create' ? { alignItems: 'flex-start' } : undefined}><section className="bento-card auth-card w-full"><div className="mx-auto grid h-14 w-14 place-items-center"><BrandLogo variant="icon" size="lg" /></div><h1 className="mt-5 text-center text-2xl font-semibold text-ink">{mode === 'create' ? 'Create your account' : 'Welcome back'}</h1><p className="mt-2 text-center text-sm leading-6 text-slate-500">Sign in to your secure shop workspace. Email/password accounts must verify their email.</p><ErrorBanner error={error || sessionError} />{needsVerification && mode === 'signin' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5"><span className="text-xs text-amber-900">Need another verification link?</span><button type="button" disabled={verifyBusy || busy || cooldownLeft > 0} onClick={resendVerification} className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50">{verifyBusy ? 'Sending\u2026' : cooldownLeft > 0 ? `Resend verification email (${cooldownLeft}s)` : 'Resend verification email'}</button></div>}{notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}<button type="button" onClick={doGoogle} disabled={busy} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">{busy ? <LoaderCircle size={18} className="animate-spin" /> : <span className="font-bold text-blue-600">G</span>}Continue with Google</button><div className="my-6 flex items-center gap-3 text-[10px] uppercase tracking-widest text-slate-400"><span className="h-px flex-1 bg-slate-200" />or email and password<span className="h-px flex-1 bg-slate-200" /></div><form className="space-y-4" onSubmit={doSubmit}>{mode === 'create' && <TextField label="Full name" required maxLength={160} autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} />}<TextField label="Email address" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />{mode === 'create' && <CustomerAddressFields value={customerAddress} onChange={setCustomerAddress} required />}{mode === 'create' && <TextField label="Phone number" type="tel" required autoComplete="tel" placeholder="09171234567" value={mobileNumber} onChange={(e) => setMobileNumber(e.target.value)} />}<PasswordField id="signin-password" label="Password" autoComplete={mode === 'create' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} />{mode === 'create' && <PasswordField id="signin-confirm-password" label="Confirm password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}<button disabled={busy} className="min-h-12 w-full rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60">{busy ? 'Please wait\u2026' : mode === 'create' ? 'Create account' : 'Sign in'}</button></form>{mode === 'signin' && <Link to="/forgot-password" className="mt-4 block text-center text-sm font-semibold text-brand">Forgot password?</Link>}{mode === 'create' ? <p className="mt-5 text-center text-sm text-slate-600">Already have an account? <Link to="/sign-in" className="font-semibold text-brand">Sign in</Link></p> : <p className="mt-5 text-center text-sm text-slate-600">New to SpindleTrack? <Link to="/create-account" onClick={() => { setError(''); setNotice(''); setNeedsVerification(false); }} className="font-semibold text-brand">Create an account</Link></p>}<p className="mt-3 text-center text-xs leading-5 text-slate-400">New accounts start as customers. A verified email is required to continue.</p></section></main></PublicFrame>;
 }
 
 export function ForgotPasswordPage() {

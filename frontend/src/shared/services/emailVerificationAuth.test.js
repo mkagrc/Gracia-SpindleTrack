@@ -31,6 +31,25 @@ test('sign up sends verification email and signs out immediately so user does no
   assert.deepEqual(calls, ['createUser', 'sendVerification:newuser@gmail.com', 'signOut']);
 });
 
+test('sign up captures the new profile before the verification email signs out', async () => {
+  const calls = [];
+  await createEmailAccountWithVerification({
+    email: 'newuser@gmail.com',
+    password: 'password123',
+    createUser: async (addr) => ({ user: { uid: 'u9', email: addr, emailVerified: false } }),
+    onUserCreated: async (user) => {
+      calls.push(`profile:${user.uid}`);
+    },
+    sendVerification: async () => {
+      calls.push('sendVerification');
+    },
+    signOutUser: async () => {
+      calls.push('signOut');
+    },
+  });
+  assert.deepEqual(calls, ['profile:u9', 'sendVerification', 'signOut']);
+});
+
 test('sign up still signs out if sending verification email fails', async () => {
   let signedOut = false;
   await assert.rejects(

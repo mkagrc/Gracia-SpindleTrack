@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Building2, ChevronRight, ClipboardList, FileCheck2, LayoutDashboard, Lock, Mail, Menu, PackageCheck,
-  Plus, Store, Users, Wrench,
+  Plus, Store, Users, UserX, Wrench,
 } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import { refreshAccountFeed, subscribeToAccountFeed } from '@shared/services/accountPoller.js';
@@ -10,6 +10,8 @@ import { useAuth } from '@shared/services/AuthContext.jsx';
 import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
 import Toast from '@shared/components/Toast.jsx';
 import { customerMenuForInvitations, dismissInvitationPrompt, undismissedInvitations } from '@shared/utils/invitationInbox.js';
+import { initialsFor } from '@shared/utils/initialsAvatar.js';
+import { invitationIdsRemoved, roleRefreshNotificationIds } from '@shared/utils/roleRefresh.js';
 import Brand from '@shared/layout/Brand.jsx';
 import BrandLogo from '@shared/layout/BrandLogo.jsx';
 import Sidebar from '@shared/layout/Sidebar.jsx';
@@ -48,6 +50,7 @@ const NAV = {
     { label: 'Dashboard', to: '/admin', path: '/admin', end: true, icon: LayoutDashboard },
     { label: 'Shops', to: '/admin/shops', path: '/admin/shops', icon: Building2 },
     { label: 'Users', to: '/admin/users', path: '/admin/users', icon: Users },
+    { label: 'Account requests', to: '/admin/account-requests', path: '/admin/account-requests', icon: UserX },
   ],
 };
 
@@ -89,19 +92,13 @@ const ADMIN_PAGE_NAMES = {
   '/admin': 'Platform overview',
   '/admin/shops': 'Shops',
   '/admin/users': 'Users',
+  '/admin/account-requests': 'Account requests',
   '/profile': 'Profile',
 };
 function adminPageName(pathname) {
   if (ADMIN_PAGE_NAMES[pathname]) return ADMIN_PAGE_NAMES[pathname];
   if (pathname.startsWith('/admin/shops/')) return 'Shop details';
   return 'Workspace';
-}
-
-function initialsFor(name, email) {
-  const source = (name || email || 'Account').trim();
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export default function AppShell({ children }) {
@@ -115,6 +112,8 @@ export default function AppShell({ children }) {
   const [inviteToast, setInviteToast] = useState(null);
   const [promptDismissals, setPromptDismissals] = useState(0);
   const menuButtonRef = useRef(null);
+  const seenInvitationIds = useRef(null);
+  const handledRoleNotificationIds = useRef(new Set());
   const role = session?.role || 'CUSTOMER';
   const baseMenu = role === 'CUSTOMER' ? customerMenuForInvitations(NAV.CUSTOMER, pendingInvitations) : NAV[role] || [];
   const menu = role === 'CUSTOMER' && session?.pendingShopId
@@ -128,19 +127,44 @@ export default function AppShell({ children }) {
   const email = session?.email || firebaseUser?.email || 'Email unavailable';
   const initials = initialsFor(name, email);
   const closeMobile = useCallback(() => setMobileOpen(false), []);
+  const refreshRole = useCallback(async () => {
+    if (!firebaseUser) return;
+    try {
+      await firebaseUser.getIdToken(true);
+      await syncSession(firebaseUser);
+    } catch { /* Keep the current session if the refresh fails. */ }
+  }, [firebaseUser, syncSession]);
 
   useEffect(() => { setMobileOpen(false); }, [location.pathname, location.search, location.hash]);
 
   useEffect(() => {
     if (role !== 'CUSTOMER' || !firebaseUser?.emailVerified) { setPendingInvitations([]); return undefined; }
-    const unsubscribe = subscribeToAccountFeed('invitations', setPendingInvitations);
+    const onInvitations = (data) => {
+      setPendingInvitations(data);
+      const ids = (Array.isArray(data) ? data : []).map((row) => row.invitationId).filter(Boolean);
+      const removed = invitationIdsRemoved(seenInvitationIds.current, ids);
+      seenInvitationIds.current = ids;
+      if (removed) void refreshRole();
+    };
+    const unsubscribe = subscribeToAccountFeed('invitations', onInvitations);
     const refreshAfterAction = () => { void refreshAccountFeed('invitations'); };
     window.addEventListener('spindletrack:invitations-changed', refreshAfterAction);
     return () => {
       unsubscribe();
       window.removeEventListener('spindletrack:invitations-changed', refreshAfterAction);
     };
-  }, [role, firebaseUser]);
+  }, [role, firebaseUser, refreshRole]);
+
+  useEffect(() => {
+    if (role !== 'CUSTOMER' || !firebaseUser?.emailVerified) return undefined;
+    return subscribeToAccountFeed('notifications', (items) => {
+      const pending = roleRefreshNotificationIds(items, role)
+        .filter((id) => !handledRoleNotificationIds.current.has(id));
+      if (!pending.length) return;
+      pending.forEach((id) => handledRoleNotificationIds.current.add(id));
+      void refreshRole();
+    });
+  }, [role, firebaseUser, refreshRole]);
 
   const leave = async () => { await signOut(); navigate('/sign-in', { replace: true }); };
   const dismissPrompt = (invitation) => {

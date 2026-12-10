@@ -192,4 +192,16 @@ class PublicShopDirectoryControllerTest {
                 .andExpect(jsonPath("$.municipality").value("Consolacion"))
                 .andExpect(jsonPath("$.province").value("Cebu"));
     }
+
+    @Test
+    void forwardGeocodeEndpointIsPublicAndReturnsCoordinates() throws Exception {
+        when(addressResolver.resolve(any())).thenReturn("127.0.0.1");
+        when(geocoder.search("Poblacion, Consolacion, Cebu"))
+                .thenReturn(new NominatimReverseGeocoder.ForwardResult(10.3772, 123.9578, "Poblacion, Consolacion, Cebu"));
+
+        mvc.perform(get("/api/public/shops/geocode?q=Poblacion, Consolacion, Cebu"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latitude").value(10.3772))
+                .andExpect(jsonPath("$.longitude").value(123.9578));
+    }
 }

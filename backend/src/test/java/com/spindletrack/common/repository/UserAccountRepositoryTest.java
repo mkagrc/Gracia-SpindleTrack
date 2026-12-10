@@ -186,6 +186,21 @@ class UserAccountRepositoryTest {
         assertTrue(fixture.tx.writes().isEmpty());
     }
 
+    @Test
+    void deletingIdentityLookupsFreesBothPointersForReuse() {
+        Fixture fixture = new Fixture();
+        when(fixture.lookups.document(anyString())).thenReturn(fixture.uidRef, fixture.emailRef);
+        com.google.cloud.firestore.WriteBatch batch = mock(com.google.cloud.firestore.WriteBatch.class);
+        when(fixture.db.batch()).thenReturn(batch);
+        org.mockito.Mockito.doReturn(ApiFutures.immediateFuture(List.of())).when(batch).commit();
+
+        new UserAccountRepository(fixture.firebase).deleteIdentityLookups("uid-9", " Freed@Example.com ");
+
+        org.mockito.Mockito.verify(batch).delete(fixture.uidRef);
+        org.mockito.Mockito.verify(batch).delete(fixture.emailRef);
+        org.mockito.Mockito.verify(batch).commit();
+    }
+
     private static final class Fixture {
         final FirebaseAdminTokenVerifier firebase = mock(FirebaseAdminTokenVerifier.class);
         final Firestore db = mock(Firestore.class);

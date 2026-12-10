@@ -53,7 +53,7 @@ function shopThumb(shop) {
   return thumb;
 }
 
-function buildPopup(shop, onView) {
+function buildPopup(shop, onView, directionsOrigin = null) {
   const node = document.createElement('div');
   node.className = 'map-popup';
 
@@ -125,7 +125,7 @@ function buildPopup(shop, onView) {
     actions.appendChild(button);
   }
 
-  const directionsHref = buildDirectionsUrl(shop);
+  const directionsHref = buildDirectionsUrl(shop, directionsOrigin);
   if (directionsHref) {
     const directions = document.createElement('a');
     directions.className = 'map-popup-directions';
@@ -177,6 +177,7 @@ export default function ShopDirectoryMap({
   onSelect,
   onView,
   userCoords = null,
+  directionsOrigin = null,
   className = '',
   style,
 }) {
@@ -260,7 +261,7 @@ export default function ShopDirectoryMap({
         }),
         zIndexOffset: selected ? 1000 : 0,
       });
-      marker.bindPopup(buildPopup(shop, (shopId) => callbacksRef.current.onView?.(shopId)), {
+      marker.bindPopup(buildPopup(shop, (shopId) => callbacksRef.current.onView?.(shopId), directionsOrigin), {
         closeButton: false,
         offset: [0, -8],
         maxWidth: 280,
@@ -287,7 +288,7 @@ export default function ShopDirectoryMap({
       }).addTo(map);
       userMarkerRef.current.bindTooltip('Your location', { direction: 'top', offset: [0, -10] });
     }
-  }, [ready, shops, selectedShopId, highlightShopId, userCoords]);
+  }, [ready, shops, selectedShopId, highlightShopId, userCoords, directionsOrigin]);
 
   useEffect(() => {
     const map = mapRef.current;

@@ -60,13 +60,22 @@ public class UserAccountRepository {
         return user.exists() ? Optional.of(mapAccount(db, user)) : Optional.empty();
     }
 
-    public UserAccount updateProfile(String userId, String fullName, String mobileNumber, String address) {
+    public UserAccount updateProfile(String userId, String fullName, String mobileNumber, String address,
+            Double latitude, Double longitude) {
+        return updateProfile(userId, fullName, mobileNumber, address, latitude, longitude, null);
+    }
+
+    public UserAccount updateProfile(String userId, String fullName, String mobileNumber, String address,
+            Double latitude, Double longitude, String locationPrecision) {
         Firestore db = firebase.firestore();
         DocumentReference user = db.collection(USERS).document(userId);
         Map<String, Object> update = new HashMap<>();
         update.put("displayName", fullName.trim());
         update.put("mobileNumber", blankToNull(mobileNumber));
         update.put("address", blankToNull(address));
+        update.put("latitude", latitude);
+        update.put("longitude", longitude);
+        update.put("locationPrecision", blankToNull(locationPrecision));
         update.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
         FirestoreSupport.await(user.update(update));
         UserAccount refreshed = findById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in before continuing."));
@@ -234,6 +243,16 @@ public class UserAccountRepository {
         sessionCache.invalidate(uid);
     }
 
+    /** Removes both identity pointers so the same email can sign up again after an account deletion. */
+    public void deleteIdentityLookups(String uid, String email) {
+        String normalized = normalizeEmail(email);
+        com.google.cloud.firestore.WriteBatch batch = firebase.firestore().batch();
+        if (uid != null && !uid.isBlank()) batch.delete(lookup("uid", uid));
+        if (!normalized.isBlank()) batch.delete(lookup("email", normalized));
+        FirestoreSupport.await(batch.commit());
+        sessionCache.invalidate(uid);
+    }
+
     public void setSessionClaims(String uid, String role, String shopId) { firebase.setSessionClaims(uid, role, shopId); }
 
     public void invalidateSession(String firebaseUid) { sessionCache.invalidate(firebaseUid); }
@@ -263,8 +282,9 @@ public class UserAccountRepository {
                 firstNonBlank(snapshot.getString("displayName"), snapshot.getString("fullName")),
                 firstNonBlank(snapshot.getString("email"), snapshot.getString("normalizedEmail")),
                 snapshot.getString("role"), Boolean.TRUE.equals(snapshot.getBoolean("active")), shopId, shopStatus,
-                snapshot.getString("mobileNumber"), snapshot.getString("address"), createdAt,
-                snapshot.getString("pendingShopId"));
+                snapshot.getString("mobileNumber"), snapshot.getString("address"),
+                snapshot.getDouble("latitude"), snapshot.getDouble("longitude"), createdAt,
+                snapshot.getString("pendingShopId"), snapshot.getString("locationPrecision"));
     }
 
     private DocumentReference lookup(String kind, String value) { return firebase.firestore().collection(LOOKUPS).document(hash(kind + ":" + value)); }

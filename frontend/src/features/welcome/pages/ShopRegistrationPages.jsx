@@ -154,7 +154,7 @@ function ShopRegistrationWizard({ defaultName = '', defaultEmail = '', busy, err
       },
       (reason) => {
         if (reason.code === 1) setGeoStatus('Location permission was denied. Enable it in your browser settings, or pick the pin on the map.');
-        else setGeoStatus('Your location could not be determined. Pick the pin on the map or enter coordinates below.');
+        else setGeoStatus('Your location could not be determined. Pick the pin on the map.');
       },
       { enableHighAccuracy: true, timeout: 10000 },
     );
@@ -185,7 +185,7 @@ function ShopRegistrationWizard({ defaultName = '', defaultEmail = '', busy, err
       else if (form.address.trim().length > 500) next.address = 'Address must be 500 characters or fewer.';
       if (!form.municipality.trim()) next.municipality = 'Choose the municipality or city.';
       if (!form.province.trim()) next.province = 'Enter the province.';
-      if (!coordsValid) next.latitude = 'Pick your shop location on the map or enter valid coordinates.';
+      if (!coordsValid) next.latitude = 'Set your shop pin with "Use my location" or "Pick on map".';
     } else if (index === 3) {
       if (!form.ownerFullName.trim()) next.ownerFullName = "Enter the owner's full name.";
       else if (form.ownerFullName.trim().length > 160) next.ownerFullName = 'Owner name must be 160 characters or fewer.';
@@ -287,11 +287,9 @@ function ShopRegistrationWizard({ defaultName = '', defaultEmail = '', busy, err
               </div>
             </div>
             {geoStatus && <p className="mt-2 text-xs text-slate-500" role="status">{geoStatus}</p>}
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <label className="block text-xs font-medium text-slate-700">Latitude <span className="font-normal text-slate-400">(-90 to 90)</span><input type="number" step="any" min="-90" max="90" value={form.latitude} onChange={update('latitude')} placeholder="e.g. 10.3772" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand-light/30" /></label>
-              <label className="block text-xs font-medium text-slate-700">Longitude <span className="font-normal text-slate-400">(-180 to 180)</span><input type="number" step="any" min="-180" max="180" value={form.longitude} onChange={update('longitude')} placeholder="e.g. 123.9578" className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand-light/30" /></label>
-            </div>
-            {coordsValid && <p className="mt-2 text-xs font-medium text-emerald-700">Pin set at {latitude.toFixed(5)}, {longitude.toFixed(5)}.</p>}
+            <p className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${coordsValid ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
+              <MapPin size={12} aria-hidden="true" />{coordsValid ? 'Pin set' : 'Pin not set'}
+            </p>
             <SellerStepError>{fieldErrors.latitude}</SellerStepError>
             {showMap && <div className="mt-4"><p className="mb-2 text-xs text-slate-500">Click anywhere on the map or drag the pin to set the shop location.</p><LocationPickerWrapper lat={coordsValid ? latitude : null} lng={coordsValid ? longitude : null} onChange={handleMapChange} /></div>}
           </section>
@@ -370,7 +368,7 @@ export function ShopRegistrationPage() {
 }
 
 export function RegistrationStatusPage() {
-  const { firebaseUser, syncSession } = useAuth(); const navigate = useNavigate();
+  const { session, firebaseUser, syncSession } = useAuth(); const navigate = useNavigate();
   const [registration, setRegistration] = useState(null); const [form, setForm] = useState({ shopName: '', address: '', municipality: '', province: DEFAULT_PROVINCE, contactNumber: '', businessType: '', description: '', businessEmail: '', latitude: '', longitude: '', ownerFullName: '' });
   const [documents, setDocuments] = useState([]); const [history, setHistory] = useState([]); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [reload, setReload] = useState(0); const [pendingRemoval, setPendingRemoval] = useState(null); const [pendingWithdraw, setPendingWithdraw] = useState(false); const [toast, setToast] = useState(null);
   useEffect(() => { let active = true; setLoading(true); setError(''); api.get('/api/shops/mine/registration').then(({ data }) => { if (active) { setRegistration(data); setForm({ shopName: data.shopName || '', address: data.address || '', municipality: data.municipality || '', province: data.province || DEFAULT_PROVINCE, contactNumber: data.contactNumber || '', businessType: isSupportedBusinessType(data.businessType) ? data.businessType : '', description: data.description || '', businessEmail: data.businessEmail || '', latitude: data.latitude != null ? String(data.latitude) : '', longitude: data.longitude != null ? String(data.longitude) : '', ownerFullName: data.ownerFullName || '' }); } }).catch((e) => { if (active) setError(apiErrorMessage(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [reload]);
@@ -399,6 +397,17 @@ export function RegistrationStatusPage() {
     }, 45000);
     return () => window.clearInterval(timer);
   }, [registration?.status]);
+  const roleRefreshRequested = useRef(false);
+  useEffect(() => {
+    if (registration?.status !== 'ACTIVE' || session?.role !== 'CUSTOMER' || roleRefreshRequested.current) return;
+    roleRefreshRequested.current = true;
+    void (async () => {
+      try {
+        await firebaseUser.getIdToken(true);
+        await syncSession(firebaseUser);
+      } catch { /* The status page still shows the approved application. */ }
+    })();
+  }, [registration?.status, session?.role, firebaseUser, syncSession]);
   const existing = registration?.documents || []; const update = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
   const updateMunicipality = (e) => setForm((prev) => ({ ...prev, municipality: e.target.value, province: prev.province || DEFAULT_PROVINCE }));
   const selectDocument = (type, file) => { const problem = validateFiles([file]); if (problem) { setError(problem); return; } setError(''); setDocuments((prev) => [...prev.filter((item) => item.type !== type), { type, file }]); };
