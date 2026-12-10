@@ -32,7 +32,7 @@ function WalkInProgress({ result }) {
   return (
     <div className="relative mt-5" role="group" aria-label={textAlternative}>
       <div aria-hidden="true" className="absolute left-[8.33%] right-[8.33%] top-[6px] h-[3px] rounded-full bg-slate-200">
-        <span className="welcome-track-fill block h-[3px] rounded-full bg-[#2563EB]" style={{ width: `${progress}%` }} />
+        <span className="block h-[3px] rounded-full bg-[#2563EB]" style={{ width: `${progress}%` }} />
       </div>
       <ol className="relative grid grid-cols-6 gap-1">
         {WALK_IN_STAGES.map((stage, index) => {
@@ -50,13 +50,10 @@ function WalkInProgress({ result }) {
             >
               <span
                 className={`mx-auto block h-[14px] w-[14px] rounded-full border-2 ${
-                  completed
-                    ? 'welcome-dot border-[#2563EB] bg-[#2563EB]'
-                    : current
-                      ? 'welcome-dot-current border-[#2563EB] bg-[#2563EB]'
-                      : 'border-[#cbd5e1] bg-white'
+                  completed || current
+                    ? 'border-[#2563EB] bg-[#2563EB]'
+                    : 'border-[#cbd5e1] bg-white'
                 }`}
-                style={{ '--dot-delay': `${0.9 + index * 0.35}s` }}
                 aria-hidden="true"
               />
               <span

@@ -10,6 +10,7 @@ import { Card, EmptyState, PageHeader as PageHeading } from '@shared/components/
 import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
 import Toast from '@shared/components/Toast.jsx';
 import { DEFAULT_PROVINCE } from '@shared/utils/cebuMunicipalities.js';
+import { BUSINESS_TYPES, businessTypeLabel, isSupportedBusinessType } from '@features/welcome/utils/shopBusinessTypes.js';
 import {
   dateLabel, DOCUMENT_SLOTS, documentTypeLabel, ErrorBanner, homeFor, LoadingState,
   LocationPickerWrapper, MunicipalityFields, openPrivateDocument, REQUIRED_DOCUMENT_TYPES,
@@ -81,11 +82,6 @@ const REGISTRATION_STEPS = [
   { key: 'documents', label: 'Documents' },
   { key: 'review', label: 'Review' },
 ];
-const BUSINESS_TYPES = [
-  { value: 'SELF_SERVICE', label: 'Self-service' },
-  { value: 'FULL_SERVICE', label: 'Full-service' },
-  { value: 'PICKUP_DELIVERY', label: 'Pickup and delivery' },
-];
 const REGISTRATION_DRAFT_KEY = 'spindletrack.shopRegistrationDraft.v2';
 const CONTACT_NUMBER_PATTERN = /^[0-9+() .-]{7,32}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -114,19 +110,20 @@ function saveRegistrationDraft(form) {
 function clearRegistrationDraft() {
   try { window.localStorage.removeItem(REGISTRATION_DRAFT_KEY); } catch { /* ignore */ }
 }
-function businessTypeLabel(value) {
-  return BUSINESS_TYPES.find((option) => option.value === value)?.label || 'Not selected';
-}
 function SellerStepError({ children }) {
   return children ? <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{children}</p> : null;
 }
 
 function ShopRegistrationWizard({ defaultName = '', defaultEmail = '', busy, error, onSubmit, existingCount = 0, resubmit = false }) {
-  const [form, setForm] = useState(() => ({
-    ...blankRegistrationForm(defaultName, defaultEmail),
-    ...(resubmit ? {} : (loadRegistrationDraft() || {})),
-    acceptedTerms: false,
-  }));
+  const [form, setForm] = useState(() => {
+    const saved = resubmit ? {} : (loadRegistrationDraft() || {});
+    return {
+      ...blankRegistrationForm(defaultName, defaultEmail),
+      ...saved,
+      businessType: isSupportedBusinessType(saved.businessType) ? saved.businessType : '',
+      acceptedTerms: false,
+    };
+  });
   const [documents, setDocuments] = useState([]);
   const [step, setStep] = useState(0);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -176,7 +173,7 @@ function ShopRegistrationWizard({ defaultName = '', defaultEmail = '', busy, err
     if (index === 0) {
       if (!form.shopName.trim()) next.shopName = 'Enter your shop name.';
       else if (form.shopName.trim().length > 160) next.shopName = 'Shop name must be 160 characters or fewer.';
-      if (!form.businessType) next.businessType = 'Choose your business type.';
+      if (!isSupportedBusinessType(form.businessType)) next.businessType = 'Choose your business type.';
       if (form.description.trim().length > 300) next.description = 'Description must be 300 characters or fewer.';
     } else if (index === 1) {
       if (!form.contactNumber.trim()) next.contactNumber = 'Enter a contact number.';
@@ -376,7 +373,7 @@ export function RegistrationStatusPage() {
   const { firebaseUser, syncSession } = useAuth(); const navigate = useNavigate();
   const [registration, setRegistration] = useState(null); const [form, setForm] = useState({ shopName: '', address: '', municipality: '', province: DEFAULT_PROVINCE, contactNumber: '', businessType: '', description: '', businessEmail: '', latitude: '', longitude: '', ownerFullName: '' });
   const [documents, setDocuments] = useState([]); const [history, setHistory] = useState([]); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [reload, setReload] = useState(0); const [pendingRemoval, setPendingRemoval] = useState(null); const [pendingWithdraw, setPendingWithdraw] = useState(false); const [toast, setToast] = useState(null);
-  useEffect(() => { let active = true; setLoading(true); setError(''); api.get('/api/shops/mine/registration').then(({ data }) => { if (active) { setRegistration(data); setForm({ shopName: data.shopName || '', address: data.address || '', municipality: data.municipality || '', province: data.province || DEFAULT_PROVINCE, contactNumber: data.contactNumber || '', businessType: data.businessType || '', description: data.description || '', businessEmail: data.businessEmail || '', latitude: data.latitude != null ? String(data.latitude) : '', longitude: data.longitude != null ? String(data.longitude) : '', ownerFullName: data.ownerFullName || '' }); } }).catch((e) => { if (active) setError(apiErrorMessage(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [reload]);
+  useEffect(() => { let active = true; setLoading(true); setError(''); api.get('/api/shops/mine/registration').then(({ data }) => { if (active) { setRegistration(data); setForm({ shopName: data.shopName || '', address: data.address || '', municipality: data.municipality || '', province: data.province || DEFAULT_PROVINCE, contactNumber: data.contactNumber || '', businessType: isSupportedBusinessType(data.businessType) ? data.businessType : '', description: data.description || '', businessEmail: data.businessEmail || '', latitude: data.latitude != null ? String(data.latitude) : '', longitude: data.longitude != null ? String(data.longitude) : '', ownerFullName: data.ownerFullName || '' }); } }).catch((e) => { if (active) setError(apiErrorMessage(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [reload]);
   useEffect(() => { let active = true; api.get('/api/shops/mine/registration/history').then(({ data }) => { if (active) setHistory(data || []); }).catch(() => { if (active) setHistory([]); }); return () => { active = false; }; }, [reload]);
   const lastStatusRef = useRef(null);
   useEffect(() => {
