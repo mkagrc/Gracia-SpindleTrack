@@ -189,7 +189,7 @@ export default function WelcomeHero() {
           </div>
         </div>
 
-        <div className="welcome-float relative w-full max-w-[440px] justify-self-center md:justify-self-end">
+        <div className="relative w-full max-w-[440px] justify-self-center md:justify-self-end">
           <WalkInTracker idPrefix="welcome" detailsHref="/track-order" title="Where's my order?" />
         </div>
       </div>
