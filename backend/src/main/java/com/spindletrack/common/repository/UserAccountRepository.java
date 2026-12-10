@@ -19,6 +19,7 @@ import java.util.Optional;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Transaction;
 import com.google.cloud.Timestamp;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -106,8 +107,12 @@ public class UserAccountRepository {
             DocumentSnapshot emailExisting = FirestoreSupport.await(tx.get(emailLookup));
             DocumentReference adminMarker = db.collection(ADMIN_MARKER_COLLECTION).document(ADMIN_MARKER_ID);
             DocumentSnapshot adminSnapshot = "PLATFORM_ADMIN".equals(role) ? FirestoreSupport.await(tx.get(adminMarker)) : null;
-            if (uidExisting.exists() || emailExisting.exists()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Please use another account.");
+            boolean uidTaken = pointerTargetsExistingUser(db, tx, uidExisting);
+            boolean emailTaken = pointerTargetsExistingUser(db, tx, emailExisting);
+            if (uidTaken || emailTaken) throw new ResponseStatusException(HttpStatus.CONFLICT, "Please use another account.");
             if (adminSnapshot != null && adminSnapshot.exists()) throw new ResponseStatusException(HttpStatus.CONFLICT, "A platform administrator is already configured.");
+            if (uidExisting.exists()) tx.delete(uidLookup);
+            if (emailExisting.exists()) tx.delete(emailLookup);
             DocumentReference user = db.collection(USERS).document();
             Map<String, Object> data = new HashMap<>();
             data.put("firebaseUid", uid);
@@ -144,9 +149,13 @@ public class UserAccountRepository {
             DocumentSnapshot emailExisting = FirestoreSupport.await(tx.get(emailLookup));
             if (!current.exists()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Please use another account.");
             assertAdminSlotAvailable(admin, userId);
-            if ((uidExisting.exists() && !userId.equals(uidExisting.getString("userId"))) || (emailExisting.exists() && !userId.equals(emailExisting.getString("userId")))) {
+            boolean uidTaken = pointerBlockedByAnotherUser(db, tx, uidExisting, userId);
+            boolean emailTaken = pointerBlockedByAnotherUser(db, tx, emailExisting, userId);
+            if (uidTaken || emailTaken) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Please use another account.");
             }
+            if (uidExisting.exists() && !userId.equals(uidExisting.getString("userId"))) tx.delete(uidLookup);
+            if (emailExisting.exists() && !userId.equals(emailExisting.getString("userId"))) tx.delete(emailLookup);
             Map<String, Object> update = identityUpdate(uid, displayName, email);
             update.put("role", "PLATFORM_ADMIN");
             update.put("shopId", com.google.cloud.firestore.FieldValue.delete());
@@ -172,9 +181,13 @@ public class UserAccountRepository {
             DocumentReference uidLookup = lookup("uid", uid);
             DocumentSnapshot emailExisting = FirestoreSupport.await(tx.get(emailLookup));
             DocumentSnapshot uidExisting = FirestoreSupport.await(tx.get(uidLookup));
-            if ((emailExisting.exists() && !userId.equals(emailExisting.getString("userId"))) || (uidExisting.exists() && !userId.equals(uidExisting.getString("userId")))) {
+            boolean emailTaken = pointerBlockedByAnotherUser(db, tx, emailExisting, userId);
+            boolean uidTaken = pointerBlockedByAnotherUser(db, tx, uidExisting, userId);
+            if (emailTaken || uidTaken) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Please use another account.");
             }
+            if (emailExisting.exists() && !userId.equals(emailExisting.getString("userId"))) tx.delete(emailLookup);
+            if (uidExisting.exists() && !userId.equals(uidExisting.getString("userId"))) tx.delete(uidLookup);
             if (!priorEmail.isBlank() && !priorEmail.equals(normalized)) tx.delete(lookup("email", priorEmail));
             tx.set(emailLookup, Map.of("userId", userId));
             tx.set(uidLookup, Map.of("userId", userId));
@@ -267,6 +280,16 @@ public class UserAccountRepository {
     }
     private static void assertAdminSlotAvailable(DocumentSnapshot admin, String userId) {
         if (admin.exists() && !userId.equals(admin.getString("userId"))) throw new ResponseStatusException(HttpStatus.CONFLICT, "A platform administrator is already configured.");
+    }
+    private static boolean pointerBlockedByAnotherUser(Firestore db, Transaction tx, DocumentSnapshot pointer, String userId) {
+        if (!pointer.exists() || userId.equals(pointer.getString("userId"))) return false;
+        return pointerTargetsExistingUser(db, tx, pointer);
+    }
+    private static boolean pointerTargetsExistingUser(Firestore db, Transaction tx, DocumentSnapshot pointer) {
+        if (!pointer.exists()) return false;
+        String targetId = pointer.getString("userId");
+        return targetId != null && !targetId.isBlank()
+                && FirestoreSupport.await(tx.get(db.collection(USERS).document(targetId))).exists();
     }
     public static String normalizeEmail(String email) { return email == null ? "" : email.trim().toLowerCase(Locale.ROOT); }
     private static String firstNonBlank(String first, String fallback) { return first == null || first.isBlank() ? fallback : first; }
