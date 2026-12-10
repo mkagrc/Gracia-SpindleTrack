@@ -142,7 +142,7 @@ export default function WelcomeHero() {
             <span className="welcome-word">
               <span className="welcome-word-inner" style={{ '--word-delay': '0.05s' }}>
                 Spin it.
-                <WashingMachine size={34} aria-hidden="true" className="welcome-drum-icon ml-2 inline-block align-[-0.1em] text-[#0A1F3C]/70" />
+                <WashingMachine size={34} aria-hidden="true" className="ml-2 inline-block align-[-0.1em] text-[#0A1F3C]/70" />
                 <HeroUnderline className="welcome-word-underline text-[#0A1F3C]/35" />
               </span>
             </span>{' '}

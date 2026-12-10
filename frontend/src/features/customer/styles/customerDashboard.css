@@ -300,6 +300,8 @@
   box-shadow: var(--dash-shadow-card);
   animation: customer-top-rise 250ms ease-out 60ms both;
 }
+.latest-order-shell[role="link"] { cursor: pointer; }
+.latest-order-shell[role="link"]:focus-visible { outline: 2px solid #2563EB; outline-offset: -2px; }
 .latest-order-summary {
   display: flex;
   flex-direction: column;

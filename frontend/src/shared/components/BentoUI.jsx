@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ClipboardList } from 'lucide-react';
 import { formatPaymentStatus } from '@shared/utils/formatters.js';
 import { billingTypeBadgeLabel } from '@shared/utils/orderPricing.js';
+import ClickableOrderRow from '@shared/components/ClickableOrderRow.jsx';
 
 export function PageHeader({ eyebrow, title, description, action, back }) {
   return (
@@ -84,7 +85,7 @@ export function ListRow({ primary, secondary, meta, status, amount, to, onClick,
       </span>
     </>
   );
-  if (to) return <Link to={to} className={`list-row ${className}`}>{body}</Link>;
+  if (to) return <ClickableOrderRow to={to} className={`list-row ${className}`}>{body}</ClickableOrderRow>;
   if (onClick) return <button type="button" onClick={onClick} className={`list-row ${className}`}>{body}</button>;
   return <div className={`list-row ${className}`}>{body}</div>;
 }
