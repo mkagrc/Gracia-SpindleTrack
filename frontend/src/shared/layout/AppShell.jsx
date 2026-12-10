@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Building2, ChevronRight, ClipboardList, FileCheck2, LayoutDashboard, Lock, Mail, Menu, PackageCheck,
-  Plus, Store, Users, Wrench,
+  Plus, Store, Users, UserX, Wrench,
 } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import { refreshAccountFeed, subscribeToAccountFeed } from '@shared/services/accountPoller.js';
@@ -49,6 +49,7 @@ const NAV = {
     { label: 'Dashboard', to: '/admin', path: '/admin', end: true, icon: LayoutDashboard },
     { label: 'Shops', to: '/admin/shops', path: '/admin/shops', icon: Building2 },
     { label: 'Users', to: '/admin/users', path: '/admin/users', icon: Users },
+    { label: 'Account requests', to: '/admin/account-requests', path: '/admin/account-requests', icon: UserX },
   ],
 };
 
@@ -90,6 +91,7 @@ const ADMIN_PAGE_NAMES = {
   '/admin': 'Platform overview',
   '/admin/shops': 'Shops',
   '/admin/users': 'Users',
+  '/admin/account-requests': 'Account requests',
   '/profile': 'Profile',
 };
 function adminPageName(pathname) {

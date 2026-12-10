@@ -225,6 +225,14 @@ export function AuthProvider({ children }) {
     }));
   };
 
+  const reauthenticateAccount = async (password) => {
+    if (!firebaseConfigReady || !firebaseUser) throw new Error('Sign in before continuing.');
+    return withAuthAction(() => reauthenticateWithCredential(
+      firebaseUser,
+      EmailAuthProvider.credential(firebaseUser.email, password),
+    ));
+  };
+
   const signOut = async () => {
     if (presenceHeartbeat.current) await presenceHeartbeat.current.stop();
     await firebaseSignOut(auth);
@@ -243,6 +251,7 @@ export function AuthProvider({ children }) {
       resendEmailVerification,
       sendPasswordResetLink,
       changeEmailPassword,
+      reauthenticateAccount,
       signOut,
       syncSession,
       clearSessionError,

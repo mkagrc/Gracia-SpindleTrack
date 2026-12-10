@@ -249,6 +249,16 @@ public class UserAccountRepository {
         sessionCache.invalidate(uid);
     }
 
+    /** Removes both identity pointers so the same email can sign up again after an account deletion. */
+    public void deleteIdentityLookups(String uid, String email) {
+        String normalized = normalizeEmail(email);
+        com.google.cloud.firestore.WriteBatch batch = firebase.firestore().batch();
+        if (uid != null && !uid.isBlank()) batch.delete(lookup("uid", uid));
+        if (!normalized.isBlank()) batch.delete(lookup("email", normalized));
+        FirestoreSupport.await(batch.commit());
+        sessionCache.invalidate(uid);
+    }
+
     public void setSessionClaims(String uid, String role, String shopId) { firebase.setSessionClaims(uid, role, shopId); }
 
     public void invalidateSession(String firebaseUid) { sessionCache.invalidate(firebaseUid); }

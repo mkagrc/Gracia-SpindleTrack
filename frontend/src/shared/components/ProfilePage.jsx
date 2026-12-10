@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  BadgeCheck, Camera, Check, Clock3, Eye, EyeOff, KeyRound, LoaderCircle, Mail, MapPin, Phone, Save, ShieldCheck,
-  Trash2, UserRound, X,
+  BadgeCheck, Camera, Check, Clock3, Eye, EyeOff, KeyRound, LoaderCircle, Mail, MapPin, Phone, Save, ShieldAlert,
+  ShieldCheck, Trash2, UserRound, UserX, X,
 } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import { useAuth } from '@shared/services/AuthContext.jsx';
+import { getMyAccountRequest, submitAccountRequest } from '@shared/services/accountRequests.js';
+import { accountRequestMessage, isRecentLogin, requestStatusLabel, requestTypeLabel } from '@shared/utils/accountRequest.js';
 import Toast from '@shared/components/Toast.jsx';
 import { Card } from '@shared/components/BentoUI.jsx';
 import {
@@ -242,9 +244,116 @@ function ChangePasswordModal({ firebaseUser, onClose, onSuccess }) {
   );
 }
 
+// ── Account deactivation / deletion request dialog ────────────────────────────
+function AccountRequestDialog({ type, emailPassword, recentLogin, onCancel, onSubmit }) {
+  const [reason, setReason] = useState('');
+  const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const needsPassword = type === 'DELETE' && emailPassword;
+  const needsRecentLogin = type === 'DELETE' && !emailPassword;
+  const blocked = needsRecentLogin && !recentLogin;
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (blocked) {
+      setError('For your security, sign out and sign in again before deleting your account.');
+      return;
+    }
+    if (needsPassword && !password) {
+      setError('Enter your password to continue.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await onSubmit({ type, reason: reason.trim() || null, password: password || null });
+    } catch (failure) {
+      setError(apiErrorMessage(failure, 'The account request could not be submitted.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="profile-modal-backdrop"
+      onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) onCancel(); }}
+    >
+      <form
+        onSubmit={submit}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="account-request-title"
+        className="profile-modal"
+      >
+        <div className="profile-modal-head">
+          <span className="profile-modal-icon" aria-hidden="true"><ShieldAlert size={19} /></span>
+          <div className="min-w-0 flex-1">
+            <h2 id="account-request-title" className="text-lg font-bold text-[#0A1F3C]">
+              {type === 'DELETE' ? 'Request account deletion' : 'Request deactivation'}
+            </h2>
+            <p className="mt-0.5 text-xs leading-5 text-slate-500">A platform administrator reviews every request.</p>
+          </div>
+          <button type="button" onClick={onCancel} disabled={busy} aria-label="Close account request dialog" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600">
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="profile-modal-body space-y-4">
+          <p className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm leading-6 text-rose-900">{accountRequestMessage(type)}</p>
+          {needsPassword && (
+            <PasswordField
+              id="deletion-password"
+              label="Confirm your password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="current-password"
+              visible={visible}
+              onToggle={() => setVisible((current) => !current)}
+            />
+          )}
+          {needsRecentLogin && !recentLogin && (
+            <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">You signed in a while ago. Sign out and sign in again, then retry the deletion request.</p>
+          )}
+          {needsRecentLogin && recentLogin && (
+            <p className="text-xs text-slate-500">You signed in recently, so no password re-entry is needed.</p>
+          )}
+          <label className="block text-sm font-medium text-slate-700">
+            Reason (optional)
+            <textarea
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              maxLength={500}
+              rows={3}
+              placeholder="Tell the administrator why you are leaving…"
+              className="field-input mt-1.5"
+            />
+            <span className="mt-1 block text-right text-xs text-slate-500">{reason.length}/500</span>
+          </label>
+          {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+        </div>
+
+        <div className="profile-modal-footer">
+          <button type="button" onClick={onCancel} disabled={busy} className="btn-secondary min-h-11 px-4 text-sm">Cancel</button>
+          <button
+            type="submit"
+            disabled={busy || blocked}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}
+            {busy ? 'Submitting…' : 'Submit request'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function ProfilePage() {
-  const { session, firebaseUser, syncSession } = useAuth();
+  const { session, firebaseUser, syncSession, reauthenticateAccount } = useAuth();
   const [searchParams] = useSearchParams();
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({
@@ -262,6 +371,8 @@ export default function ProfilePage() {
   const [cropSrc, setCropSrc] = useState('');
   const [cropName, setCropName] = useState('');
   const [removePhotoOpen, setRemovePhotoOpen] = useState(false);
+  const [accountRequest, setAccountRequest] = useState(null);
+  const [requestType, setRequestType] = useState(null);
   const photoInputRef = useRef(null);
 
   const changePasswordRequested = searchParams.get('changePassword') === '1';
@@ -327,6 +438,27 @@ export default function ProfilePage() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [session?.fullName]);
+
+  useEffect(() => {
+    let active = true;
+    getMyAccountRequest()
+      .then((data) => { if (active) setAccountRequest(data); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const submitAccountRequestForm = async ({ type, reason, password }) => {
+    if (type === 'DELETE' && password) await reauthenticateAccount(password);
+    const created = await submitAccountRequest({ type, reason });
+    setAccountRequest(created);
+    setRequestType(null);
+    setToast({
+      type: 'success',
+      message: type === 'DELETE'
+        ? 'Deletion request submitted. A platform administrator will review it.'
+        : 'Deactivation request submitted. A platform administrator will review it.',
+    });
+  };
 
   const update = (key) => (e) => setForm((cur) => ({ ...cur, [key]: e.target.value }));
 
@@ -445,6 +577,7 @@ export default function ProfilePage() {
   const role = session?.role;
   const emailVerified = firebaseUser?.emailVerified;
   const lastSignIn = firebaseUser?.metadata?.lastSignInTime;
+  const recentlySignedIn = isRecentLogin(lastSignIn);
 
   return (
     <>
@@ -612,6 +745,39 @@ export default function ProfilePage() {
             </ul>
           </Card>
 
+          <Card>
+            <h2 className="card-title">Account actions</h2>
+            {accountRequest?.status === 'PENDING' ? (
+              <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+                <p className="font-semibold">{requestTypeLabel(accountRequest.type)} request pending</p>
+                <p className="mt-1">Submitted {displayDateTime(accountRequest.createdAt)}. A platform administrator will review it.</p>
+              </div>
+            ) : (
+              <>
+                {accountRequest && (
+                  <p className="mt-3 text-xs text-slate-500">
+                    Your last request was {requestStatusLabel(accountRequest.status).toLowerCase()} on {displayDateTime(accountRequest.decidedAt)}.
+                  </p>
+                )}
+                <p className="mt-3 text-xs leading-5 text-slate-500">
+                  Deactivate to disable sign-in temporarily, or request permanent deletion of your account.
+                </p>
+                <div className="mt-4 flex flex-col gap-2">
+                  <button type="button" onClick={() => setRequestType('DEACTIVATE')} className="btn-secondary min-h-11 justify-center text-sm">
+                    <ShieldAlert size={16} aria-hidden="true" />Request deactivation
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRequestType('DELETE')}
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-50"
+                  >
+                    <UserX size={16} aria-hidden="true" />Request account deletion
+                  </button>
+                </div>
+              </>
+            )}
+          </Card>
+
           {isAdmin && (
             <section className="profile-access-card">
               <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-cyan-200">Admin access</p>
@@ -625,6 +791,17 @@ export default function ProfilePage() {
           )}
         </div>
       </div>
+
+      {requestType && (
+        <AccountRequestDialog
+          key={requestType}
+          type={requestType}
+          emailPassword={isEmailPasswordUser(firebaseUser)}
+          recentLogin={recentlySignedIn}
+          onCancel={() => setRequestType(null)}
+          onSubmit={submitAccountRequestForm}
+        />
+      )}
 
       {passwordOpen && (
         <ChangePasswordModal
