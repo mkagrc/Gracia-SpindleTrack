@@ -107,13 +107,13 @@ function ErrorMessage({ message, onRetry }) {
 
 /* ── directory list ───────────────────────────────────────────────────────── */
 
-function ShopCard({ shop, details, selected, onHover, onLeave }) {
+function ShopCard({ shop, details, selected, onHover, onLeave, origin = null }) {
   const dist = distanceLabel(shop.distanceKm);
   const locationText = formatMunicipalityProvince(shop);
   const price = startingPriceFromServices(details?.services);
   const openState = shopOpenNow(details?.openHours);
   const pinIssue = phCoordinateIssue(shop.latitude, shop.longitude);
-  const directionsUrl = buildDirectionsUrl(shop);
+  const directionsUrl = buildDirectionsUrl(shop, origin);
   const ratingCount = Number(shop.ratingCount) || 0;
   const ratingAverage = Number(shop.ratingAverage) || 0;
   return (
@@ -414,6 +414,7 @@ export function ShopListPage() {
     onSelect: (shopId) => setSelectedShopId((current) => current === shopId ? null : shopId),
     onView: (shopId) => navigate(`/shops/${shopId}`),
     userCoords: callerCoords,
+    directionsOrigin: session,
   };
 
   return (
@@ -523,7 +524,7 @@ export function ShopListPage() {
                           <ShopCard
                             key={shop.shopId}
                             shop={shop}
-                            details={getDetails(shop.shopId)}
+                            details={getDetails(shop.shopId)} origin={session}
                             selected={selectedShopId === shop.shopId}
                             onHover={() => setHoveredShopId(shop.shopId)}
                             onLeave={() => setHoveredShopId(null)}
@@ -544,7 +545,7 @@ export function ShopListPage() {
                             <ShopCard
                               key={shop.shopId}
                               shop={shop}
-                              details={getDetails(shop.shopId)}
+                              details={getDetails(shop.shopId)} origin={session}
                               selected={selectedShopId === shop.shopId}
                               onHover={() => setHoveredShopId(shop.shopId)}
                               onLeave={() => setHoveredShopId(null)}
@@ -582,7 +583,7 @@ export function ShopListPage() {
                         <ShopCard
                           key={shop.shopId}
                           shop={shop}
-                          details={getDetails(shop.shopId)}
+                          details={getDetails(shop.shopId)} origin={session}
                           selected={selectedShopId === shop.shopId}
                           onHover={() => setHoveredShopId(shop.shopId)}
                           onLeave={() => setHoveredShopId(null)}
@@ -813,6 +814,7 @@ function ReviewsPanel({ shopId }) {
 }
 
 function ShopDetailPage() {
+  const { session } = useAuth();
   const { shopId } = useParams();
   const [shop, setShop] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -868,7 +870,7 @@ function ShopDetailPage() {
 
   const hasCoords = isValidPhCoordinate(shop.latitude, shop.longitude);
   const hasAddress = Boolean(shop.address || shop.municipality);
-  const directionsUrl = buildDirectionsUrl(shop) || null;
+  const directionsUrl = buildDirectionsUrl(shop, session) || null;
   const telHref = shop.contactNumber ? `tel:${String(shop.contactNumber).replace(/[^\d+]/g, '')}` : null;
   const areaLabel = formatMunicipalityProvince(shop);
   const serviceGroups = groupServicesByCategory(shop.services);
@@ -1038,7 +1040,7 @@ function ShopDetailPage() {
                   {hasCoords && (
                     <div className="overflow-hidden rounded-2xl lg:hidden" style={{ height: 260 }}>
                       <Suspense fallback={<div className="h-full w-full bg-slate-100" aria-hidden="true" />}>
-                        <ShopDirectoryMap shops={[shop]} />
+                        <ShopDirectoryMap shops={[shop]} directionsOrigin={session} />
                       </Suspense>
                     </div>
                   )}
@@ -1057,7 +1059,7 @@ function ShopDetailPage() {
               <div className="map-card-body min-h-[300px] flex-1">
                 {hasCoords ? (
                   <Suspense fallback={<div className="h-full w-full bg-slate-100" aria-hidden="true" />}>
-                    <ShopDirectoryMap shops={[shop]} style={{ minHeight: 300 }} />
+                    <ShopDirectoryMap shops={[shop]} directionsOrigin={session} style={{ minHeight: 300 }} />
                   </Suspense>
                 ) : (
                   <div className="grid h-full min-h-[300px] place-items-center bg-white p-8 text-center">

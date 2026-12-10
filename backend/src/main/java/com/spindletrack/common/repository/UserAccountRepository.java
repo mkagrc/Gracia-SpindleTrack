@@ -60,13 +60,16 @@ public class UserAccountRepository {
         return user.exists() ? Optional.of(mapAccount(db, user)) : Optional.empty();
     }
 
-    public UserAccount updateProfile(String userId, String fullName, String mobileNumber, String address) {
+    public UserAccount updateProfile(String userId, String fullName, String mobileNumber, String address,
+            Double latitude, Double longitude) {
         Firestore db = firebase.firestore();
         DocumentReference user = db.collection(USERS).document(userId);
         Map<String, Object> update = new HashMap<>();
         update.put("displayName", fullName.trim());
         update.put("mobileNumber", blankToNull(mobileNumber));
         update.put("address", blankToNull(address));
+        update.put("latitude", latitude);
+        update.put("longitude", longitude);
         update.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
         FirestoreSupport.await(user.update(update));
         UserAccount refreshed = findById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in before continuing."));
@@ -263,7 +266,8 @@ public class UserAccountRepository {
                 firstNonBlank(snapshot.getString("displayName"), snapshot.getString("fullName")),
                 firstNonBlank(snapshot.getString("email"), snapshot.getString("normalizedEmail")),
                 snapshot.getString("role"), Boolean.TRUE.equals(snapshot.getBoolean("active")), shopId, shopStatus,
-                snapshot.getString("mobileNumber"), snapshot.getString("address"), createdAt,
+                snapshot.getString("mobileNumber"), snapshot.getString("address"),
+                snapshot.getDouble("latitude"), snapshot.getDouble("longitude"), createdAt,
                 snapshot.getString("pendingShopId"));
     }
 

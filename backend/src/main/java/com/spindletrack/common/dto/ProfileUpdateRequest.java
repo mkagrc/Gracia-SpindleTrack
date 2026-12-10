@@ -10,5 +10,10 @@ public record ProfileUpdateRequest(
         @Size(max = 32, message = "Mobile number must be 32 characters or fewer.")
         String mobileNumber,
         @Size(max = 500, message = "Address must be 500 characters or fewer.")
-        String address) {
+        String address,
+        Double latitude,
+        Double longitude) {
+    public ProfileUpdateRequest(String fullName, String mobileNumber, String address) {
+        this(fullName, mobileNumber, address, null, null);
+    }
 }

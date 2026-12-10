@@ -13,6 +13,11 @@ import {
   isEmailPasswordUser,
   validateNewPassword,
 } from '@shared/services/passwordAuth.js';
+import AddressPicker from '@shared/components/AddressPicker.jsx';
+import { validateProfileDraft } from '@shared/utils/profileDraft.js';
+import { normalizePhilippineMobile } from '@shared/utils/philippineMobile.js';
+import { buildViewOnMapUrl } from '@shared/utils/maps.js';
+import { isValidPhCoordinate } from '@shared/utils/philippines.js';
 
 const inputClass = 'field-input mt-1.5';
 const prettyRole = (role) =>
@@ -237,7 +242,9 @@ export default function ProfilePage() {
   const { session, firebaseUser, syncSession } = useAuth();
   const [searchParams] = useSearchParams();
   const [profile, setProfile] = useState(null);
-  const [form, setForm] = useState({ fullName: '', mobileNumber: '', address: '' });
+  const [form, setForm] = useState({
+    fullName: '', mobileNumber: '', address: '', latitude: null, longitude: null,
+  });
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -299,6 +306,8 @@ export default function ProfilePage() {
           fullName: data?.fullName || data?.name || session?.fullName || '',
           mobileNumber: data?.mobileNumber || data?.phone || '',
           address: data?.address || '',
+          latitude: data?.latitude ?? null,
+          longitude: data?.longitude ?? null,
         });
       })
       .catch((reason) => {
@@ -313,21 +322,26 @@ export default function ProfilePage() {
   const save = async (e) => {
     e.preventDefault();
     const fullName = form.fullName.trim();
-    const mobileNumber = form.mobileNumber.trim();
     const address = form.address.trim();
-    if (!fullName) { setError('Full name is required.'); return; }
-    if (mobileNumber) {
-      const digits = mobileNumber.replace(/\D/g, '');
-      if (!/^[0-9+()\s-]+$/.test(mobileNumber) || digits.length < 7 || digits.length > 15) {
-        setError('Enter a valid mobile number (7 to 15 digits).');
-        return;
-      }
-    }
+    const mobileNumber = form.mobileNumber.trim() ? normalizePhilippineMobile(form.mobileNumber) : '';
+    const validation = validateProfileDraft({
+      fullName, mobileNumber, address, latitude: form.latitude, longitude: form.longitude,
+    });
+    if (validation) { setError(validation); return; }
     setSaving(true); setError('');
     try {
-      const { data } = await api.put('/api/me/profile', { fullName, mobileNumber, address });
-      setForm({ fullName, mobileNumber, address });
-      setProfile(data || { ...profile, fullName, mobileNumber, address });
+      const { data } = await api.put('/api/me/profile', {
+        fullName, mobileNumber, address, latitude: form.latitude, longitude: form.longitude,
+      });
+      const saved = {
+        fullName: data?.fullName || fullName,
+        mobileNumber: data?.mobileNumber ?? mobileNumber,
+        address: data?.address ?? address,
+        latitude: data?.latitude ?? form.latitude,
+        longitude: data?.longitude ?? form.longitude,
+      };
+      setForm(saved);
+      setProfile(data || { ...profile, ...saved });
       setEditing(false);
       if (firebaseUser) {
         try { await syncSession(firebaseUser); } catch { /* the saved profile still stands */ }
@@ -345,6 +359,8 @@ export default function ProfilePage() {
       fullName: profile?.fullName || profile?.name || session?.fullName || '',
       mobileNumber: profile?.mobileNumber || profile?.phone || '',
       address: profile?.address || '',
+      latitude: profile?.latitude ?? null,
+      longitude: profile?.longitude ?? null,
     });
     setEditing(false);
   };
@@ -352,6 +368,10 @@ export default function ProfilePage() {
   if (loading) return <div role="status" className="py-12 text-sm text-slate-500">Loading profile…</div>;
 
   const displayName = form.fullName || profile?.fullName || session?.fullName || '';
+  const pinSaved = isValidPhCoordinate(form.latitude, form.longitude);
+  const pinUrl = pinSaved
+    ? buildViewOnMapUrl({ latitude: form.latitude, longitude: form.longitude })
+    : '';
   const email = profile?.email || firebaseUser?.email || session?.email || 'Not available';
   const role = session?.role;
   const emailVerified = firebaseUser?.emailVerified;
@@ -404,11 +424,17 @@ export default function ProfilePage() {
           {editing ? (
             <form onSubmit={save} className="mt-5 space-y-4">
               <Field label="Full name" required maxLength={160} value={form.fullName} onChange={update('fullName')} />
-              <Field label="Mobile number" type="tel" maxLength={32} value={form.mobileNumber} onChange={update('mobileNumber')} />
-              <label className="block text-sm font-medium text-slate-700">
-                Address
-                <textarea rows={3} maxLength={500} value={form.address} onChange={update('address')} className={`${inputClass} py-3`} />
-              </label>
+              <div>
+                <Field label="Mobile number" type="tel" inputMode="tel" maxLength={32} placeholder="09171234567" value={form.mobileNumber} onChange={update('mobileNumber')} />
+                <p className="mt-1 text-xs text-slate-500">Philippine mobile format, e.g. 09171234567.</p>
+              </div>
+              <AddressPicker
+                address={form.address}
+                latitude={form.latitude}
+                longitude={form.longitude}
+                onAddressChange={(value) => setForm((current) => ({ ...current, address: value }))}
+                onLocationChange={(lat, lng) => setForm((current) => ({ ...current, latitude: lat, longitude: lng }))}
+              />
               <div className="flex flex-wrap gap-2 border-t border-[#EEF3F9] pt-5">
                 <button type="button" onClick={cancelEdit} disabled={saving} className="btn-secondary min-h-11 px-4 text-sm">Cancel</button>
                 <button type="submit" disabled={saving} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0A1F3C] px-5 text-sm font-semibold text-white transition hover:bg-[#123A6B] disabled:opacity-50">
@@ -437,7 +463,15 @@ export default function ProfilePage() {
                 </div>
                 <div className="profile-tile sm:col-span-2">
                   <span className="profile-tile-icon" aria-hidden="true"><MapPin size={15} /></span>
-                  <div className="min-w-0"><dt className="profile-tile-label">Address</dt><dd className="mt-0.5 text-sm font-semibold text-ink">{form.address || 'Not set'}</dd></div>
+                  <div className="min-w-0">
+                    <dt className="profile-tile-label">Address</dt>
+                    <dd className="mt-0.5 text-sm font-semibold text-ink">{form.address || 'Not set'}</dd>
+                    <dd className="mt-1 text-xs text-slate-500">
+                      {pinSaved
+                        ? <a href={pinUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand">Pin saved · View on map</a>
+                        : 'No pin set'}
+                    </dd>
+                  </div>
                 </div>
                 <div className="profile-tile sm:col-span-2">
                   <span className="profile-tile-icon" aria-hidden="true"><Clock3 size={15} /></span>

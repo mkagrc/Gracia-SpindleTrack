@@ -7,6 +7,8 @@ public record ProfileResponse(
         String email,
         String mobileNumber,
         String address,
+        Double latitude,
+        Double longitude,
         Instant createdAt,
         String role) {
 }

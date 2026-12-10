@@ -124,13 +124,79 @@ class AuthServiceTest {
         UserAccount updated = new UserAccount("user-21", "uid-21", "New Name", "old@example.com",
                 "OWNER", true, "shop-21", "ACTIVE", "09990001111", "New address", null);
         when(users.findById("user-21")).thenReturn(Optional.of(current));
-        when(users.updateProfile("user-21", "New Name", "09990001111", "New address")).thenReturn(updated);
+        when(users.updateProfile("user-21", "New Name", "09990001111", "New address", 10.3157, 123.8854))
+                .thenReturn(updated);
         ProfileResponse response = new AuthService(users, "").updateProfile(
                 new FirebasePrincipal("uid-21", current.email(), current.fullName(), "user-21", current.role(), "shop-21", "ACTIVE"),
-                new ProfileUpdateRequest("New Name", "09990001111", "New address"));
-        verify(users).updateProfile("user-21", "New Name", "09990001111", "New address");
+                new ProfileUpdateRequest("New Name", "+63 999 000 1111", "New address", 10.3157, 123.8854));
+        verify(users).updateProfile("user-21", "New Name", "09990001111", "New address", 10.3157, 123.8854);
         assertEquals("old@example.com", response.email());
         assertEquals("New Name", response.fullName());
+    }
+
+    @Test
+    void profileUpdateNormalizesPhilippineMobileNumber() {
+        UserAccount current = new UserAccount("user-22", "uid-22", "Phone User", "phone@example.com",
+                "CUSTOMER", true, null, null);
+        UserAccount updated = new UserAccount("user-22", "uid-22", "Phone User", "phone@example.com",
+                "CUSTOMER", true, null, null, "09171234567", "Cebu City", null);
+        when(users.findById("user-22")).thenReturn(Optional.of(current));
+        when(users.updateProfile("user-22", "Phone User", "09171234567", "Cebu City", null, null))
+                .thenReturn(updated);
+        ProfileResponse response = new AuthService(users, "").updateProfile(
+                new FirebasePrincipal("uid-22", current.email(), current.fullName(), "user-22", current.role(), null, null),
+                new ProfileUpdateRequest("Phone User", "0917-123-4567", "Cebu City"));
+        assertEquals("09171234567", response.mobileNumber());
+        assertEquals("Cebu City", response.address());
+    }
+
+    @Test
+    void profileUpdateRejectsInvalidMobileNumber() {
+        UserAccount current = new UserAccount("user-23", "uid-23", "Phone User", "phone@example.com",
+                "CUSTOMER", true, null, null);
+        when(users.findById("user-23")).thenReturn(Optional.of(current));
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> new AuthService(users, "").updateProfile(
+                        new FirebasePrincipal("uid-23", current.email(), current.fullName(), "user-23", current.role(), null, null),
+                        new ProfileUpdateRequest("Phone User", "12345", "Cebu City")));
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        assertEquals("Enter a valid Philippine mobile number (e.g. 09171234567).", exception.getReason());
+    }
+
+    @Test
+    void profileUpdateRejectsPinsOutsideThePhilippines() {
+        UserAccount current = new UserAccount("user-24", "uid-24", "Pin User", "pin@example.com",
+                "CUSTOMER", true, null, null);
+        when(users.findById("user-24")).thenReturn(Optional.of(current));
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> new AuthService(users, "").updateProfile(
+                        new FirebasePrincipal("uid-24", current.email(), current.fullName(), "user-24", current.role(), null, null),
+                        new ProfileUpdateRequest("Pin User", null, "Cebu City", 51.5, -0.12)));
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        assertEquals("Choose a pin inside the Philippines (latitude 4.5 to 21.5, longitude 116 to 127).",
+                exception.getReason());
+    }
+
+    @Test
+    void profileResponseIncludesSavedPin() {
+        UserAccount account = new UserAccount("user-25", "uid-25", "Pin User", "pin@example.com",
+                "CUSTOMER", true, null, null, "09171234567", "Cebu City", 10.3157, 123.8854, null, null);
+        when(users.findById("user-25")).thenReturn(Optional.of(account));
+        ProfileResponse response = new AuthService(users, "").getProfile(
+                new FirebasePrincipal("uid-25", account.email(), account.fullName(), "user-25", account.role(), null, null));
+        assertEquals(10.3157, response.latitude());
+        assertEquals(123.8854, response.longitude());
+    }
+
+    @Test
+    void sessionResponseCarriesSavedPinForDirections() {
+        FirebaseIdentity identity = new FirebaseIdentity("customer-uid", "customer@example.com", "Customer");
+        UserAccount customer = new UserAccount("user-26", "customer-uid", "Customer", identity.email(),
+                "CUSTOMER", true, null, null, "09171234567", "Cebu City", 10.3157, 123.8854, null, null);
+        when(users.findByFirebaseUid(identity.uid())).thenReturn(Optional.of(customer));
+        AuthSessionResponse response = new AuthService(users, "").createOrLoadSession(identity);
+        assertEquals(10.3157, response.latitude());
+        assertEquals(123.8854, response.longitude());
     }
 
     private static UserAccount account(String uid, String email, String role, String shopId) {

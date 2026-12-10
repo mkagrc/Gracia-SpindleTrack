@@ -28,6 +28,8 @@ function unverifiedPasswordError() {
 
 /**
  * Creates an email/password account, sends a verification email, and signs out immediately.
+ * onUserCreated runs while the new Firebase user is still signed in, so callers can
+ * store the display name and any pending profile before the session ends.
  */
 export async function createEmailAccountWithVerification({
   email,
@@ -35,10 +37,12 @@ export async function createEmailAccountWithVerification({
   createUser,
   sendVerification,
   signOutUser,
+  onUserCreated,
 }) {
   const credential = await createUser(email, password);
   const user = credential?.user ?? credential;
   try {
+    if (onUserCreated) await onUserCreated(user);
     await sendVerification(user);
   } finally {
     await signOutUser();

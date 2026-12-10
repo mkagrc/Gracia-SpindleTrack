@@ -11,6 +11,7 @@ import {
   signInWithPopup,
   signOut as firebaseSignOut,
   updatePassword,
+  updateProfile as updateFirebaseProfile,
 } from 'firebase/auth';
 import { onDisconnect, ref, serverTimestamp, set } from 'firebase/database';
 import api, { apiErrorMessage } from '@shared/services/api.js';
@@ -24,6 +25,11 @@ import {
   signInEmailWithVerification,
 } from '@shared/services/emailVerificationAuth.js';
 import { changePassword, sendPasswordReset } from '@shared/services/passwordAuth.js';
+import {
+  clearPendingProfile,
+  readPendingProfile,
+  savePendingProfile,
+} from '@shared/utils/pendingProfile.js';
 
 const AuthContext = createContext(null);
 
@@ -52,11 +58,27 @@ export function AuthProvider({ children }) {
     if (existing) return existing;
 
     const request = api.post('/api/auth/session', null, { timeout: 20000 })
-      .then(({ data }) => {
+      .then(async ({ data }) => {
+        let next = data;
+        const pending = readPendingProfile(user.uid);
+        if (pending) {
+          try {
+            const { data: saved } = await api.put('/api/me/profile', pending);
+            clearPendingProfile(user.uid);
+            next = {
+              ...data,
+              fullName: saved?.fullName || data.fullName,
+              latitude: saved?.latitude ?? data.latitude,
+              longitude: saved?.longitude ?? data.longitude,
+            };
+          } catch {
+            // Keep the draft; sign-in still succeeds and the profile page can save it.
+          }
+        }
         sessionUid.current = user.uid;
-        setSession(data);
+        setSession(next);
         setSessionError('');
-        return data;
+        return next;
       })
       .catch((error) => {
         sessionUid.current = null;
@@ -149,12 +171,21 @@ export function AuthProvider({ children }) {
     }));
   };
 
-  const createEmailAccount = async (email, password) => {
+  const createEmailAccount = async (email, password, profile) => {
     if (!firebaseConfigReady) throw new Error('Firebase frontend configuration is incomplete.');
     return withAuthAction(() => createEmailAccountWithVerification({
       email,
       password,
       createUser: (addr, pass) => createUserWithEmailAndPassword(auth, addr, pass),
+      onUserCreated: async (user) => {
+        if (!profile) return;
+        savePendingProfile(user.uid, profile);
+        try {
+          await updateFirebaseProfile(user, { displayName: profile.fullName });
+        } catch {
+          // The backend display name is still saved after the first verified sign-in.
+        }
+      },
       sendVerification: (user) => sendEmailVerification(user),
       signOutUser: () => firebaseSignOut(auth),
     }));
