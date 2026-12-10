@@ -9,6 +9,14 @@ import {
 import { buildDirectionsUrl, formatShopAddress } from '@shared/utils/maps.js';
 import { resolveShopImageUrl } from '@shared/components/ShopAvatar.jsx';
 import { shopOpenNow } from '@shared/utils/openHours.js';
+import {
+  DIRECTIONS_MESSAGES,
+  DIRECTIONS_PROFILE_PATH,
+  chooseDirectionsStartPoint,
+  currentGpsPosition,
+  finishDirectionsTab,
+  reserveDirectionsTab,
+} from '@features/customer/utils/directionsStartPoint.js';
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -53,7 +61,7 @@ function shopThumb(shop) {
   return thumb;
 }
 
-function buildPopup(shop, onView, directionsOrigin = null) {
+function buildPopup(shop, onView, onDirections) {
   const node = document.createElement('div');
   node.className = 'map-popup';
 
@@ -125,7 +133,8 @@ function buildPopup(shop, onView, directionsOrigin = null) {
     actions.appendChild(button);
   }
 
-  const directionsHref = buildDirectionsUrl(shop, directionsOrigin);
+  let directionsNote = null;
+  const directionsHref = buildDirectionsUrl(shop);
   if (directionsHref) {
     const directions = document.createElement('a');
     directions.className = 'map-popup-directions';
@@ -133,10 +142,18 @@ function buildPopup(shop, onView, directionsOrigin = null) {
     directions.target = '_blank';
     directions.rel = 'noopener noreferrer';
     directions.textContent = 'Directions';
+    directionsNote = document.createElement('p');
+    directionsNote.className = 'map-popup-direction-note';
+    directionsNote.style.cssText = 'margin:6px 0 0;font-size:11px;line-height:1.35;font-weight:600;color:#475569;';
+    directions.addEventListener('click', (event) => {
+      event.preventDefault();
+      void onDirections(shop, directionsNote);
+    });
     actions.appendChild(directions);
   }
 
   if (actions.childElementCount) node.appendChild(actions);
+  if (directionsNote) node.appendChild(directionsNote);
   return node;
 }
 
@@ -177,7 +194,9 @@ export default function ShopDirectoryMap({
   onSelect,
   onView,
   userCoords = null,
-  directionsOrigin = null,
+  directionsSignedIn = false,
+  fetchProfile = null,
+  onProfile = null,
   className = '',
   style,
 }) {
@@ -187,9 +206,36 @@ export default function ShopDirectoryMap({
   const layerRef = useRef(null);
   const markersRef = useRef(new Map());
   const userMarkerRef = useRef(null);
-  const callbacksRef = useRef({ onSelect, onView });
-  callbacksRef.current = { onSelect, onView };
+  const callbacksRef = useRef({ onSelect, onView, onProfile });
+  callbacksRef.current = { onSelect, onView, onProfile };
+  const directionsRef = useRef({ signedIn: false, fetchProfile: null });
+  directionsRef.current = { signedIn: directionsSignedIn, fetchProfile };
   const [ready, setReady] = useState(false);
+
+  const startDirections = async (shop, note) => {
+    note.textContent = '';
+    const { signedIn, fetchProfile: profileLookup } = directionsRef.current;
+    const tab = reserveDirectionsTab();
+    const start = await chooseDirectionsStartPoint({
+      position: await currentGpsPosition(),
+      signedIn,
+      fetchProfile: profileLookup,
+    });
+    finishDirectionsTab(tab, start.origin || !signedIn ? buildDirectionsUrl(shop, start.origin) : '');
+    if (start.message === DIRECTIONS_MESSAGES.SET_ADDRESS && callbacksRef.current.onProfile) {
+      const link = document.createElement('a');
+      link.href = DIRECTIONS_PROFILE_PATH;
+      link.textContent = DIRECTIONS_MESSAGES.SET_ADDRESS;
+      link.style.cssText = 'color:#1D4ED8;font-weight:600;text-decoration:underline;';
+      link.addEventListener('click', (event) => {
+        event.preventDefault();
+        callbacksRef.current.onProfile?.();
+      });
+      note.appendChild(link);
+    } else {
+      note.textContent = start.message;
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -261,7 +307,7 @@ export default function ShopDirectoryMap({
         }),
         zIndexOffset: selected ? 1000 : 0,
       });
-      marker.bindPopup(buildPopup(shop, (shopId) => callbacksRef.current.onView?.(shopId), directionsOrigin), {
+      marker.bindPopup(buildPopup(shop, (shopId) => callbacksRef.current.onView?.(shopId), startDirections), {
         closeButton: false,
         offset: [0, -8],
         maxWidth: 280,
@@ -288,7 +334,7 @@ export default function ShopDirectoryMap({
       }).addTo(map);
       userMarkerRef.current.bindTooltip('Your location', { direction: 'top', offset: [0, -10] });
     }
-  }, [ready, shops, selectedShopId, highlightShopId, userCoords, directionsOrigin]);
+  }, [ready, shops, selectedShopId, highlightShopId, userCoords]);
 
   useEffect(() => {
     const map = mapRef.current;
