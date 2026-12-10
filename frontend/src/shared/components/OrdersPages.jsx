@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BadgeCheck, Check, ClipboardList, Copy, ExternalLink, LoaderCircle, Plus, RefreshCw, Search, X } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
+import ClickableOrderRow from '@shared/components/ClickableOrderRow.jsx';
 import Toast from '@shared/components/Toast.jsx';
 import { stageDisplayLabel } from '@shared/OrderStepper/OrderStatusTracker.jsx';
 import OrderStepper from '@shared/OrderStepper/OrderStepper.jsx';
@@ -191,9 +192,15 @@ export function OrdersListPage({ readOnly = false }) {
               {rows.map((order) => {
                 const href = `${base}/${encodeURIComponent(order.id)}`;
                 return (
-                  <tr key={order.id} className="group">
+                  <ClickableOrderRow
+                    as="tr"
+                    key={order.id}
+                    to={href}
+                    className="group order-row"
+                    aria-label={`Open order ${order.orderCode} for ${order.customerName || 'customer'}`}
+                  >
                     <td className="px-5 py-3.5">
-                      <Link to={href} className="rounded font-semibold tabular-nums text-ink transition hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">{order.orderCode}</Link>
+                      <span className="rounded font-semibold tabular-nums text-ink">{order.orderCode}</span>
                       <span className="mt-0.5 block truncate text-xs text-slate-500">{order.customerName || 'Customer'}</span>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500">{dateTime(order.createdAt)}</td>
@@ -205,11 +212,11 @@ export function OrdersListPage({ readOnly = false }) {
                     <td className="px-4 py-3.5"><PaymentPill status={order.paymentStatus} /></td>
                     <td className="num whitespace-nowrap px-5 py-3.5 text-sm font-semibold text-ink">{money(order.totalPrice)}</td>
                     <td className="px-3 py-3.5 text-right">
-                      <Link to={href} aria-label={`Open order ${order.orderCode}`} className="row-chevron inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition group-hover:bg-brand-50 group-hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
-                        <ArrowRight size={16} aria-hidden="true" />
-                      </Link>
+                      <span aria-hidden="true" className="row-chevron inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition group-hover:bg-brand-50 group-hover:text-brand">
+                        <ArrowRight size={16} />
+                      </span>
                     </td>
-                  </tr>
+                  </ClickableOrderRow>
                 );
               })}
             </tbody>

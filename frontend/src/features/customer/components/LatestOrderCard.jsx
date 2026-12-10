@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ShoppingBag } from 'lucide-react';
+import ClickableOrderRow from '@shared/components/ClickableOrderRow.jsx';
 import OrderStepper from '@shared/OrderStepper/OrderStepper.jsx';
 import PaymentBadge from '@features/payment/paypal/PaymentBadge.jsx';
 import PayPalButton from '@features/payment/paypal/PayPalButton.jsx';
@@ -17,7 +18,7 @@ export default function LatestOrderCard({ order, onPay, paying = false }) {
   const detailPath = `/customer/orders/${encodeURIComponent(order.id)}`;
 
   return (
-    <section aria-labelledby="latest-order-heading" className="latest-order-shell">
+    <ClickableOrderRow as="section" to={detailPath} aria-labelledby="latest-order-heading" className="latest-order-shell">
       <div className="latest-order-summary">
         <div className="latest-order-summary-top">
           <p className="latest-order-eyebrow" title={order.shopName}>Latest order · {order.shopName}</p>
@@ -50,7 +51,7 @@ export default function LatestOrderCard({ order, onPay, paying = false }) {
           </Link>
         </div>
       </div>
-    </section>
+    </ClickableOrderRow>
   );
 }
 

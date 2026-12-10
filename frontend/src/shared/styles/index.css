@@ -200,12 +200,13 @@ button:disabled:active, [aria-disabled="true"]:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  button, a, [role="button"] {
+  button, a, [role="button"], [role="link"] {
     transition-property: background-color, border-color, color, opacity !important;
   }
   button:active, a:active, [role="button"]:active {
     transform: none !important;
   }
+  .list-row:hover .row-chevron { transform: none; }
 }
 
 @layer components {
@@ -737,6 +738,12 @@ button:disabled:active, [aria-disabled="true"]:active {
     color: #0E7490;
   }
   .row-chevron { transition: transform 180ms ease-out, color 180ms ease-out; }
+  .list-row[role="link"],
+  .order-row { cursor: pointer; }
+  .order-row:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: -2px;
+  }
 
   /* Status system — order stages, payments and catalog tags. */
   .stage-badge {
@@ -1081,9 +1088,6 @@ button:disabled:active, [aria-disabled="true"]:active {
   15%  { opacity: 1; }
   100% { transform: translate3d(0, -760px, 0); opacity: 0; }
 }
-@keyframes welcome-spin {
-  to { transform: rotate(360deg); }
-}
 @keyframes welcome-fade-up {
   from { opacity: 0; transform: translate3d(0, 18px, 0); }
   to   { opacity: 1; transform: none; }
@@ -1138,12 +1142,6 @@ button:disabled:active, [aria-disabled="true"]:active {
 .welcome-bubble-extra { display: none; }
 @media (min-width: 768px) {
   .welcome-bubble-extra { display: block; }
-}
-
-.welcome-drum-inner {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: welcome-spin 18s linear infinite;
 }
 
 .welcome-fade-up {
@@ -2514,8 +2512,6 @@ html { scroll-behavior: smooth; }
   animation-delay: calc(var(--word-delay, 0s) + 620ms);
 }
 @keyframes welcome-draw-line { to { stroke-dashoffset: 0; } }
-.welcome-drum-icon { animation: welcome-drum-spin 7s linear infinite; transform-origin: 50% 50%; }
-@keyframes welcome-drum-spin { to { transform: rotate(360deg); } }
 
 .welcome-cta-primary {
   display: inline-flex;
@@ -2704,7 +2700,6 @@ section.is-in-view .welcome-shop-card {
   .welcome-gradient-blue,
   .welcome-gradient-teal { animation: none; transform: none; opacity: 1; }
   .welcome-word-underline path { animation: none; stroke-dashoffset: 0; }
-  .welcome-drum-icon,
   .welcome-bubble-light,
   .welcome-bubble-soft,
   .welcome-float { animation: none !important; }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ClipboardList, LoaderCircle, RefreshCw, Star } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import Toast from '@shared/components/Toast.jsx';
+import ClickableOrderRow from '@shared/components/ClickableOrderRow.jsx';
 import { createClientRequestId } from '@shared/components/OrdersPages.jsx';
 import { formatPeso } from '@shared/utils/formatters.js';
 import { savePendingPayPalOrder } from '@features/payment/paypal/paypalSession.js';
@@ -20,7 +21,6 @@ function Loading({ label = 'Loading orders\u2026' }) {
 }
 
 export function CustomerOrdersPage({ customerName = '' }) {
-  const navigate = useNavigate();
   const location = useLocation();
   const { data: dashboard, loading, error, refetch } = useCustomerDashboard(customerName);
   const [payError, setPayError] = useState('');
@@ -92,10 +92,6 @@ export function CustomerOrdersPage({ customerName = '' }) {
     }
   };
 
-  const openOrder = (order) => navigate(`/customer/orders/${encodeURIComponent(order.id)}`);
-  const rowKeyDown = (order) => (event) => {
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openOrder(order); }
-  };
   const renderOrdersTable = (orders, emptyTitle, emptyCopy) => {
     if (loading) return <Loading label={'Loading your orders\u2026'} />;
     if (!orders.length) {
@@ -113,12 +109,18 @@ export function CustomerOrdersPage({ customerName = '' }) {
           </thead>
           <tbody>
             {orders.map((order) => (
-              <tr key={order.id} className="customer-order-row" tabIndex={0} onClick={() => openOrder(order)} onKeyDown={rowKeyDown(order)} aria-label={`Order ${order.orderCode} at ${order.shopName || 'laundry shop'}`}>
+              <ClickableOrderRow
+                as="tr"
+                key={order.id}
+                to={`/customer/orders/${encodeURIComponent(order.id)}`}
+                className="customer-order-row"
+                aria-label={`Open order ${order.orderCode} at ${order.shopName || 'laundry shop'}`}
+              >
                 <td>
                   <span className="customer-order-identity">
                     <ShopAvatar src={order.shopImageUrl} name={order.shopName || 'Laundry shop'} size={36} />
                     <span className="min-w-0">
-                      <Link to={`/customer/orders/${encodeURIComponent(order.id)}`} onClick={(event) => event.stopPropagation()} className="block truncate text-sm font-semibold tabular-nums text-ink hover:text-[#1D4ED8]">{order.orderCode}</Link>
+                      <span className="block truncate text-sm font-semibold tabular-nums text-ink">{order.orderCode}</span>
                       <span className="mt-0.5 block truncate text-xs text-slate-500">{order.shopName || 'Laundry shop'}</span>
                     </span>
                   </span>
@@ -133,7 +135,7 @@ export function CustomerOrdersPage({ customerName = '' }) {
                   </span>
                 </td>
                 <td className="customer-order-total">{formatPeso(order.totalPrice)}</td>
-              </tr>
+              </ClickableOrderRow>
             ))}
           </tbody>
         </table>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { AlertTriangle, BadgeCheck, CircleCheck, ClipboardList, LoaderCircle, PackageCheck, RefreshCw, Wallet } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
+import ClickableOrderRow from '@shared/components/ClickableOrderRow.jsx';
 import OrderQuantityBadge from '@shared/components/OrderQuantityBadge.jsx';
 import { normalizeReadyOrderLists } from '@shared/utils/orderPageData.js';
 import { BillingTag, CountUp, EmptyState, PageHeader, PaymentBadge, StatCard } from '@shared/components/BentoUI.jsx';
@@ -111,9 +111,15 @@ export function OwnerUnclaimedPage({ staff = false }) {
                   </thead>
                   <tbody className="divide-y divide-line/70">
                     {rows.map((row) => (
-                      <tr key={row.id} className={row.overdue ? 'bg-amber-50/70' : ''}>
+                      <ClickableOrderRow
+                        as="tr"
+                        key={row.id}
+                        to={`${orderBase}/${encodeURIComponent(row.id)}`}
+                        className={`order-row ${row.overdue ? 'bg-amber-50/70' : ''}`}
+                        aria-label={`Open order ${row.orderCode || row.id} for ${row.customerName || 'customer'}`}
+                      >
                         <td className={`min-w-[150px] whitespace-nowrap px-5 py-3.5 ${row.overdue ? 'border-l-4 border-amber-400' : ''}`}>
-                          <Link to={`${orderBase}/${encodeURIComponent(row.id)}`} className="whitespace-nowrap rounded font-semibold tabular-nums text-ink transition hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">{row.orderCode || row.id}</Link>
+                          <span className="whitespace-nowrap rounded font-semibold tabular-nums text-ink">{row.orderCode || row.id}</span>
                           <span className="mt-1 flex flex-wrap items-center gap-1.5"><BillingTag order={row} /></span>
                         </td>
                         <td className="px-4 py-3.5 text-sm text-ink">{row.customerName || 'Customer'}</td>
@@ -126,17 +132,23 @@ export function OwnerUnclaimedPage({ staff = false }) {
                             : <span className="status-pill status-pill-active"><CircleCheck size={11} aria-hidden="true" />Completed</span>}
                         </td>
                         <td className="num whitespace-nowrap px-5 py-3.5 text-right text-sm font-semibold text-ink">{money(row.totalPrice)}</td>
-                      </tr>
+                      </ClickableOrderRow>
                     ))}
                   </tbody>
                 </table>
               </div>
               <div className="divide-y divide-line/70 sm:hidden">
                 {rows.map((row) => (
-                  <article key={row.id} className={`p-4 ${row.overdue ? 'border-l-4 border-amber-400 bg-amber-50/70' : 'bg-white'}`}>
+                  <ClickableOrderRow
+                    as="article"
+                    key={row.id}
+                    to={`${orderBase}/${encodeURIComponent(row.id)}`}
+                    className={`order-row block p-4 ${row.overdue ? 'border-l-4 border-amber-400 bg-amber-50/70' : 'bg-white'}`}
+                    aria-label={`Open order ${row.orderCode || row.id} for ${row.customerName || 'customer'}`}
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <Link to={`${orderBase}/${encodeURIComponent(row.id)}`} className="whitespace-nowrap font-semibold tabular-nums text-ink">{row.orderCode || row.id}</Link>
+                        <span className="whitespace-nowrap font-semibold tabular-nums text-ink">{row.orderCode || row.id}</span>
                         <p className="mt-1 truncate text-sm text-slate-600">{row.customerName || 'Customer'}</p>
                       </div>
                       <PaymentBadge status={row.paymentStatus} />
@@ -148,7 +160,7 @@ export function OwnerUnclaimedPage({ staff = false }) {
                       <div><dt className="text-slate-400">{isQueue ? 'Ready since' : 'Claimed at'}</dt><dd className="mt-1 text-slate-700">{isQueue ? date(row.readyAt) : date(row.claimedAt)}</dd></div>
                       <div><dt className="text-slate-400">{isQueue ? 'Pickup status' : 'Pickup'}</dt><dd className="mt-1 text-slate-700">{isQueue ? (row.overdue ? 'Overdue 3+ days' : 'On time') : 'Completed'}</dd></div>
                     </dl>
-                  </article>
+                  </ClickableOrderRow>
                 ))}
               </div>
               </div>
