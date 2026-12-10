@@ -370,7 +370,7 @@ export function ShopRegistrationPage() {
 }
 
 export function RegistrationStatusPage() {
-  const { firebaseUser, syncSession } = useAuth(); const navigate = useNavigate();
+  const { session, firebaseUser, syncSession } = useAuth(); const navigate = useNavigate();
   const [registration, setRegistration] = useState(null); const [form, setForm] = useState({ shopName: '', address: '', municipality: '', province: DEFAULT_PROVINCE, contactNumber: '', businessType: '', description: '', businessEmail: '', latitude: '', longitude: '', ownerFullName: '' });
   const [documents, setDocuments] = useState([]); const [history, setHistory] = useState([]); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [reload, setReload] = useState(0); const [pendingRemoval, setPendingRemoval] = useState(null); const [pendingWithdraw, setPendingWithdraw] = useState(false); const [toast, setToast] = useState(null);
   useEffect(() => { let active = true; setLoading(true); setError(''); api.get('/api/shops/mine/registration').then(({ data }) => { if (active) { setRegistration(data); setForm({ shopName: data.shopName || '', address: data.address || '', municipality: data.municipality || '', province: data.province || DEFAULT_PROVINCE, contactNumber: data.contactNumber || '', businessType: isSupportedBusinessType(data.businessType) ? data.businessType : '', description: data.description || '', businessEmail: data.businessEmail || '', latitude: data.latitude != null ? String(data.latitude) : '', longitude: data.longitude != null ? String(data.longitude) : '', ownerFullName: data.ownerFullName || '' }); } }).catch((e) => { if (active) setError(apiErrorMessage(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [reload]);
@@ -399,6 +399,17 @@ export function RegistrationStatusPage() {
     }, 45000);
     return () => window.clearInterval(timer);
   }, [registration?.status]);
+  const roleRefreshRequested = useRef(false);
+  useEffect(() => {
+    if (registration?.status !== 'ACTIVE' || session?.role !== 'CUSTOMER' || roleRefreshRequested.current) return;
+    roleRefreshRequested.current = true;
+    void (async () => {
+      try {
+        await firebaseUser.getIdToken(true);
+        await syncSession(firebaseUser);
+      } catch { /* The status page still shows the approved application. */ }
+    })();
+  }, [registration?.status, session?.role, firebaseUser, syncSession]);
   const existing = registration?.documents || []; const update = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
   const updateMunicipality = (e) => setForm((prev) => ({ ...prev, municipality: e.target.value, province: prev.province || DEFAULT_PROVINCE }));
   const selectDocument = (type, file) => { const problem = validateFiles([file]); if (problem) { setError(problem); return; } setError(''); setDocuments((prev) => [...prev.filter((item) => item.type !== type), { type, file }]); };
