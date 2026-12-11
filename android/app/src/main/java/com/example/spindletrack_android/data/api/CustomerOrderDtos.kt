@@ -23,6 +23,7 @@ data class CustomerOrderSummary(
     val paymentMethodPreference: String? = null,
     val paymentTiming: String? = null,
     val paypalOrderId: String? = null,
+    val paymentLinkId: String? = null,
     val paymentLinkUrl: String? = null,
     val shopImageUrl: String? = null,
     val notes: String? = null
@@ -30,6 +31,43 @@ data class CustomerOrderSummary(
     val effectiveQuantity: Double? get() = quantity ?: kilos
     val effectiveUnit: String? get() = quantityUnit ?: unit
 }
+
+@Serializable
+data class PayPalOrderRequest(
+    val clientRequestId: String
+)
+
+@Serializable
+data class PayPalOrderResponse(
+    val order: CustomerOrderSummary? = null,
+    val paypalOrderId: String? = null,
+    val approvalUrl: String? = null,
+    val paymentLinkId: String? = null,
+    val paymentLinkUrl: String? = null
+) {
+    val effectivePayPalOrderId: String? get() = paypalOrderId ?: paymentLinkId
+    val effectiveApprovalUrl: String? get() = approvalUrl ?: paymentLinkUrl
+}
+
+@Serializable
+data class PayPalCaptureRequest(
+    val paypalOrderId: String
+)
+
+@Serializable
+data class PayPalCaptureResponse(
+    val id: String? = null,
+    val paymentStatus: String? = null,
+    val paymentMethod: String? = null,
+    val paidAt: String? = null
+)
+
+@Serializable
+data class PaymentSyncResponse(
+    val orderId: String? = null,
+    val paymentStatus: String? = null,
+    val paypalStatus: String? = null
+)
 
 @Serializable
 data class CustomerOrdersPageResponse(

@@ -140,14 +140,15 @@ fun SpindleTrackNavHost(
             route = AppRoute.ORDER_DETAIL,
             arguments = listOf(navArgument("orderId") { type = NavType.StringType })
         ) { backStackEntry ->
-            if (uiState !is AuthUiState.Authenticated) return@composable
+            val session = (uiState as? AuthUiState.Authenticated)?.session ?: return@composable
             val orderId = backStackEntry.arguments?.getString("orderId") ?: return@composable
             OrderDetailScreen(
                 orderId = orderId,
                 repository = authViewModel.repository,
                 firebaseDatabase = authViewModel.firebaseDatabase,
                 onNavigateBack = { navController.popBackStack() },
-                onSessionExpired = authViewModel::expireSession
+                onSessionExpired = authViewModel::expireSession,
+                customerFullName = session.fullName
             )
         }
 

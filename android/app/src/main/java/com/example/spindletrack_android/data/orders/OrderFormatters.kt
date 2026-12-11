@@ -226,7 +226,7 @@ object OrderFormatters {
         return when (method?.trim()?.uppercase(Locale.ROOT)) {
             "CASH" -> "Cash"
             "ONLINE", "PAYPAL" -> "Online payment (PayPal)"
-            "PAYMONGO" -> "Online payment (PayMongo)"
+            "PAYMONGO" -> "Online payment (PayMongo, legacy)"
             else -> "Not specified"
         }
     }
@@ -239,12 +239,90 @@ object OrderFormatters {
         }
     }
 
+    fun formatChosenPaymentMethod(preference: String?): String {
+        return when (preference?.trim()?.uppercase(Locale.ROOT)) {
+            "ONLINE" -> "Online payment (PayPal)"
+            "CASH" -> "Cash"
+            else -> "Not specified (both available)"
+        }
+    }
+
     fun formatPaymentTiming(timing: String?): String {
         return when (timing?.trim()?.uppercase(Locale.ROOT)) {
-            "PAY_AT_CLAIM" -> "Pay when claiming"
+            "PAY_AT_CLAIM" -> "Pay when claiming the laundry"
             "PAY_NOW" -> "Pay now"
             else -> "Pay now"
         }
+    }
+
+    fun billingTypeBadge(billingType: String?, unit: String?): String? {
+        return when (normalizeBillingType(billingType, unit)) {
+            "PER_KG" -> "Per kg"
+            "PER_LOAD" -> "Per load"
+            "PER_PIECE" -> "Per piece"
+            "FLAT" -> "Flat rate"
+            else -> null
+        }
+    }
+
+    fun formatKgValue(value: Double?): String {
+        if (value == null || !value.isFinite() || value <= 0.0) return ""
+        val rounded = Math.round(value * 100.0) / 100.0
+        return if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString()
+    }
+
+    fun capacityNote(capacityKg: Double?): String {
+        val value = formatKgValue(capacityKg)
+        return if (value.isNotBlank()) "Fits about $value kg per load" else ""
+    }
+
+    fun minimumNote(minimumKg: Double?): String {
+        val value = formatKgValue(minimumKg)
+        return if (value.isNotBlank()) "Minimum $value kg" else ""
+    }
+
+    fun billedWeightNote(invoice: OrderInvoice?): String {
+        val billed = invoice?.billedWeightKg
+        val actual = invoice?.actualWeightKg ?: invoice?.quantity
+        if (billed == null || actual == null || billed <= actual) return ""
+        return "Actual ${formatKgValue(actual)} kg, billed as ${formatKgValue(billed)} kg (minimum)"
+    }
+
+    fun formatActualWeight(actualWeightKg: Double?): String {
+        if (actualWeightKg == null || !actualWeightKg.isFinite() || actualWeightKg <= 0.0) return ""
+        return "Actual weight: ${plainDecimalFormat().format(actualWeightKg)} kg"
+    }
+
+    data class QuantityDisplay(
+        val text: String,
+        val badge: String?,
+        val note: String
+    )
+
+    fun quantityDisplay(order: CustomerOrderSummary, invoice: OrderInvoice?): QuantityDisplay {
+        val type = normalizeBillingType(
+            order.billingType ?: invoice?.service?.billingType,
+            order.effectiveUnit ?: invoice?.quantityUnit
+        )
+        val billed = invoice?.billedWeightKg
+        val actual = invoice?.actualWeightKg ?: invoice?.quantity ?: order.effectiveQuantity
+        val raised = type == "PER_KG" && billed != null && actual != null && billed > actual
+        val text = if (raised) {
+            formatQuantity(billed, invoice?.quantityUnit ?: order.effectiveUnit, "PER_KG")
+        } else {
+            formatQuantity(order.effectiveQuantity, order.effectiveUnit, type)
+        }
+        val note = when {
+            raised -> billedWeightNote(invoice)
+            type == "PER_LOAD" -> capacityNote(invoice?.service?.capacityKg)
+            type == "PER_KG" -> minimumNote(invoice?.service?.minimumKg)
+            else -> ""
+        }
+        return QuantityDisplay(
+            text = text,
+            badge = billingTypeBadge(order.billingType ?: invoice?.service?.billingType, order.effectiveUnit),
+            note = note
+        )
     }
 
     fun buildShareInvoiceText(invoice: OrderInvoice, fallbackOrderCode: String? = null): String {
@@ -256,15 +334,20 @@ object OrderFormatters {
         val lines = mutableListOf<String>()
         lines += "$shop — Invoice"
         lines += "Order: $code"
+        if (!invoice.shopContactNumber.isNullOrBlank()) lines += "Shop contact: ${invoice.shopContactNumber}"
         if (!invoice.customerName.isNullOrBlank()) lines += "Customer: ${invoice.customerName}"
         lines += "Created: ${formatDateTime(invoice.createdAt)}"
         lines += ""
         lines += "Items:"
-        lines += "- $serviceName ($qtyText): ${formatPhp(invoice.serviceSubtotal)}"
+        val unitPrice = invoice.service?.unitPrice
+        lines += "- $serviceName ($qtyText)" +
+            (unitPrice?.let { " @ ${formatPhp(it)}" } ?: "") +
+            ": ${formatPhp(invoice.serviceSubtotal)}"
         invoice.addOns.forEach { addOn ->
             val name = addOn.name ?: "Add-on"
             val unitText = addOn.unit?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""
-            lines += "- $name (x${addOn.quantity}$unitText): ${formatPhp(addOn.lineTotal)}"
+            val priceText = addOn.unitPrice?.let { " @ ${formatPhp(it)}" } ?: ""
+            lines += "- $name (x${addOn.quantity}$unitText)$priceText: ${formatPhp(addOn.lineTotal)}"
         }
         lines += ""
         lines += "Service subtotal: ${formatPhp(invoice.serviceSubtotal)}"

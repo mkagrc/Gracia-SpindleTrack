@@ -7,6 +7,11 @@ import com.example.spindletrack_android.data.api.AuthSessionResponse
 import com.example.spindletrack_android.data.api.CustomerOrderDetailResponse
 import com.example.spindletrack_android.data.api.CustomerOrdersApi
 import com.example.spindletrack_android.data.api.CustomerOrdersPageResponse
+import com.example.spindletrack_android.data.api.PaymentSyncResponse
+import com.example.spindletrack_android.data.api.PayPalCaptureRequest
+import com.example.spindletrack_android.data.api.PayPalCaptureResponse
+import com.example.spindletrack_android.data.api.PayPalOrderRequest
+import com.example.spindletrack_android.data.api.PayPalOrderResponse
 import com.example.spindletrack_android.data.api.ProfileApi
 import com.example.spindletrack_android.data.api.ProfileResponse
 import com.example.spindletrack_android.data.profile.PendingProfileApplier
@@ -122,6 +127,15 @@ class AuthRepository(
 
     suspend fun getMyOrder(orderId: String): CustomerOrderDetailResponse =
         customerOrdersApi.getMyOrder(orderId)
+
+    suspend fun createPayPalOrder(orderId: String, clientRequestId: String): PayPalOrderResponse =
+        customerOrdersApi.createPayPalOrder(orderId, PayPalOrderRequest(clientRequestId))
+
+    suspend fun capturePayPalOrder(orderId: String, paypalOrderId: String): PayPalCaptureResponse =
+        customerOrdersApi.capturePayPalOrder(orderId, PayPalCaptureRequest(paypalOrderId))
+
+    suspend fun syncPayPalPayment(orderId: String): PaymentSyncResponse =
+        customerOrdersApi.syncPayPalPayment(orderId)
 
     suspend fun restoreSession(): AuthSessionResponse? {
         val user = firebaseAuth.currentUser ?: return null
