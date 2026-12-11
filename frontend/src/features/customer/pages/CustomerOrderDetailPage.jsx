@@ -1,21 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Banknote, ExternalLink, LoaderCircle, Pencil, Receipt, RefreshCw, Star, Wallet } from 'lucide-react';
+import { ArrowLeft, ExternalLink, LoaderCircle, Pencil, Receipt, RefreshCw, Star } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
-import { formatDateTime, formatOrderPaymentMethod, formatPaidAt, formatPaymentStatus, formatPeso, formatSavedPaymentMethod } from '@shared/utils/formatters.js';
+import { formatDateTime } from '@shared/utils/formatters.js';
 import { isPayPalCheckoutEligible, normalizeOrderDetailResponse } from '@shared/utils/orderPageData.js';
 import { savePendingPayPalOrder } from '@features/payment/paypal/paypalSession.js';
 import Toast from '@shared/components/Toast.jsx';
 import usePaymentSync from '@features/payment/services/usePaymentSync.js';
-import { stageDisplayLabel } from '@shared/OrderStepper/OrderStatusTracker.jsx';
 import useLiveOrderStatus from '@shared/hooks/useLiveOrderStatus.js';
 import { liveStageOrApi } from '@shared/services/orderStatusRealtime.js';
-import OrderStepper from '@shared/OrderStepper/OrderStepper.jsx';
-import OrderQuantityBadge from '@shared/components/OrderQuantityBadge.jsx';
-import InvoiceSection from '@shared/components/InvoiceSection.jsx';
-import { Card, CountUp } from '@shared/components/BentoUI.jsx';
+import { Card } from '@shared/components/BentoUI.jsx';
 import ShopAvatar from '@shared/components/ShopAvatar.jsx';
-import { formatKgValue, normalizeBillingType } from '@shared/utils/orderPricing.js';
+import OrderDetailCard, { OrderDetailInvoiceCard } from '@shared/components/OrderDetailCard.jsx';
+import { useAuth } from '@shared/services/AuthContext.jsx';
 
 function createClientRequestId(cryptoSource = globalThis.crypto) {
   if (cryptoSource?.randomUUID) return cryptoSource.randomUUID();
@@ -66,7 +63,7 @@ function StarsInput({ value, hover, onChange, onHover }) {
   );
 }
 
-function RatingCard({ orderId, shopName, onToast }) {
+function RatingCard({ orderId, shopName, onToast, embedded = false }) {
   const [rating, setRating] = useState(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -116,8 +113,8 @@ function RatingCard({ orderId, shopName, onToast }) {
 
   if (loading) return null;
 
-  return (
-    <Card className="order-detail-enter order-detail-rating">
+  const body = (
+    <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-800">Your rating</p>
@@ -166,8 +163,13 @@ function RatingCard({ orderId, shopName, onToast }) {
           <p className="mt-2.5 text-[11.5px] leading-4 text-slate-400">One rating per order. You can update it anytime.</p>
         </form>
       )}
-    </Card>
+    </>
   );
+
+  if (embedded) {
+    return <section aria-label="Your rating" className="order-detail-rating mt-4 border-t border-line/70 pt-4">{body}</section>;
+  }
+  return <Card className="order-detail-enter order-detail-rating">{body}</Card>;
 }
 
 export default function CustomerOrderDetailPage() {
@@ -181,6 +183,16 @@ export default function CustomerOrderDetailPage() {
   const [toast, setToast] = useState(null);
   const requestIdRef = useRef('');
   const refreshRef = useRef(() => {});
+  const { session } = useAuth();
+  const [profile, setProfile] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    api.get('/api/me/profile')
+      .then(({ data }) => { if (active) setProfile(data && typeof data === 'object' ? data : null); })
+      .catch(() => { /* The order still renders with the session name. */ });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -208,23 +220,14 @@ export default function CustomerOrderDetailPage() {
   const liveStage = liveStageOrApi(apiOrder, liveStages);
   const order = liveStage && apiOrder && liveStage !== apiOrder.stage ? { ...apiOrder, stage: liveStage } : apiOrder;
   const paid = order?.paymentStatus === 'PAID';
-  const savedMethod = formatSavedPaymentMethod(order?.paymentMethod
-    || (order?.paymentMethodPreference === 'CASH' ? 'CASH' : order?.paymentMethodPreference === 'ONLINE' ? 'PAYPAL' : null));
-  const MethodIcon = savedMethod === 'Cash' ? Banknote : Wallet;
-  const methodLine = paid
-    ? `Paid via ${savedMethod || formatOrderPaymentMethod(order)}`
-    : savedMethod ? `Payment method: ${savedMethod}` : 'Payment method: Not yet paid';
   const payEligible = isPayPalCheckoutEligible(order);
-  const invoiceService = detail?.invoice?.service || {};
-  const billingType = normalizeBillingType({ billingType: invoiceService.billingType || order?.billingType || order?.quantityUnit || order?.unit });
-  const capacityText = billingType === 'PER_LOAD' && Number(invoiceService.capacityKg) > 0
-    ? `Fits about ${formatKgValue(invoiceService.capacityKg)} kg per load`
-    : '';
-  const minimumText = billingType === 'PER_KG' && Number(invoiceService.minimumKg) > 0
-    ? `Minimum ${formatKgValue(invoiceService.minimumKg)} kg`
-    : '';
   const payAtClaimWaiting = !paid && order?.paymentMethodPreference === 'ONLINE'
     && order?.paymentTiming === 'PAY_AT_CLAIM' && order?.stage !== 'READY' && order?.stage !== 'CLAIMED';
+  const customerName = profile?.fullName || session?.fullName || '';
+  const customerMobile = profile?.mobileNumber || '';
+  const headerSubtitle = order?.shopName
+    ? `Laundry order at ${order.shopName}${order.createdAt ? ` · Created ${formatDateTime(order.createdAt)}` : ''}`
+    : order?.createdAt ? `Created ${formatDateTime(order.createdAt)}` : '';
 
   const { syncExpired, refreshPaymentSync } = usePaymentSync({
     orders: order ? [order] : [],
@@ -270,29 +273,11 @@ export default function CustomerOrderDetailPage() {
     <>
     <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
     <div className="space-y-5">
-      <section className="order-hero">
-        <span aria-hidden="true" className="directory-orb directory-orb-1" />
-        <span aria-hidden="true" className="directory-orb directory-orb-2" />
-        <Link to="/customer/orders" className="glass-pill inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-white">
-          <ArrowLeft size={14} aria-hidden="true" />My orders
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link to="/customer/orders" className="btn-secondary min-h-10 px-3 text-sm">
+          <ArrowLeft size={16} aria-hidden="true" />My orders
         </Link>
-        <div className="relative mt-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0">
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-cyan-200">Customer · Order</p>
-            <h1 className="mt-1.5 break-words text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl lg:text-[42px]">{order?.orderCode || 'Order details'}</h1>
-            <p className="mt-2 text-sm leading-6 text-white/70">
-              {order?.shopName ? `Laundry order at ${order.shopName}` : 'Private details for your linked order.'}
-              {order?.createdAt ? ` · Created ${formatDateTime(order.createdAt)}` : ''}
-            </p>
-          </div>
-          {order && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="order-hero-pill is-stage">{stageDisplayLabel(order.stage || 'RECEIVED')}</span>
-              <span className={`order-hero-pill ${paid ? 'is-paid' : 'is-unpaid'}`}>{formatPaymentStatus(order.paymentStatus)}</span>
-            </div>
-          )}
-        </div>
-      </section>
+      </div>
 
       {error && (
         <div role="alert" className="flex flex-wrap justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -307,10 +292,19 @@ export default function CustomerOrderDetailPage() {
         </div>
       ) : order ? (
         <>
-          <Card
-            title="Order status"
-            className="order-detail-enter"
-            action={<button
+          <OrderDetailCard
+            role="customer"
+            order={order}
+            history={detail.history || []}
+            invoice={detail.invoice}
+            customerName={customerName}
+            customerMobile={customerMobile}
+            linkedAccount
+            headerSubtitle={headerSubtitle}
+            headerAvatar={order.shopName || order.shopImageUrl
+              ? <ShopAvatar src={order.shopImageUrl} name={order.shopName || 'Laundry shop'} size={48} />
+              : null}
+            statusAction={<button
               type="button"
               disabled={loading}
               onClick={() => setReload((value) => value + 1)}
@@ -318,121 +312,61 @@ export default function CustomerOrderDetailPage() {
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Refresh status
             </button>}
-          >
-            <OrderStepper status={order.stage} variant="detail" stageHistory={detail.history || []} showStaffName={false} />
-          </Card>
-
-          <div className="order-detail-grid">
-            <section className="order-detail-main space-y-5">
-              {detail.invoice ? (
-                <InvoiceSection invoice={detail.invoice} order={order} customerView />
-              ) : (
-                <Card title="Invoice">
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 px-5 py-8 text-center">
-                    <span className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-white text-slate-400 shadow-sm">
-                      <Receipt size={19} aria-hidden="true" />
-                    </span>
-                    <p className="mt-3 text-sm font-semibold text-slate-600">Invoice will appear here once available</p>
-                    <p className="mt-1 text-xs text-slate-500">It is generated after your payment is recorded.</p>
-                  </div>
-                </Card>
+            paymentActions={<>
+              {payError && (
+                <p role="alert" className="w-full rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-800">
+                  {payError}
+                </p>
               )}
-            </section>
-
-            <div className="order-detail-side">
-              <section className="payment-card order-detail-enter">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-bold text-white">Payment</h2>
-                  <span className={`order-hero-pill ${paid ? 'is-paid' : 'is-unpaid'}`}>{paid ? 'Paid' : order.paymentStatus === 'PENDING' ? 'Pending online' : 'Unpaid'}</span>
-                </div>
-                <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-cyan-200">Amount due</p>
-                <p className="order-detail-amount mt-1 text-4xl font-extrabold leading-tight tabular-nums text-white">
-                  <CountUp value={Number(detail.invoice?.total ?? order.totalPrice ?? 0)} format={(value) => formatPeso(value)} />
-                </p>
-                <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-white/75">
-                  <MethodIcon size={14} aria-hidden="true" />
-                  {methodLine}
-                </p>
-                {paid && order.paidAt && <p className="mt-1 text-xs text-white/60">Paid {formatPaidAt(order.paidAt)}</p>}
-                {payError && (
-                  <p role="alert" className="mt-3 rounded-xl border border-rose-300/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-100">
-                    {payError}
-                  </p>
-                )}
-                {payEligible && (
-                  <button
-                    type="button"
-                    disabled={payBusy}
-                    onClick={() => void payWithPayPal()}
-                    className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-[#0A1F3C] shadow-sm transition hover:bg-white/90 disabled:opacity-60"
-                  >
-                    {payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}
-                    {payBusy ? 'Opening PayPal…' : 'Pay with PayPal'}
-                  </button>
-                )}
-                {payAtClaimWaiting && (
-                  <p className="mt-3 rounded-xl bg-white/10 p-3 text-xs leading-5 text-white/75">
-                    Online payment (PayPal) will be available once your order is Ready for pickup.
-                  </p>
-                )}
-                {order.paymentStatus === 'PENDING' && order.paymentMethod !== 'PAYMONGO' && (
-                  <p className="mt-3 rounded-xl bg-white/10 p-3 text-xs leading-5 text-white/75">
-                    This order updates to Paid automatically once your PayPal payment is completed.
-                  </p>
-                )}
-                {syncExpired && (
-                  <button
-                    type="button"
-                    onClick={refreshPaymentSync}
-                    className="mt-3 inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-white/25 px-2.5 text-xs font-semibold text-white/85 hover:bg-white/10"
-                  >
-                    <RefreshCw size={13} />Refresh payment status
-                  </button>
-                )}
-                <p className="mt-4 text-xs leading-5 text-white/55">
-                  For updates about this order, contact {order.shopName || 'the laundry shop'} directly.
-                </p>
-              </section>
-
-              <Card className="order-detail-enter order-detail-package">
-                <div className="flex items-center gap-3">
-                  <ShopAvatar src={order.shopImageUrl} name={order.shopName || 'Laundry shop'} size={40} />
-                  <div className="min-w-0">
-                    <p className="truncate text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{order.shopName || 'Laundry shop'}</p>
-                    <h2 className="mt-1.5 text-xl font-bold leading-snug tracking-tight text-ink">{order.serviceName || 'Laundry service'}</h2>
-                  </div>
-                </div>
-                <dl className="mt-4 divide-y divide-line/70 border-y border-line/70">
-                  <div className="flex items-center justify-between gap-4 py-3">
-                    <dt className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">Service</dt>
-                    <dd className="min-w-0 max-w-[65%] text-right text-sm font-semibold text-ink [overflow-wrap:anywhere]">{order.serviceName || 'Laundry service'}</dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-4 py-3">
-                    <dt className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">Quantity</dt>
-                    <dd className="flex min-w-0 max-w-[65%] justify-end text-right text-sm font-semibold text-ink">
-                      <OrderQuantityBadge order={order} className="justify-end gap-2" />
-                    </dd>
-                  </div>
-                  {(capacityText || minimumText) && (
-                    <div className="flex items-center justify-between gap-4 py-3">
-                      <dt className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">{capacityText ? 'Capacity' : 'Minimum'}</dt>
-                      <dd className="min-w-0 max-w-[65%] text-right text-sm text-slate-600">{capacityText || minimumText}</dd>
-                    </div>
-                  )}
-                </dl>
-                {order.paymentMethod && (
-                  <p className="pt-3 text-xs leading-5 text-slate-500 [overflow-wrap:anywhere]">
-                    Payment method: {formatOrderPaymentMethod(order)}
-                    {order.paidAt ? ` · ${formatPaidAt(order.paidAt)}` : ''}
-                  </p>
-                )}
-              </Card>
-
-              {order.stage === 'CLAIMED' && (
-                <RatingCard orderId={orderId} shopName={order.shopName} onToast={setToast} />
+              {payEligible && (
+                <button
+                  type="button"
+                  disabled={payBusy}
+                  onClick={() => void payWithPayPal()}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-60"
+                >
+                  {payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}
+                  {payBusy ? 'Opening PayPal…' : 'Pay with PayPal'}
+                </button>
               )}
-            </div>
-          </div>
+              {payAtClaimWaiting && (
+                <p className="w-full text-xs leading-5 text-slate-600">
+                  Online payment (PayPal) will be available once your order is Ready for pickup.
+                </p>
+              )}
+              {order.paymentStatus === 'PENDING' && order.paymentMethod !== 'PAYMONGO' && (
+                <p className="w-full text-xs leading-5 text-slate-600">
+                  This order updates to Paid automatically once your PayPal payment is completed.
+                </p>
+              )}
+              {syncExpired && (
+                <button
+                  type="button"
+                  onClick={refreshPaymentSync}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <RefreshCw size={13} />Refresh payment status
+                </button>
+              )}
+              <p className="w-full text-xs leading-5 text-slate-500">
+                For updates about this order, contact {order.shopName || 'the laundry shop'} directly.
+              </p>
+            </>}
+            rating={order.stage === 'CLAIMED' ? <RatingCard orderId={orderId} shopName={order.shopName} onToast={setToast} embedded /> : null}
+          />
+          {detail.invoice ? (
+            <OrderDetailInvoiceCard invoice={detail.invoice} order={order} customerView />
+          ) : (
+            <Card title="Invoice">
+              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 px-5 py-8 text-center">
+                <span className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-white text-slate-400 shadow-sm">
+                  <Receipt size={19} aria-hidden="true" />
+                </span>
+                <p className="mt-3 text-sm font-semibold text-slate-600">Invoice will appear here once available</p>
+                <p className="mt-1 text-xs text-slate-500">It is generated after your payment is recorded.</p>
+              </div>
+            </Card>
+          )}
         </>
       ) : !loading && (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
