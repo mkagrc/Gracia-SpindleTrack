@@ -1,36 +1,66 @@
 package com.example.spindletrack_android.auth
 
+import android.util.Log
+import com.example.spindletrack_android.BuildConfig
 import com.example.spindletrack_android.data.api.AuthApi
 import com.example.spindletrack_android.data.api.AuthSessionResponse
+import com.example.spindletrack_android.data.api.CustomerOrderDetailResponse
+import com.example.spindletrack_android.data.api.CustomerOrdersApi
+import com.example.spindletrack_android.data.api.CustomerOrdersPageResponse
 import com.example.spindletrack_android.data.api.ProfileApi
 import com.example.spindletrack_android.data.api.ProfileResponse
 import com.example.spindletrack_android.data.profile.PendingProfileApplier
 import com.example.spindletrack_android.data.profile.PendingProfileDraft
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.userProfileChangeRequest
 import com.google.firebase.database.FirebaseDatabase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import retrofit2.HttpException
+
+fun interface AuthDebugLogger {
+    fun log(message: String)
+}
 
 class AuthRepository(
     private val firebaseAuth: FirebaseAuth,
     private val authApi: AuthApi,
     private val profileApi: ProfileApi,
+    private val customerOrdersApi: CustomerOrdersApi,
     private val pendingProfileApplier: PendingProfileApplier,
-    @Suppress("unused") private val firebaseDatabase: FirebaseDatabase
+    @Suppress("unused") private val firebaseDatabase: FirebaseDatabase,
+    private val onClearNetworkAuth: () -> Unit = {},
+    private val debugLogger: AuthDebugLogger = AuthDebugLogger { message ->
+        if (BuildConfig.DEBUG) Log.d("SpindleAuth", message)
+    }
 ) {
     fun hasSignedInUser(): Boolean = firebaseAuth.currentUser != null
 
     fun currentUserEmail(): String? = firebaseAuth.currentUser?.email
 
     suspend fun signIn(email: String, password: String): AuthSessionResponse {
-        val result = firebaseAuth
-            .signInWithEmailAndPassword(email.trim(), password)
-            .await()
-        val user = result.user
-            ?: throw IllegalStateException("Firebase sign-in succeeded without a user.")
+        val trimmedEmail = email.trim()
+        if (firebaseAuth.currentUser != null) {
+            debugLogger.log("signIn: clearing stale firebaseAuth.currentUser before signInWithEmailAndPassword")
+            firebaseAuth.signOut()
+        }
+
+        val user = try {
+            debugLogger.log("signIn: step=signInWithEmailAndPassword")
+            val result = firebaseAuth
+                .signInWithEmailAndPassword(trimmedEmail, password)
+                .await()
+            result.user ?: throw IllegalStateException("Firebase sign-in succeeded without a user.")
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (error: Throwable) {
+            logStepFailure("signInWithEmailAndPassword", error)
+            throw error
+        }
+
         return establishSession(user)
     }
 
@@ -87,42 +117,77 @@ class AuthRepository(
 
     suspend fun getProfile(): ProfileResponse = profileApi.getProfile()
 
+    suspend fun listMyOrders(page: Int): CustomerOrdersPageResponse =
+        customerOrdersApi.listMyOrders(page)
+
+    suspend fun getMyOrder(orderId: String): CustomerOrderDetailResponse =
+        customerOrdersApi.getMyOrder(orderId)
+
     suspend fun restoreSession(): AuthSessionResponse? {
         val user = firebaseAuth.currentUser ?: return null
         return try {
-            // Refresh Firebase user metadata so emailVerified reflects recent verification.
+            debugLogger.log("restoreSession: step=reload")
             user.reload().await()
             establishSession(user)
         } catch (error: EmailNotVerifiedException) {
             throw error
         } catch (error: HttpException) {
+            logStepFailure("restoreSession", error)
             if (error.code() == 401 || error.code() == 403) {
                 firebaseAuth.signOut()
+                onClearNetworkAuth()
             }
+            throw error
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (error: Throwable) {
+            logStepFailure("restoreSession", error)
             throw error
         }
     }
 
     fun signOut(clearDrafts: Boolean = true) {
+        debugLogger.log("signOut: clearing FirebaseAuth and network cache (clearDrafts=$clearDrafts)")
         firebaseAuth.signOut()
+        onClearNetworkAuth()
         if (clearDrafts) {
             pendingProfileApplier.clearAll()
         }
     }
 
     private suspend fun establishSession(user: FirebaseUser): AuthSessionResponse {
+        debugLogger.log("establishSession: step=emailVerifiedCheck verified=${user.isEmailVerified}")
         if (!user.isEmailVerified) {
             firebaseAuth.signOut()
+            onClearNetworkAuth()
             throw EmailNotVerifiedException()
         }
 
-        // Force-refresh the ID token before calling POST /api/auth/session.
-        val idToken = user.getIdToken(true).await().token
-            ?: throw IllegalStateException("Could not obtain a Firebase ID token.")
+        val idToken = try {
+            debugLogger.log("establishSession: step=getIdToken(true)")
+            user.getIdToken(true).await().token
+                ?: throw IllegalStateException("Could not obtain a Firebase ID token.")
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (error: Throwable) {
+            logStepFailure("getIdToken(true)", error)
+            throw error
+        }
 
-        val session = authApi.createSession("Bearer $idToken")
+        val session = try {
+            debugLogger.log("establishSession: step=POST /api/auth/session")
+            authApi.createSession("Bearer $idToken")
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (error: Throwable) {
+            logStepFailure("POST /api/auth/session", error)
+            throw error
+        }
+
         if (UserRole.fromApiValue(session.role) == null) {
+            debugLogger.log("establishSession: unsupported role=${session.role}")
             firebaseAuth.signOut()
+            onClearNetworkAuth()
             throw UnsupportedRoleException(session.role)
         }
 
@@ -136,5 +201,18 @@ class AuthRepository(
         } else {
             session
         }
+    }
+
+    private fun logStepFailure(step: String, error: Throwable) {
+        val code = (error as? FirebaseAuthException)?.errorCode
+        val httpCode = (error as? HttpException)?.code()
+        val safeBody = if (error is HttpException) {
+            runCatching { error.response()?.errorBody()?.string()?.take(200) }.getOrNull()
+        } else {
+            null
+        }
+        debugLogger.log(
+            "Step $step failed: ${error::class.java.simpleName} firebaseCode=${code ?: "none"} httpCode=${httpCode ?: "none"} body=${safeBody ?: "none"}"
+        )
     }
 }

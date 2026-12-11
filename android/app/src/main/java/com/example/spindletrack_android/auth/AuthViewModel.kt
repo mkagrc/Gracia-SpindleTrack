@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.example.spindletrack_android.data.api.ApiClient
 import com.example.spindletrack_android.data.api.AuthSessionResponse
-import com.example.spindletrack_android.data.api.ProfileResponse
 import com.example.spindletrack_android.data.profile.PendingProfileApplier
 import com.example.spindletrack_android.data.profile.PendingProfileDraft
 import com.example.spindletrack_android.data.profile.SharedPrefsPendingProfileStorage
@@ -18,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface AuthUiState {
     data object CheckingSession : AuthUiState
@@ -40,7 +40,9 @@ sealed interface AuthUiState {
 }
 
 class AuthViewModel(
-    val repository: AuthRepository
+    val repository: AuthRepository,
+    val firebaseDatabase: FirebaseDatabase,
+    val presenceManager: PresenceManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.CheckingSession)
@@ -48,9 +50,15 @@ class AuthViewModel(
 
     private var resendCooldownUntilMs: Long = 0L
     private var resendCooldownJob: Job? = null
+    private var authJob: Job? = null
+    private var isSigningOut: Boolean = false
 
     init {
         checkExistingSession()
+    }
+
+    fun onAppForegroundChanged(foreground: Boolean) {
+        presenceManager.onForegroundChanged(foreground)
     }
 
     fun onEmailChanged(email: String) {
@@ -83,7 +91,7 @@ class AuthViewModel(
 
     fun signIn() {
         val current = _uiState.value as? AuthUiState.Unauthenticated ?: return
-        if (current.isLoading || current.isResendingVerification) return
+        if (current.isLoading || current.isResendingVerification || isSigningOut) return
 
         val trimmedEmail = current.email.trim()
         val validationError = AuthValidation.validateEmail(trimmedEmail)
@@ -94,11 +102,13 @@ class AuthViewModel(
         }
 
         _uiState.value = current.copy(
+            email = trimmedEmail,
             isLoading = true,
             errorMessage = null,
             needsVerification = false
         )
-        viewModelScope.launch {
+        authJob?.cancel()
+        authJob = viewModelScope.launch {
             runCatching { repository.signIn(trimmedEmail, current.password) }
                 .onSuccess { session ->
                     val role = UserRole.fromApiValue(session.role)
@@ -113,6 +123,7 @@ class AuthViewModel(
                         }
                     } else {
                         _uiState.value = AuthUiState.Authenticated(session = session, role = role)
+                        presenceManager.startForSession(session, role)
                     }
                 }
                 .onFailure { error ->
@@ -130,7 +141,7 @@ class AuthViewModel(
 
     fun resendVerificationEmail() {
         val current = _uiState.value as? AuthUiState.Unauthenticated ?: return
-        if (current.isLoading || current.isResendingVerification) return
+        if (current.isLoading || current.isResendingVerification || isSigningOut) return
         if (current.resendCooldownSeconds > 0) return
 
         val trimmedEmail = current.email.trim()
@@ -190,22 +201,35 @@ class AuthViewModel(
         repository.sendPasswordReset(email)
     }
 
-    suspend fun fetchProfile(): ProfileResponse = repository.getProfile()
-
     fun signOut() {
-        repository.signOut(clearDrafts = true)
-        resendCooldownJob?.cancel()
-        resendCooldownUntilMs = 0L
-        _uiState.value = AuthUiState.Unauthenticated()
+        performSignOut(snackbarMessage = null)
     }
 
     fun expireSession() {
-        repository.signOut(clearDrafts = true)
+        performSignOut(snackbarMessage = AuthErrorMapper.SESSION_EXPIRED_MESSAGE)
+    }
+
+    private fun performSignOut(snackbarMessage: String?) {
+        if (isSigningOut) return
+        isSigningOut = true
+        authJob?.cancel()
+        authJob = null
         resendCooldownJob?.cancel()
+        resendCooldownJob = null
         resendCooldownUntilMs = 0L
-        _uiState.value = AuthUiState.Unauthenticated(
-            snackbarMessage = AuthErrorMapper.SESSION_EXPIRED_MESSAGE
-        )
+
+        viewModelScope.launch {
+            try {
+                // Stop presence while FirebaseAuth still has a signed-in user so offline payload succeeds.
+                withTimeoutOrNull(2000L) {
+                    presenceManager.stop()
+                }
+            } finally {
+                repository.signOut(clearDrafts = true)
+                _uiState.value = AuthUiState.Unauthenticated(snackbarMessage = snackbarMessage)
+                isSigningOut = false
+            }
+        }
     }
 
     private fun startResendCooldown() {
@@ -238,7 +262,7 @@ class AuthViewModel(
         }
 
         val cachedEmail = repository.currentUserEmail().orEmpty()
-        viewModelScope.launch {
+        authJob = viewModelScope.launch {
             runCatching { repository.restoreSession() }
                 .onSuccess { session ->
                     if (session == null) {
@@ -253,6 +277,7 @@ class AuthViewModel(
                             )
                         } else {
                             _uiState.value = AuthUiState.Authenticated(session = session, role = role)
+                            presenceManager.startForSession(session, role)
                         }
                     }
                 }
@@ -276,21 +301,22 @@ class AuthViewModel(
                 }
                 val firebaseAuth = FirebaseAuth.getInstance()
                 val firebaseDatabase = FirebaseDatabase.getInstance()
-                val retrofit = ApiClient.createRetrofit(firebaseAuth)
-                val authApi = retrofit.create(com.example.spindletrack_android.data.api.AuthApi::class.java)
-                val profileApi = retrofit.create(com.example.spindletrack_android.data.api.ProfileApi::class.java)
+                val services = ApiClient.createServices(firebaseAuth)
                 val draftStorage = SharedPrefsPendingProfileStorage(app)
                 val applier = PendingProfileApplier(draftStorage) { request ->
-                    profileApi.updateProfile(request)
+                    services.profileApi.updateProfile(request)
                 }
                 val repository = AuthRepository(
                     firebaseAuth = firebaseAuth,
-                    authApi = authApi,
-                    profileApi = profileApi,
+                    authApi = services.authApi,
+                    profileApi = services.profileApi,
+                    customerOrdersApi = services.customerOrdersApi,
                     pendingProfileApplier = applier,
-                    firebaseDatabase = firebaseDatabase
+                    firebaseDatabase = firebaseDatabase,
+                    onClearNetworkAuth = services::clearAuthState
                 )
-                return AuthViewModel(repository) as T
+                val presenceManager = PresenceManager(firebaseAuth, firebaseDatabase)
+                return AuthViewModel(repository, firebaseDatabase, presenceManager) as T
             }
         }
     }

@@ -6,9 +6,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.spindletrack_android.R
 import com.example.spindletrack_android.auth.AuthUiState
 import com.example.spindletrack_android.auth.AuthViewModel
@@ -20,6 +22,8 @@ import com.example.spindletrack_android.ui.home.PlatformAdminHomeScreen
 import com.example.spindletrack_android.ui.home.StaffHomeScreen
 import com.example.spindletrack_android.ui.login.LoginScreen
 import com.example.spindletrack_android.ui.login.SessionCheckingScreen
+import com.example.spindletrack_android.ui.orders.OrderDetailScreen
+import com.example.spindletrack_android.ui.orders.PublicTrackOrderScreen
 
 @Composable
 fun SpindleTrackNavHost(
@@ -71,6 +75,11 @@ fun SpindleTrackNavHost(
                         launchSingleTop = true
                     }
                 },
+                onTrackOrderClick = {
+                    navController.navigate(AppRoute.PUBLIC_TRACK_ORDER) {
+                        launchSingleTop = true
+                    }
+                },
                 onSnackbarShown = authViewModel::consumeSnackbarMessage
             )
         }
@@ -100,11 +109,44 @@ fun SpindleTrackNavHost(
             )
         }
 
+        composable(AppRoute.PUBLIC_TRACK_ORDER) {
+            PublicTrackOrderScreen(
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
         composable(AppRoute.CUSTOMER_HOME) {
-            if (uiState !is AuthUiState.Authenticated) return@composable
+            val session = (uiState as? AuthUiState.Authenticated)?.session ?: return@composable
             CustomerShellScreen(
+                customerFullName = session.fullName,
                 repository = authViewModel.repository,
+                firebaseDatabase = authViewModel.firebaseDatabase,
+                onOrderClick = { orderId ->
+                    navController.navigate(AppRoute.orderDetailRoute(orderId)) {
+                        launchSingleTop = true
+                    }
+                },
+                onTrackOrderClick = {
+                    navController.navigate(AppRoute.PUBLIC_TRACK_ORDER) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignOut = authViewModel::signOut,
+                onSessionExpired = authViewModel::expireSession
+            )
+        }
+
+        composable(
+            route = AppRoute.ORDER_DETAIL,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            if (uiState !is AuthUiState.Authenticated) return@composable
+            val orderId = backStackEntry.arguments?.getString("orderId") ?: return@composable
+            OrderDetailScreen(
+                orderId = orderId,
+                repository = authViewModel.repository,
+                firebaseDatabase = authViewModel.firebaseDatabase,
+                onNavigateBack = { navController.popBackStack() },
                 onSessionExpired = authViewModel::expireSession
             )
         }

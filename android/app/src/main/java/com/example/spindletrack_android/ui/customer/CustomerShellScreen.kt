@@ -64,9 +64,12 @@ import com.example.spindletrack_android.data.api.ProfileResponse
 import com.example.spindletrack_android.ui.components.SpindleTrackCard
 import com.example.spindletrack_android.ui.components.SpindleTrackTopBarBrand
 import com.example.spindletrack_android.ui.components.StatusPill
+import com.example.spindletrack_android.ui.orders.CustomerOrdersTab
+import com.example.spindletrack_android.ui.orders.CustomerOrdersViewModel
 import com.example.spindletrack_android.ui.theme.BrandBlue
 import com.example.spindletrack_android.ui.theme.BrandBlueLight
 import com.example.spindletrack_android.ui.theme.BrandNavy
+import com.google.firebase.database.FirebaseDatabase
 
 enum class CustomerTab(
     val labelRes: Int,
@@ -93,10 +96,20 @@ enum class CustomerTab(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomerShellScreen(
+    customerFullName: String,
     repository: AuthRepository,
+    firebaseDatabase: FirebaseDatabase,
+    onOrderClick: (orderId: String) -> Unit,
+    onTrackOrderClick: () -> Unit,
     onSignOut: () -> Unit,
     onSessionExpired: () -> Unit,
     modifier: Modifier = Modifier,
+    ordersViewModel: CustomerOrdersViewModel = viewModel(
+        factory = CustomerOrdersViewModel.provideFactory(
+            repository = repository,
+            onUnauthorized = onSessionExpired
+        )
+    ),
     profileViewModel: CustomerProfileViewModel = viewModel(
         factory = CustomerProfileViewModel.provideFactory(
             repository = repository,
@@ -168,10 +181,12 @@ fun CustomerShellScreen(
         ) {
             saveableStateHolder.SaveableStateProvider(key = selectedTab.name) {
                 when (selectedTab) {
-                    CustomerTab.ORDERS -> CustomerEmptyStateTab(
-                        icon = Icons.Outlined.ReceiptLong,
-                        title = stringResource(R.string.orders_empty_title),
-                        subtitle = stringResource(R.string.orders_empty_subtitle)
+                    CustomerTab.ORDERS -> CustomerOrdersTab(
+                        customerFullName = customerFullName,
+                        viewModel = ordersViewModel,
+                        firebaseDatabase = firebaseDatabase,
+                        onOrderClick = onOrderClick,
+                        onTrackOrderClick = onTrackOrderClick
                     )
 
                     CustomerTab.SHOPS -> CustomerEmptyStateTab(

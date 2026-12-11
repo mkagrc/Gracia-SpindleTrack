@@ -71,6 +71,7 @@ fun LoginScreen(
     onResendVerificationClick: () -> Unit,
     onForgotPasswordClick: () -> Unit,
     onCreateAccountClick: () -> Unit,
+    onTrackOrderClick: () -> Unit,
     onSnackbarShown: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -312,6 +313,27 @@ fun LoginScreen(
                             text = stringResource(R.string.create_account_link),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TextButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            onTrackOrderClick()
+                        },
+                        enabled = controlsEnabled,
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.track_an_order),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.secondary
                         )
                     }
                 }
