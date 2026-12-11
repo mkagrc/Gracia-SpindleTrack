@@ -1054,28 +1054,70 @@ button:disabled:active, [aria-disabled="true"]:active {
 }
 
 @media print {
-  @page { size: auto; margin: 12mm; }
-  body:has(.invoice-print-root) * { visibility: hidden !important; }
-  .invoice-print-root,
-  .invoice-print-root * { visibility: visible !important; }
-  .invoice-print-root {
+  @page { size: letter; margin: 0.5in; }
+
+  body:has(#invoice-print-area) { background: #fff !important; }
+  body:has(#invoice-print-area) * { visibility: hidden !important; }
+  #invoice-print-area,
+  #invoice-print-area * { visibility: visible !important; }
+
+  /* Remove non-invoice chrome and the order card from the page flow so the
+     hidden layout cannot create blank trailing pages. */
+  body:has(#invoice-print-area) :is(nav, aside, header, footer, button, .no-print):not(#invoice-print-area *) {
+    display: none !important;
+  }
+  body:has(#invoice-print-area) :has(+ #invoice-print-area) { display: none !important; }
+
+  #invoice-print-area {
     position: absolute !important;
     inset: 0 auto auto 0 !important;
     width: 100% !important;
     max-width: none !important;
     margin: 0 !important;
+    padding: 0 !important;
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     overflow: visible !important;
-    color: #000 !important;
     background: #fff !important;
+    color: #000 !important;
+    font-size: 11.5pt !important;
+    line-height: 1.35 !important;
   }
-  .invoice-print-root .invoice-print-hide { display: none !important; }
-  .invoice-print-root table { width: 100% !important; min-width: 0 !important; }
-  .invoice-print-root tr,
-  .invoice-print-root td,
-  .invoice-print-root th { break-inside: avoid; }
+  #invoice-print-area .invoice-print-root {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    overflow: visible !important;
+  }
+  #invoice-print-area,
+  #invoice-print-area * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  #invoice-print-area,
+  #invoice-print-area .invoice-print-root { background: #fff !important; }
+  #invoice-print-area :is(h1, h2, h3, h4) { font-size: 14pt !important; }
+  #invoice-print-area *:not(h1):not(h2):not(h3):not(h4) { font-size: 11.5pt !important; }
+  #invoice-print-area .invoice-print-hide,
+  #invoice-print-area button { display: none !important; }
+  #invoice-print-area .overflow-x-auto { overflow: visible !important; }
+  #invoice-print-area p { orphans: 2; widows: 2; }
+  #invoice-print-area table { width: 100% !important; min-width: 0 !important; border-collapse: collapse; }
+  #invoice-print-area thead { display: table-header-group; }
+  #invoice-print-area tfoot { display: table-footer-group; }
+  #invoice-print-area tr,
+  #invoice-print-area td,
+  #invoice-print-area th { break-inside: avoid !important; page-break-inside: avoid !important; }
+  #invoice-print-area .invoice-print-keep { break-inside: avoid !important; page-break-inside: avoid !important; }
+  #invoice-print-area img,
+  #invoice-print-area svg { break-inside: avoid; }
+  #invoice-print-area a { text-decoration: none; }
 }
 
 /* Welcome hero motion — CSS only, transform/opacity animations. */

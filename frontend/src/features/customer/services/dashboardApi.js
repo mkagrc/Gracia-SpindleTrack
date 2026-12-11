@@ -25,6 +25,8 @@ export function buildDashboardData(orders, username = '') {
       status: normalizeOrderStatus(latest.stage),
       total: Number(latest.totalPrice) || 0,
       paymentStatus: latest.paymentStatus || 'UNPAID',
+      paymentMethod: latest.paymentMethod || null,
+      paymentLinkUrl: latest.paymentLinkUrl || null,
       shopName: latest.shopName || 'Laundry shop',
       branchName: latest.serviceName || 'Laundry service',
       createdAt: latest.createdAt || null,

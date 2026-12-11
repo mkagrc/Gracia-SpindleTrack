@@ -9,6 +9,8 @@ import { formatPeso } from '@shared/utils/formatters.js';
 import { savePendingPayPalOrder } from '@features/payment/paypal/paypalSession.js';
 import usePaymentSync from '@features/payment/services/usePaymentSync.js';
 import { createCustomerPayPalOrder } from '@features/payment/paypal/paypalApi.js';
+import PayPalButton from '@features/payment/paypal/PayPalButton.jsx';
+import { sharedPayPalLinkUrl, startPayPalPayment } from '@features/payment/paypal/paymentLink.js';
 import { Card, EmptyState, PaymentBadge, StageBadge } from '@shared/components/BentoUI.jsx';
 import HeroBand from '@features/customer/components/HeroBand.jsx';
 import LatestOrderCard, { LatestOrderEmpty, LatestOrderSkeleton } from '@features/customer/components/LatestOrderCard.jsx';
@@ -85,9 +87,16 @@ export function CustomerOrdersPage({ customerName = '' }) {
     setPayingOrderId(order.id);
     setPayError('');
     try {
-      let clientRequestId = payRequestIds.current.get(order.id);
-      if (!clientRequestId) { clientRequestId = createClientRequestId(); payRequestIds.current.set(order.id, clientRequestId); }
-      const data = await createCustomerPayPalOrder(order.id, clientRequestId);
+      const result = await startPayPalPayment({
+        order,
+        createOrder: (target) => {
+          let clientRequestId = payRequestIds.current.get(target.id);
+          if (!clientRequestId) { clientRequestId = createClientRequestId(); payRequestIds.current.set(target.id, clientRequestId); }
+          return createCustomerPayPalOrder(target.id, clientRequestId);
+        },
+      });
+      if (result.mode !== 'create') return;
+      const data = result.data;
       const approvalUrl = data.approvalUrl || data.paymentLinkUrl;
       const paypalOrderId = data.paypalOrderId || data.paymentLinkId;
       savePendingPayPalOrder(typeof window !== 'undefined' ? window.sessionStorage : null, {
@@ -146,6 +155,9 @@ export function CustomerOrdersPage({ customerName = '' }) {
                   <span className="customer-order-status">
                     <StageBadge stage={order.stage} />
                     <PaymentBadge status={order.paymentStatus} />
+                    {sharedPayPalLinkUrl(order) && (
+                      <PayPalButton loading={payingOrderId === order.id} onClick={() => void payWithPayPal(order)} />
+                    )}
                     {order.stage === 'CLAIMED' && ratedOrders[order.id] === false && (
                       <span className="rating-prompt"><Star size={11} aria-hidden="true" />Rate shop</span>
                     )}

@@ -5,6 +5,7 @@ import api, { apiErrorMessage } from '@shared/services/api.js';
 import { formatDateTime } from '@shared/utils/formatters.js';
 import { isPayPalCheckoutEligible, normalizeOrderDetailResponse } from '@shared/utils/orderPageData.js';
 import { savePendingPayPalOrder } from '@features/payment/paypal/paypalSession.js';
+import { sharedPayPalLinkUrl, startPayPalPayment } from '@features/payment/paypal/paymentLink.js';
 import Toast from '@shared/components/Toast.jsx';
 import usePaymentSync from '@features/payment/services/usePaymentSync.js';
 import useLiveOrderStatus from '@shared/hooks/useLiveOrderStatus.js';
@@ -220,7 +221,8 @@ export default function CustomerOrderDetailPage() {
   const liveStage = liveStageOrApi(apiOrder, liveStages);
   const order = liveStage && apiOrder && liveStage !== apiOrder.stage ? { ...apiOrder, stage: liveStage } : apiOrder;
   const paid = order?.paymentStatus === 'PAID';
-  const payEligible = isPayPalCheckoutEligible(order);
+  const sharedLink = sharedPayPalLinkUrl(order);
+  const payEligible = !sharedLink && isPayPalCheckoutEligible(order);
   const payAtClaimWaiting = !paid && order?.paymentMethodPreference === 'ONLINE'
     && order?.paymentTiming === 'PAY_AT_CLAIM' && order?.stage !== 'READY' && order?.stage !== 'CLAIMED';
   const customerName = profile?.fullName || session?.fullName || '';
@@ -243,10 +245,18 @@ export default function CustomerOrderDetailPage() {
     setPayBusy(true);
     setPayError('');
     try {
-      if (!requestIdRef.current) requestIdRef.current = createClientRequestId();
-      const { data } = await api.post(`/api/me/orders/${encodeURIComponent(orderId)}/payments/paypal-order`, {
-        clientRequestId: requestIdRef.current,
+      const result = await startPayPalPayment({
+        order,
+        createOrder: async () => {
+          if (!requestIdRef.current) requestIdRef.current = createClientRequestId();
+          const { data } = await api.post(`/api/me/orders/${encodeURIComponent(orderId)}/payments/paypal-order`, {
+            clientRequestId: requestIdRef.current,
+          });
+          return data;
+        },
       });
+      if (result.mode !== 'create') return;
+      const data = result.data;
       const approvalUrl = data.approvalUrl || data.paymentLinkUrl;
       const paypalOrderId = data.paypalOrderId || data.paymentLinkId;
       const storage = typeof window !== 'undefined' ? window.sessionStorage : null;
@@ -318,6 +328,16 @@ export default function CustomerOrderDetailPage() {
                   {payError}
                 </p>
               )}
+              {sharedLink && (
+                <button
+                  type="button"
+                  onClick={() => void payWithPayPal()}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white"
+                >
+                  <ExternalLink size={16} />
+                  Pay with PayPal
+                </button>
+              )}
               {payEligible && (
                 <button
                   type="button"
@@ -334,7 +354,7 @@ export default function CustomerOrderDetailPage() {
                   Online payment (PayPal) will be available once your order is Ready for pickup.
                 </p>
               )}
-              {order.paymentStatus === 'PENDING' && order.paymentMethod !== 'PAYMONGO' && (
+              {!sharedLink && order.paymentStatus === 'PENDING' && order.paymentMethod !== 'PAYMONGO' && (
                 <p className="w-full text-xs leading-5 text-slate-600">
                   This order updates to Paid automatically once your PayPal payment is completed.
                 </p>

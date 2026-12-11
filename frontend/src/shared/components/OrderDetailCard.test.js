@@ -149,6 +149,7 @@ test('the invoice keeps its own print-area card wrapper', () => {
   ));
   assert.match(markup, /id="invoice-print-area"/);
   assert.match(markup, /class="invoice-print-area"/);
+  assert.ok((markup.match(/invoice-print-keep/g) || []).length >= 3, 'header, totals, and payment details stay together on paper');
   assert.match(markup, /Print \/ Save as PDF/);
   assert.match(markup, /Invoice/);
 });

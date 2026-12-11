@@ -40,6 +40,7 @@ export function subscribeOrderStatuses({
   orderIds = [],
   database = null,
   onStage = () => {},
+  onOrderStatus = null,
   onError = () => {},
   ref,
   subscribe,
@@ -52,7 +53,11 @@ export function subscribeOrderStatuses({
     ref(database, orderStatusNodePath(orderId)),
     (snapshot) => {
       const value = typeof snapshot?.val === 'function' ? snapshot.val() : snapshot;
-      onStage(orderId, value && typeof value === 'object' ? value.stage || null : null);
+      const record = value && typeof value === 'object' ? value : {};
+      const stage = record.stage || null;
+      const status = record.status || null;
+      onStage(orderId, stage);
+      onOrderStatus?.(orderId, { stage, status });
     },
     (error) => onError(orderId, error),
   ));
@@ -64,5 +69,62 @@ export function subscribeOrderStatuses({
         /* A failed unsubscribe must not block the rest of the cleanup. */
       }
     });
+  };
+}
+
+/**
+ * Tracks stage and payment-status transitions from live snapshots.
+ * Stage changes notify immediately; payment-status changes are debounced so at
+ * most one API refresh runs per second. The first snapshot only seeds state.
+ */
+export function createOrderStatusChangeTracker({
+  onChange,
+  paymentDelay = 1000,
+  setTimer = setTimeout,
+  clearTimer = clearTimeout,
+} = {}) {
+  let seen = new Map();
+  let timer = null;
+  let pending = null;
+
+  const dispose = () => {
+    if (timer !== null) {
+      clearTimer(timer);
+      timer = null;
+    }
+    pending = null;
+  };
+
+  return {
+    observe(orderId, value) {
+      const stage = value?.stage || null;
+      const status = value?.status || null;
+      if (!stage && !status) return;
+      const previous = seen.get(orderId);
+      seen.set(orderId, {
+        stage: stage ?? previous?.stage ?? null,
+        status: status ?? previous?.status ?? null,
+      });
+      if (!previous) return;
+      if (stage && previous.stage !== stage) {
+        onChange?.({ orderId, stage, status, reason: 'stage' });
+        return;
+      }
+      if (status && previous.status !== status) {
+        pending = { orderId, stage, status, reason: 'payment' };
+        if (timer === null) {
+          timer = setTimer(() => {
+            timer = null;
+            const entry = pending;
+            pending = null;
+            if (entry) onChange?.(entry);
+          }, paymentDelay);
+        }
+      }
+    },
+    dispose() {
+      dispose();
+      seen = new Map();
+    },
   };
 }

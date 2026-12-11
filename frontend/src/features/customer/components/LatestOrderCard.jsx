@@ -4,6 +4,7 @@ import ClickableOrderRow from '@shared/components/ClickableOrderRow.jsx';
 import OrderStepper from '@shared/OrderStepper/OrderStepper.jsx';
 import PaymentBadge from '@features/payment/paypal/PaymentBadge.jsx';
 import PayPalButton from '@features/payment/paypal/PayPalButton.jsx';
+import { sharedPayPalLinkUrl } from '@features/payment/paypal/paymentLink.js';
 import Skeleton from '@shared/components/Skeleton.jsx';
 import { formatCurrencyPHP } from '@shared/utils/format.js';
 import { normalizeOrderStatus, orderStatusUi } from '@shared/utils/orderStatus.js';
@@ -14,7 +15,8 @@ export default function LatestOrderCard({ order, onPay, paying = false }) {
   const statusUi = orderStatusUi(status);
   const cancelled = status === 'CANCELLED';
   const claimed = status === 'CLAIMED';
-  const showPayPal = order.paymentStatus === 'UNPAID' && !cancelled && !claimed;
+  const showPayPal = Boolean(sharedPayPalLinkUrl(order))
+    || (order.paymentStatus === 'UNPAID' && !cancelled && !claimed);
   const detailPath = `/customer/orders/${encodeURIComponent(order.id)}`;
 
   return (

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   ORDER_STATUS_NODE,
   applyLiveStages,
+  createOrderStatusChangeTracker,
   liveStageOrApi,
   orderStatusNodePath,
   subscribeOrderStatuses,
@@ -115,4 +116,119 @@ test('applying live stages copies the new stage without mutating API rows', () =
   assert.equal(merged[1], rows[1]);
   assert.equal(applyLiveStages(rows, {}), rows);
   assert.deepEqual(applyLiveStages(null, { 'order-1': 'READY' }), []);
+});
+
+test('each snapshot reports both the stage and the payment status', () => {
+  const listeners = new Map();
+  const events = [];
+  subscribeOrderStatuses({
+    database: { name: 'db' },
+    orderIds: ['order-1'],
+    ref: (database, path) => ({ database, path }),
+    subscribe: (node, callback) => {
+      listeners.set(node.path, callback);
+      return () => {};
+    },
+    onOrderStatus: (orderId, value) => events.push([orderId, value]),
+  });
+
+  listeners.get('orderStatus/order-1')({ val: () => ({ stage: 'WASHING', status: 'PENDING' }) });
+  listeners.get('orderStatus/order-1')({ val: () => ({ stage: 'READY' }) });
+  listeners.get('orderStatus/order-1')({ val: () => null });
+  assert.deepEqual(events, [
+    ['order-1', { stage: 'WASHING', status: 'PENDING' }],
+    ['order-1', { stage: 'READY', status: null }],
+    ['order-1', { stage: null, status: null }],
+  ]);
+});
+
+function fakeTimers() {
+  const timers = [];
+  return {
+    timers,
+    setTimer: (callback, delay) => {
+      const handle = { callback, delay, cleared: false };
+      timers.push(handle);
+      return handle;
+    },
+    clearTimer: (handle) => { handle.cleared = true; },
+    run(handle) {
+      if (!handle.cleared) handle.callback();
+    },
+  };
+}
+
+test('the change tracker seeds the first snapshot and fires immediately on a stage change', () => {
+  const changes = [];
+  const clock = fakeTimers();
+  const tracker = createOrderStatusChangeTracker({
+    onChange: (entry) => changes.push(entry),
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+
+  tracker.observe('order-1', { stage: 'WASHING', status: 'UNPAID' });
+  assert.deepEqual(changes, []);
+
+  tracker.observe('order-1', { stage: 'READY', status: 'UNPAID' });
+  assert.deepEqual(changes, [{ orderId: 'order-1', stage: 'READY', status: 'UNPAID', reason: 'stage' }]);
+  assert.equal(clock.timers.length, 0);
+});
+
+test('a payment-status change refreshes once after the debounce delay', () => {
+  const changes = [];
+  const clock = fakeTimers();
+  const tracker = createOrderStatusChangeTracker({
+    onChange: (entry) => changes.push(entry),
+    paymentDelay: 1000,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+
+  tracker.observe('order-1', { stage: 'READY', status: 'UNPAID' });
+  tracker.observe('order-1', { stage: 'READY', status: 'PENDING' });
+  tracker.observe('order-1', { stage: 'READY', status: 'PAID' });
+
+  assert.deepEqual(changes, [], 'payment changes wait for the debounce window');
+  assert.equal(clock.timers.length, 1, 'rapid payment changes share one timer');
+  assert.equal(clock.timers[0].delay, 1000);
+
+  clock.run(clock.timers[0]);
+  assert.deepEqual(changes, [{ orderId: 'order-1', stage: 'READY', status: 'PAID', reason: 'payment' }]);
+});
+
+test('a stage change in the same snapshot wins and disposes pending refreshes', () => {
+  const changes = [];
+  const clock = fakeTimers();
+  const tracker = createOrderStatusChangeTracker({
+    onChange: (entry) => changes.push(entry),
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+
+  tracker.observe('order-1', { stage: 'RECEIVED', status: 'UNPAID' });
+  tracker.observe('order-1', { stage: 'READY', status: 'PAID' });
+  assert.deepEqual(changes, [{ orderId: 'order-1', stage: 'READY', status: 'PAID', reason: 'stage' }]);
+  assert.equal(clock.timers.length, 0, 'no payment refresh is queued when the stage already fired');
+
+  tracker.observe('order-1', { stage: 'READY', status: 'PENDING' });
+  assert.equal(clock.timers.length, 1);
+  tracker.dispose();
+  assert.equal(clock.timers[0].cleared, true);
+  clock.run(clock.timers[0]);
+  assert.equal(changes.length, 1, 'disposing cancels the pending refresh');
+});
+
+test('missing snapshots and a fresh tracker never fire', () => {
+  const changes = [];
+  const clock = fakeTimers();
+  const tracker = createOrderStatusChangeTracker({
+    onChange: (entry) => changes.push(entry),
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  tracker.observe('order-1', {});
+  tracker.observe('order-1', null);
+  assert.deepEqual(changes, []);
+  assert.equal(clock.timers.length, 0);
 });
