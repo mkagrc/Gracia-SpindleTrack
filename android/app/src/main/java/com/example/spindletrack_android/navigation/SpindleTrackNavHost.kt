@@ -24,6 +24,7 @@ import com.example.spindletrack_android.ui.login.LoginScreen
 import com.example.spindletrack_android.ui.login.SessionCheckingScreen
 import com.example.spindletrack_android.ui.orders.OrderDetailScreen
 import com.example.spindletrack_android.ui.orders.PublicTrackOrderScreen
+import com.google.firebase.auth.FirebaseAuth
 
 @Composable
 fun SpindleTrackNavHost(
@@ -121,6 +122,7 @@ fun SpindleTrackNavHost(
                 customerFullName = session.fullName,
                 repository = authViewModel.repository,
                 firebaseDatabase = authViewModel.firebaseDatabase,
+                customerUid = FirebaseAuth.getInstance().currentUser?.uid,
                 onOrderClick = { orderId ->
                     navController.navigate(AppRoute.orderDetailRoute(orderId)) {
                         launchSingleTop = true

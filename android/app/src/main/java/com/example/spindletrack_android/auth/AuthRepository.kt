@@ -4,6 +4,10 @@ import android.util.Log
 import com.example.spindletrack_android.BuildConfig
 import com.example.spindletrack_android.data.api.AuthApi
 import com.example.spindletrack_android.data.api.AuthSessionResponse
+import com.example.spindletrack_android.data.api.CheckoutDraftDto
+import com.example.spindletrack_android.data.api.CheckoutDraftPayPalResponse
+import com.example.spindletrack_android.data.api.CheckoutDraftSyncResponse
+import com.example.spindletrack_android.data.api.CheckoutDraftsApi
 import com.example.spindletrack_android.data.api.CustomerOrderDetailResponse
 import com.example.spindletrack_android.data.api.CustomerOrdersApi
 import com.example.spindletrack_android.data.api.CustomerOrdersPageResponse
@@ -35,6 +39,7 @@ class AuthRepository(
     private val authApi: AuthApi,
     private val profileApi: ProfileApi,
     private val customerOrdersApi: CustomerOrdersApi,
+    private val checkoutDraftsApi: CheckoutDraftsApi,
     private val pendingProfileApplier: PendingProfileApplier,
     @Suppress("unused") private val firebaseDatabase: FirebaseDatabase,
     private val onClearNetworkAuth: () -> Unit = {},
@@ -136,6 +141,28 @@ class AuthRepository(
 
     suspend fun syncPayPalPayment(orderId: String): PaymentSyncResponse =
         customerOrdersApi.syncPayPalPayment(orderId)
+
+    suspend fun getActiveCheckoutDraft(): CheckoutDraftDto? {
+        val response = checkoutDraftsApi.getActiveDraft()
+        if (!response.isSuccessful) throw HttpException(response)
+        if (response.code() == 204) return null
+        return response.body()
+    }
+
+    suspend fun getCheckoutDraft(draftId: String): CheckoutDraftDto =
+        checkoutDraftsApi.getDraft(draftId)
+
+    suspend fun createCheckoutDraftPayPalOrder(draftId: String, clientRequestId: String): CheckoutDraftPayPalResponse =
+        checkoutDraftsApi.createPayPalOrder(draftId, PayPalOrderRequest(clientRequestId))
+
+    suspend fun captureCheckoutDraftPayPalOrder(draftId: String, paypalOrderId: String): CheckoutDraftDto =
+        checkoutDraftsApi.capturePayPalOrder(draftId, PayPalCaptureRequest(paypalOrderId))
+
+    suspend fun syncCheckoutDraftPayment(draftId: String): CheckoutDraftSyncResponse =
+        checkoutDraftsApi.syncPayPalPayment(draftId)
+
+    suspend fun declineCheckoutDraft(draftId: String): CheckoutDraftDto =
+        checkoutDraftsApi.declineDraft(draftId)
 
     suspend fun restoreSession(): AuthSessionResponse? {
         val user = firebaseAuth.currentUser ?: return null
