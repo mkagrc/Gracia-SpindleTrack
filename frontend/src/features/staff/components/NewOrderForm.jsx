@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, Copy, ExternalLink, LoaderCircle, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
+import { onValue, ref as databaseRef } from 'firebase/database';
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, Clock3, LoaderCircle, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import { formatPeso } from '@shared/utils/formatters.js';
 import { billingUnit, formatKgValue, normalizeBillingType, previewOrderTotal, quantityInputRules } from '@shared/utils/orderPricing.js';
 import { validatePaymentStep } from '@features/payment/components/paymentStep.js';
-import Toast from '@shared/components/Toast.jsx';
-import usePaymentSync from '@features/payment/services/usePaymentSync.js';
+import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
+import { useAuth } from '@shared/services/AuthContext.jsx';
+import { database } from '@shared/services/firebase.js';
 import { CountUp } from '@shared/components/BentoUI.jsx';
 
 export function createClientRequestId(cryptoSource = globalThis.crypto) {
@@ -25,6 +26,7 @@ const validDecimal = (value, max) => /^\d+(\.\d{1,2})?$/.test(value) && Number(v
 
 export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
   const navigate = useNavigate();
+  const { session } = useAuth();
   const [services, setServices] = useState([]); const [addOns, setAddOns] = useState([]);
   const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [customerName, setCustomerName] = useState(''); const [mobile, setMobile] = useState('');
@@ -34,21 +36,10 @@ export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
   const [paymentError, setPaymentError] = useState('');
   const paymentMethodRef = useRef(null);
   const [lookupEmail, setLookupEmail] = useState(''); const [attachedEmail, setAttachedEmail] = useState(''); const [candidate, setCandidate] = useState(null); const [lookupBusy, setLookupBusy] = useState(false); const [lookupError, setLookupError] = useState('');
-  const [createdOrderResult, setCreatedOrderResult] = useState(null);
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [toast, setToast] = useState(null);
+  const [createdDraft, setCreatedDraft] = useState(null); const [draftBusy, setDraftBusy] = useState(''); const [confirmCancelDraft, setConfirmCancelDraft] = useState(false);
   const [step, setStep] = useState(1);
   const requestIdentity = useRef({ fingerprint: '', id: '' });
-  const { syncExpired, refreshPaymentSync } = usePaymentSync({
-    orders: createdOrderResult?.order ? [createdOrderResult.order] : [],
-    syncUrl: (createdOrder) => `/api/shops/orders/${encodeURIComponent(createdOrder.id)}/payments/paypal-sync`,
-    onPaid: () => {
-      setCreatedOrderResult((current) => current?.order
-        ? { ...current, order: { ...current.order, paymentStatus: 'PAID', paymentMethod: 'PAYPAL' } }
-        : current);
-      setToast({ type: 'success', message: 'Payment received.' });
-    },
-  });
+  const draftFlow = paymentMethodPreference === 'ONLINE' && paymentTiming === 'PAY_NOW';
   useEffect(() => {
     onDirtyChange?.(Boolean(customerName.trim() || mobile.trim() || serviceId || quantity || actualWeightKg || rows.length || notes.trim() || lookupEmail.trim() || attachedEmail));
   }, [onDirtyChange, customerName, mobile, serviceId, quantity, actualWeightKg, rows, notes, lookupEmail, attachedEmail]);
@@ -60,6 +51,20 @@ export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    if (!createdDraft?.id || !session?.shopId || !database) return undefined;
+    if (!['AWAITING_PAYMENT', 'PAYMENT_PENDING', 'PAID'].includes(createdDraft.status)) return undefined;
+    const unsubscribe = onValue(
+      databaseRef(database, `checkoutDrafts/shops/${session.shopId}/${createdDraft.id}`),
+      () => {
+        api.get(`/api/shops/checkout-drafts/${encodeURIComponent(createdDraft.id)}`)
+          .then(({ data }) => setCreatedDraft(data))
+          .catch(() => { /* Keep the last known draft status. */ });
+      },
+      () => { /* Permission or network errors leave the manual refresh available. */ },
+    );
+    return unsubscribe;
+  }, [createdDraft?.id, createdDraft?.status, session?.shopId]);
   const service = useMemo(() => services.find((item) => item.id === serviceId), [services, serviceId]);
   const rules = quantityInputRules(service || {}); const type = normalizeBillingType(service || {});
   const cleanRows = rows.filter((row) => row.addOnId && row.quantity !== '').map((row) => ({ addOnId: row.addOnId, quantity: Number(row.quantity) }));
@@ -85,53 +90,66 @@ export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
       window.setTimeout(() => paymentMethodRef.current?.focus(), 0);
       return;
     }
+    if (draftFlow && !attachedEmail) {
+      setPaymentError('Link a verified customer account before confirming an online “pay now” checkout.');
+      setStep(1);
+      return;
+    }
     setPaymentError('');
     setBusy(true); setError('');
     const payload = { customerName: customerName.trim(), mobile, serviceId, quantity: rules.fixedQuantity ?? Number(quantity), ...(type === 'PER_LOAD' && actualWeightKg ? { actualWeightKg: Number(actualWeightKg) } : {}), addOns: cleanRows, notes: notes.trim(), paymentMethodPreference, paymentTiming, ...(attachedEmail ? { customerEmail: attachedEmail } : {}) };
     const fingerprint = JSON.stringify(payload);
     if (!requestIdentity.current.id || requestIdentity.current.fingerprint !== fingerprint) requestIdentity.current = { fingerprint, id: createClientRequestId() };
     try {
-      const { data } = await api.post('/api/shops/orders', { ...payload, clientRequestId: requestIdentity.current.id });
-      if (paymentMethodPreference === 'ONLINE' && paymentTiming === 'PAY_NOW') {
-        let payPalData = null;
-        let payPalError = '';
-        try {
-          const response = await api.post(`/api/shops/orders/${encodeURIComponent(data.id)}/payments/paypal-order`, {
-            clientRequestId: createClientRequestId(),
-          });
-          payPalData = response.data;
-        } catch (payReason) {
-          payPalError = apiErrorMessage(payReason, 'Could not generate PayPal link yet. Open the order details to share the link.');
-        }
+      if (draftFlow) {
+        const { data } = await api.post('/api/shops/checkout-drafts', { ...payload, clientRequestId: requestIdentity.current.id });
         onCreated?.();
-        setCreatedOrderResult({
-          order: payPalData?.order || data,
-          approvalUrl: payPalData?.approvalUrl || payPalData?.paymentLinkUrl || '',
-          payPalError,
-        });
+        setCreatedDraft(data);
         return;
       }
+      const { data } = await api.post('/api/shops/orders', { ...payload, clientRequestId: requestIdentity.current.id });
       onCreated?.();
       navigate(`/staff/orders/${encodeURIComponent(data.id)}`, { state: { toast: `Order ${data.orderCode} was created.` } });
     }
-    catch (reason) { setError(apiErrorMessage(reason, 'The order could not be created.')); }
+    catch (reason) { setError(apiErrorMessage(reason, draftFlow ? 'The checkout could not be confirmed.' : 'The order could not be created.')); }
     finally { setBusy(false); }
   };
+  const refreshDraft = async () => {
+    if (!createdDraft?.id) return;
+    setDraftBusy('refresh'); setError('');
+    try {
+      const { data } = await api.get(`/api/shops/checkout-drafts/${encodeURIComponent(createdDraft.id)}`);
+      setCreatedDraft(data);
+    } catch (reason) { setError(apiErrorMessage(reason, 'The checkout status could not be refreshed.')); }
+    finally { setDraftBusy(''); }
+  };
+  const cancelDraft = async () => {
+    if (!createdDraft?.id) return;
+    setDraftBusy('cancel'); setError('');
+    try {
+      const { data } = await api.post(`/api/shops/checkout-drafts/${encodeURIComponent(createdDraft.id)}/cancel`);
+      setCreatedDraft(data);
+      setConfirmCancelDraft(false);
+    } catch (reason) { setError(apiErrorMessage(reason, 'The checkout could not be cancelled.')); setConfirmCancelDraft(false); }
+    finally { setDraftBusy(''); }
+  };
+  const createOrderFromDraft = async () => {
+    if (!createdDraft?.id) return;
+    setDraftBusy('create'); setError('');
+    try {
+      const { data } = await api.post(`/api/shops/checkout-drafts/${encodeURIComponent(createdDraft.id)}/create-order`);
+      onCreated?.();
+      navigate(`/staff/orders/${encodeURIComponent(data.id)}`, { state: { toast: `Order ${data.orderCode} was created and marked paid.` } });
+    } catch (reason) { setError(apiErrorMessage(reason, 'The order could not be created from this checkout.')); }
+    finally { setDraftBusy(''); }
+  };
   const resetForAnotherOrder = () => {
-    setCreatedOrderResult(null); setCopiedLink(false); setError(''); setToast(null);
+    setCreatedDraft(null); setConfirmCancelDraft(false); setDraftBusy(''); setError('');
     setStep(1);
     setCustomerName(''); setMobile(''); setServiceId(''); setQuantity(''); setActualWeightKg('');
     setRows([]); setNotes(''); setLookupEmail(''); setAttachedEmail(''); setCandidate(null); setLookupError('');
     setPaymentMethodPreference(''); setPaymentTiming('PAY_AT_CLAIM'); setPaymentError('');
     requestIdentity.current = { fingerprint: '', id: '' };
-  };
-  const copyApprovalUrl = async (url) => {
-    if (!url || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2500);
-    } catch { /* clipboard optional */ }
   };
   const validateStep = (currentStep) => {
     if (currentStep === 1 && (!customerName.trim() || !mobile.trim() || (candidate && !attachedEmail))) { setError(candidate && !attachedEmail ? 'Attach the verified customer or choose walk-in before continuing.' : 'Enter the customer name and mobile number before continuing.'); return false; }
@@ -143,41 +161,50 @@ export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
   const goBack = () => { setError(''); setPaymentError(''); setStep((current) => Math.max(1, current - 1)); };
   if (loading) return <div role="status" className="flex min-h-48 items-center justify-center gap-3 text-sm text-slate-500"><LoaderCircle className="animate-spin text-brand" size={20} />Loading service and add-on catalogs…</div>;
   if (!services.length) return <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">There are no active services available. Ask the owner to activate a service before creating an order.</div>;
-  if (createdOrderResult) {
-    const created = createdOrderResult.order;
-    const approvalUrl = createdOrderResult.approvalUrl;
-    const createdPaid = created?.paymentStatus === 'PAID';
+  if (createdDraft) {
+    const status = createdDraft.status || 'AWAITING_PAYMENT';
+    const paid = status === 'PAID';
+    const cancelled = status === 'CANCELLED' || status === 'EXPIRED';
+    const statusLabel = paid ? 'Paid' : status === 'PAYMENT_PENDING' ? 'Customer is paying' : status === 'EXPIRED' ? 'Expired' : status === 'CANCELLED' ? 'Cancelled' : 'Waiting for payment';
+    const statusTone = paid ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : cancelled ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-amber-200 bg-amber-50 text-amber-900';
     return <>
-    <Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
     <section className="mx-auto max-w-2xl rounded-3xl border border-brand-100 bg-white p-6 shadow-soft sm:p-8">
-      <div className="flex items-center gap-3 text-emerald-700"><BadgeCheck size={26} /><div><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Order created</p><h2 className="text-2xl font-semibold text-ink">{created.orderCode}</h2></div></div>
+      <div className="flex items-center gap-3"><div className={paid ? 'text-emerald-700' : 'text-brand'}>{paid ? <BadgeCheck size={26} /> : <Clock3 size={26} />}</div><div><p className="text-xs font-bold uppercase tracking-[.16em] text-brand">Checkout confirmed</p><h2 className="text-2xl font-semibold text-ink">{createdDraft.customerName}</h2></div></div>
       <div className="mt-4 grid gap-3 rounded-2xl bg-slate-50 p-4 sm:grid-cols-3">
-        <div><p className="text-xs font-semibold uppercase text-slate-400">Customer</p><p className="mt-1 text-sm font-semibold text-ink">{created.customerName}</p></div>
-        <div><p className="text-xs font-semibold uppercase text-slate-400">Payment</p><p className="mt-1 text-sm font-semibold text-ink">{createdPaid ? 'Paid online (PayPal)' : 'Online payment (PayPal)'}</p></div>
-        <div><p className="text-xs font-semibold uppercase text-slate-400">Total</p><p className="mt-1 text-sm font-semibold text-ink">{formatPeso(created.totalPrice)}</p></div>
+        <div><p className="text-xs font-semibold uppercase text-slate-400">Customer</p><p className="mt-1 truncate text-sm font-semibold text-ink">{createdDraft.customerEmail}</p></div>
+        <div><p className="text-xs font-semibold uppercase text-slate-400">Payment</p><p className="mt-1 text-sm font-semibold text-ink">Online (PayPal) · Pay now</p></div>
+        <div><p className="text-xs font-semibold uppercase text-slate-400">Total</p><p className="mt-1 text-sm font-semibold text-ink">{formatPeso(createdDraft.totalPrice)}</p></div>
       </div>
-      {createdPaid ? <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
-        <div className="flex items-center gap-2 text-emerald-800"><BadgeCheck size={20} /><h3 className="text-base font-semibold">Payment received</h3></div>
-        <p className="mt-1 text-sm text-slate-600">PayPal confirmed the payment for this order. It is now marked Paid.</p>
-      </div> : approvalUrl ? <div className="mt-5 rounded-2xl border border-sky-200 bg-sky-50/70 p-5">
-        <h3 className="text-base font-semibold text-ink">Share PayPal payment link with customer</h3>
-        <p className="mt-1 text-sm text-slate-600">Ask the customer to scan this QR code or open the link on their own device to pay with PayPal. This order updates to Paid automatically once they pay.</p>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <a href={approvalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand underline">Customer PayPal link <ExternalLink size={14} /></a>
-          <button type="button" onClick={() => void copyApprovalUrl(approvalUrl)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-            {copiedLink ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}{copiedLink ? 'Copied link' : 'Copy link'}
-          </button>
+      <div className={`mt-5 rounded-2xl border p-5 ${statusTone}`} role="status">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-semibold">{statusLabel}</h3>
+          {!paid && !cancelled && createdDraft.expiresAt && <span className="text-xs">Pay by {new Date(createdDraft.expiresAt).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}</span>}
         </div>
-        <div className="mt-4 inline-flex rounded-xl border border-slate-200 bg-white p-3"><QRCodeSVG value={approvalUrl} size={160} level="M" /></div>
-        {syncExpired && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500"><span>Automatic payment checks paused.</span><button type="button" onClick={refreshPaymentSync} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 font-semibold text-slate-700 hover:bg-slate-50"><RefreshCw size={13} />Refresh</button></div>}
-      </div> : <div role="alert" className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        {createdOrderResult.payPalError || 'PayPal link is not ready yet. Open the order details to share the PayPal payment link.'}
-      </div>}
-      <div className="mt-6 flex flex-wrap gap-3">
-        <Link to={`/staff/orders/${encodeURIComponent(created.id)}`} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-700">View order details <ArrowRight size={16} /></Link>
-        <button type="button" onClick={resetForAnotherOrder} className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Create another order</button>
+        <p className="mt-1 text-sm leading-6">
+          {paid
+            ? 'The customer paid this checkout. Create the order now to record it as paid with the PayPal transaction.'
+            : cancelled
+              ? 'No payment will be collected for this checkout. Create a new checkout with the customer if they still want to order.'
+              : status === 'PAYMENT_PENDING'
+                ? 'The customer opened PayPal. This screen updates automatically once the payment is captured.'
+                : 'The customer was sent a realtime payment request. The real order is created only after you press Create order.'}
+        </p>
+      </div>
+      {error && <div role="alert" className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>}
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        {paid && <button type="button" onClick={() => void createOrderFromDraft()} disabled={Boolean(draftBusy)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">{draftBusy === 'create' ? <LoaderCircle size={17} className="animate-spin" /> : <ArrowRight size={17} />}{draftBusy === 'create' ? 'Creating order…' : 'Create order'}</button>}
+        {!paid && !cancelled && <button type="button" disabled className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-200 px-5 text-sm font-semibold text-slate-500">Create order · waiting for payment</button>}
+        {!cancelled && (
+          <button type="button" onClick={() => void refreshDraft()} disabled={Boolean(draftBusy)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+            {draftBusy === 'refresh' ? <LoaderCircle size={16} className="animate-spin" /> : <RefreshCw size={16} />}Refresh status
+          </button>
+        )}
+        {!paid && !cancelled && <button type="button" onClick={() => setConfirmCancelDraft(true)} disabled={Boolean(draftBusy)} className="inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Cancel checkout</button>}
+        {cancelled && <button type="button" onClick={resetForAnotherOrder} className="inline-flex min-h-11 items-center rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-700">Create another checkout</button>}
+        {paid && <button type="button" onClick={resetForAnotherOrder} disabled={Boolean(draftBusy)} className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Start another order</button>}
       </div>
     </section>
+    {confirmCancelDraft && <ConfirmDialog title="Cancel this checkout?" message={`Cancel the online checkout for ${createdDraft.customerName}? The customer's payment request disappears and no order will be created.`} confirmLabel="Cancel checkout" cancelLabel="Keep waiting" tone="danger" loading={draftBusy === 'cancel'} onConfirm={cancelDraft} onCancel={() => setConfirmCancelDraft(false)} formatError={apiErrorMessage} />}
     </>;
   }
   return <form onSubmit={(event) => { if (step === 4) return submit(event); event.preventDefault(); goNext(); }} className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -243,8 +270,8 @@ export default function NewOrderForm({ onDirtyChange, onCreated } = {}) {
       {step === 3 && <section className={sectionClass}><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="mt-1 text-lg font-semibold">Add-ons</h2></div><button type="button" onClick={() => setRows((current) => [...current, { addOnId: '', quantity: '1' }])} disabled={!addOns.length} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold disabled:opacity-50"><Plus size={15} />Add item</button></div>
         {!addOns.length ? <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">No active add-ons are available.</p> : !rows.length ? <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">Add optional detergent, conditioner, bleach, or other items.</p> : <div className="space-y-3">{rows.map((row, index) => { const item = addOns.find((entry) => entry.id === row.addOnId); return <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(88px,120px)_auto] items-start gap-3 rounded-xl border border-slate-200 p-3"><label className="block min-w-0 text-sm font-medium text-slate-700">Add-on<select value={row.addOnId} onChange={(event) => setRows((current) => current.map((line, i) => i === index ? { ...line, addOnId: event.target.value } : line))} className={fieldClass}><option value="">Select item</option>{addOns.map((addOn) => <option key={addOn.id} value={addOn.id}>{addOn.itemName} — {formatPeso(addOn.addOnPrice)} / {addOn.unit}</option>)}</select>{item && <span className="mt-1 block text-xs leading-4 text-slate-500">{item.category} · {formatPeso(item.addOnPrice)} per {item.unit}</span>}</label><label className="block min-w-0 text-sm font-medium text-slate-700">Quantity<input required={Boolean(row.addOnId)} type="number" min="1" max="999" step="1" value={row.quantity} onChange={(event) => setRows((current) => current.map((line, i) => i === index ? { ...line, quantity: event.target.value } : line))} className={fieldClass} /></label><button type="button" aria-label={`Remove add-on row ${index + 1}`} onClick={() => setRows((current) => current.filter((_, i) => i !== index))} className="mt-[1.875rem] grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-rose-200 text-rose-700"><Trash2 size={16} /></button></div>; })}</div>}
       </section>}
-      {step === 4 && <section className={sectionClass}><div className="mb-4"><h2 className="mt-1 text-lg font-semibold">Payment &amp; notes</h2></div><div className="grid gap-4 sm:grid-cols-2"><fieldset aria-describedby={paymentError ? 'payment-method-error' : undefined} aria-invalid={paymentError ? 'true' : undefined}><legend className="text-sm font-medium text-slate-700">Payment method</legend><div className="mt-1.5 grid gap-2"><label className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm font-semibold transition-colors focus-within:ring-4 focus-within:ring-brand-100 ${paymentMethodPreference === 'CASH' ? 'border-brand bg-brand-50 text-brand-900' : 'border-slate-300 bg-white text-slate-700'}`}><input ref={paymentMethodRef} type="radio" name="paymentMethod" value="CASH" checked={paymentMethodPreference === 'CASH'} onChange={(event) => { setPaymentMethodPreference(event.target.value); setPaymentError(''); }} aria-describedby={paymentError ? 'payment-method-error' : undefined} className="h-4 w-4 accent-brand" />Cash</label><label className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm font-semibold transition-colors focus-within:ring-4 focus-within:ring-brand-100 ${paymentMethodPreference === 'ONLINE' ? 'border-brand bg-brand-50 text-brand-900' : 'border-slate-300 bg-white text-slate-700'}`}><input type="radio" name="paymentMethod" value="ONLINE" checked={paymentMethodPreference === 'ONLINE'} onChange={(event) => { setPaymentMethodPreference(event.target.value); setPaymentError(''); }} aria-describedby={paymentError ? 'payment-method-error' : undefined} className="h-4 w-4 accent-brand" />Online payment (PayPal)</label></div>{paymentError && <p id="payment-method-error" role="alert" className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{paymentError}</p>}</fieldset><label className="block text-sm font-medium text-slate-700">When will the customer pay?<select value={paymentTiming} onChange={(event) => setPaymentTiming(event.target.value)} className={fieldClass}><option value="PAY_NOW">Pay now</option><option value="PAY_AT_CLAIM">Pay when claiming the laundry</option></select></label></div><label className="mt-4 block text-sm font-medium text-slate-700">Notes <span className="font-normal text-slate-400">(optional)</span><textarea maxLength={1000} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm" /></label></section>}
-      <div className="sticky bottom-0 z-10 -mx-1 flex items-center justify-between gap-3 bg-white/95 px-1 py-3 backdrop-blur"><button type="button" onClick={goBack} disabled={step === 1} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 disabled:opacity-40"><ArrowLeft size={16} />Back</button>{step < 4 ? <button type="button" onClick={goNext} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white">Next <ArrowRight size={16} /></button> : <button type="submit" disabled={busy || Boolean(candidate && !attachedEmail) || !customerName.trim() || !mobile.trim() || !serviceId || !quantityValid || !actualWeightValid || capacityExceeded || !addOnsValid || !paymentValid} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white disabled:opacity-50">{busy ? <><LoaderCircle size={17} className="animate-spin" />Creating…</> : <>Create order <ArrowRight size={17} /></>}</button>}</div>
+      {step === 4 && <section className={sectionClass}><div className="mb-4"><h2 className="mt-1 text-lg font-semibold">Payment &amp; notes</h2></div><div className="grid gap-4 sm:grid-cols-2"><fieldset aria-describedby={paymentError ? 'payment-method-error' : undefined} aria-invalid={paymentError ? 'true' : undefined}><legend className="text-sm font-medium text-slate-700">Payment method</legend><div className="mt-1.5 grid gap-2"><label className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm font-semibold transition-colors focus-within:ring-4 focus-within:ring-brand-100 ${paymentMethodPreference === 'CASH' ? 'border-brand bg-brand-50 text-brand-900' : 'border-slate-300 bg-white text-slate-700'}`}><input ref={paymentMethodRef} type="radio" name="paymentMethod" value="CASH" checked={paymentMethodPreference === 'CASH'} onChange={(event) => { setPaymentMethodPreference(event.target.value); setPaymentError(''); }} aria-describedby={paymentError ? 'payment-method-error' : undefined} className="h-4 w-4 accent-brand" />Cash</label><label className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm font-semibold transition-colors focus-within:ring-4 focus-within:ring-brand-100 ${paymentMethodPreference === 'ONLINE' ? 'border-brand bg-brand-50 text-brand-900' : 'border-slate-300 bg-white text-slate-700'}`}><input type="radio" name="paymentMethod" value="ONLINE" checked={paymentMethodPreference === 'ONLINE'} onChange={(event) => { setPaymentMethodPreference(event.target.value); setPaymentError(''); }} aria-describedby={paymentError ? 'payment-method-error' : undefined} className="h-4 w-4 accent-brand" />Online payment (PayPal)</label></div>{paymentError && <p id="payment-method-error" role="alert" className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{paymentError}</p>}</fieldset><label className="block text-sm font-medium text-slate-700">When will the customer pay?<select value={paymentTiming} onChange={(event) => setPaymentTiming(event.target.value)} className={fieldClass}><option value="PAY_NOW">Pay now</option><option value="PAY_AT_CLAIM">Pay when claiming the laundry</option></select></label></div><label className="mt-4 block text-sm font-medium text-slate-700">Notes <span className="font-normal text-slate-400">(optional)</span><textarea maxLength={1000} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm" /></label>{draftFlow && <p role="status" className={`mt-4 rounded-xl border px-3 py-2 text-sm ${attachedEmail ? 'border-sky-200 bg-sky-50 text-sky-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>{attachedEmail ? 'Confirm sends a 15-minute payment request to this customer\u2019s signed-in app. The real order is created after the payment is received.' : 'Online “pay now” requires a linked verified customer account. Go back to Customer and attach the customer by email first.'}</p>}</section>}
+      <div className="sticky bottom-0 z-10 -mx-1 flex items-center justify-between gap-3 bg-white/95 px-1 py-3 backdrop-blur"><button type="button" onClick={goBack} disabled={step === 1} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 disabled:opacity-40"><ArrowLeft size={16} />Back</button>{step < 4 ? <button type="button" onClick={goNext} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white">Next <ArrowRight size={16} /></button> : <button type="submit" disabled={busy || Boolean(candidate && !attachedEmail) || !customerName.trim() || !mobile.trim() || !serviceId || !quantityValid || !actualWeightValid || capacityExceeded || !addOnsValid || !paymentValid || (draftFlow && !attachedEmail)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white disabled:opacity-50">{busy ? <><LoaderCircle size={17} className="animate-spin" />{draftFlow ? 'Confirming…' : 'Creating…'}</> : <>{draftFlow ? 'Confirm' : 'Create order'} <ArrowRight size={17} /></>}</button>}</div>
     </div>
     <aside className="relative h-fit overflow-hidden rounded-[24px] bg-[linear-gradient(160deg,#0A2342_0%,#0E3357_100%)] p-5 text-white shadow-soft lg:sticky lg:top-24 sm:p-6">
       <span className="hero-orb -right-12 -top-14 h-36 w-36" aria-hidden="true" />

@@ -59,6 +59,9 @@ public class ShopOrderService {
     private static final String PRICE_LOG = "priceLog";
     private static final String AUDIT_LOG = "auditLog";
     private static final String PAYMENTS = "payments";
+    private static final String CHECKOUT_DRAFTS = "checkoutDrafts";
+    private static final String CHECKOUT_DRAFT_LOCKS = "checkoutDraftLocks";
+    private static final Duration CHECKOUT_DRAFT_TTL = Duration.ofMinutes(15);
     private static final int PAGE_SIZE = 20;
     private static final int HISTORY_ROW_LIMIT = 50;
     private static final BigDecimal MAX_KILOS = new BigDecimal("999.99");
@@ -113,6 +116,25 @@ public class ShopOrderService {
         }
     }
     public record PriceChangeRequest(@NotNull(message = "Total price is required.") @DecimalMin(value = "0.0", message = "Total price cannot be negative.") @Digits(integer = 6, fraction = 2, message = "Total price must be no more than 999999.99 with at most 2 decimal places.") BigDecimal totalPrice) {}
+
+    public record CheckoutDraftLine(String id, String name, String unit, BigDecimal unitPrice, int quantity,
+            BigDecimal lineTotal) {}
+
+    public record CheckoutDraft(String id, String shopId, String shopName, String status, boolean expired,
+            String customerName, String customerEmail, String serviceId, String serviceName, String billingType,
+            BigDecimal quantity, String unit, BigDecimal serviceSubtotal, BigDecimal addOnsSubtotal,
+            List<CheckoutDraftLine> addOns, BigDecimal totalPrice, String currency, String notes,
+            Instant expiresAt, Instant createdAt, String createdByName, String paypalOrderId, String approvalUrl,
+            Instant paidAt, String orderId, String orderCode) {
+        @JsonProperty("quantityUnit") public String quantityUnit() { return unit; }
+    }
+
+    public record CheckoutDraftPayPalResult(CheckoutDraft draft, String paypalOrderId, String approvalUrl) {
+        @JsonProperty("paymentLinkId") public String paymentLinkId() { return paypalOrderId; }
+        @JsonProperty("paymentLinkUrl") public String paymentLinkUrl() { return approvalUrl; }
+    }
+
+    public record CheckoutDraftSyncResult(String draftId, String status, String paypalStatus) {}
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record UpdateOrderRequest(@NotBlank(message = "Customer name is required.") @Size(max = 120, message = "Customer name must be 120 characters or fewer.") String customerName,
             @NotBlank(message = "Customer mobile number is required.") @Size(max = 32, message = "Customer mobile number is too long.") String mobile,
@@ -367,6 +389,10 @@ public class ShopOrderService {
     }
 
     public OrderSummary create(FirebasePrincipal principal, CreateOrderRequest request) {
+        return create(principal, request, null);
+    }
+
+    private OrderSummary create(FirebasePrincipal principal, CreateOrderRequest request, BigDecimal expectedTotal) {
         requireRole(principal, "STAFF");
         String shopId = requireShop(principal.shopId());
         if (request == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Order details are required.");
@@ -505,6 +531,9 @@ public class ShopOrderService {
             BigDecimal total = serviceSubtotal.add(addOnsSubtotal).setScale(2, RoundingMode.HALF_UP);
             if (total.compareTo(MAX_PRICE) > 0)
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Computed order total exceeds PHP 999999.99.");
+            if (expectedTotal != null && total.compareTo(expectedTotal) != 0)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The service prices changed before this order could be created. Ask the customer to retry the checkout.");
             long nextNumber = (counterSnapshot.exists() && counterSnapshot.getLong("lastNumber") != null
                     ? counterSnapshot.getLong("lastNumber") : 0L) + 1L;
             String code = "O-" + String.format(Locale.ROOT, "%06d", nextNumber);
@@ -563,6 +592,796 @@ public class ShopOrderService {
         });
         mirrorOrderStatus(created);
         return created;
+    }
+
+    public CheckoutDraft createCheckoutDraft(FirebasePrincipal principal, CreateOrderRequest request) {
+        requireRole(principal, "STAFF");
+        String shopId = requireShop(principal.shopId());
+        if (request == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Checkout details are required.");
+        String paymentMethodPreference = validatePaymentMethodPreference(request.paymentMethodPreference());
+        String paymentTiming = validatePaymentTiming(request.paymentTiming());
+        if (!"ONLINE".equals(paymentMethodPreference) || !"PAY_NOW".equals(paymentTiming))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Checkout drafts are only available for online payment with pay now.");
+        String customerEmail = UserAccountRepository.normalizeEmail(request.customerEmail());
+        if (customerEmail.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Link a verified customer account before confirming an online pay-now order.");
+        if (userAccounts == null)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Customer account lookup is unavailable.");
+        UserAccount linkedCustomer = userAccounts.findVerifiedCustomerByEmail(customerEmail).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "No verified customer account matches that email."));
+
+        String requestedCustomerName = request.customerName() == null ? "" : request.customerName().trim();
+        String mobile = normalizeMobile(request.mobile());
+        if (mobile.length() < 7 || mobile.length() > 15)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid mobile number with 7 to 15 digits.");
+        String serviceId = requireId(request.serviceId());
+        BigDecimal quantity = validateKilos(request.quantity());
+        BigDecimal actualWeightKg = validateActualWeight(request.actualWeightKg());
+        List<AddOnSelection> requestedAddOns = request.addOns() == null ? List.of() : new ArrayList<>(request.addOns());
+        validateAddOnSelections(requestedAddOns);
+        List<AddOnSelection> addOnSelections = List.copyOf(requestedAddOns);
+        String notes = request.notes() == null ? "" : request.notes().trim();
+        String clientRequestId = validateClientRequestId(request.clientRequestId());
+        String addOnFingerprint = addOnSelections.stream()
+                .map(line -> line.addOnId() + ":" + line.quantity()).reduce((a, b) -> a + "," + b).orElse("");
+        String requestFingerprint = orderRequestFingerprint(requestedCustomerName, mobile, serviceId,
+                quantity.toPlainString(), actualWeightKg == null ? "" : actualWeightKg.toPlainString(), addOnFingerprint,
+                notes, customerEmail, paymentMethodPreference, paymentTiming);
+
+        Firestore db = firebase.firestore();
+        DocumentReference shop = db.collection(SHOPS).document(shopId);
+        DocumentReference service = db.collection(SERVICES).document(serviceId);
+        DocumentReference customer = db.collection("users").document(linkedCustomer.id());
+        DocumentReference requestKey = shop.collection("checkoutDraftRequests").document(clientRequestId);
+        DocumentReference draft = db.collection(CHECKOUT_DRAFTS).document();
+        DocumentReference lock = db.collection(CHECKOUT_DRAFT_LOCKS).document(linkedCustomer.id());
+        String draftId = draft.getId();
+        Instant createdAt = Instant.now();
+        Instant expiresAt = createdAt.plus(CHECKOUT_DRAFT_TTL);
+        String actorUid = principal.uid();
+        String actorUserId = userId(principal);
+        String actorName = displayName(principal);
+        final String customerEmailValue = customerEmail;
+        final String mobileValue = mobile;
+
+        CheckoutDraft created = FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop));
+            requireActiveShop(shopSnapshot);
+            DocumentSnapshot requestSnapshot = FirestoreSupport.await(tx.get(requestKey));
+            if (requestSnapshot.exists()) {
+                if (!requestFingerprint.equals(requestSnapshot.getString("requestFingerprint")))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "This client request UUID was already used for different checkout details.");
+                String existingId = requestSnapshot.getString("draftId");
+                if (existingId == null || existingId.isBlank())
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "The prior checkout request needs reconciliation.");
+                DocumentSnapshot existing = FirestoreSupport.await(tx.get(db.collection(CHECKOUT_DRAFTS).document(existingId)));
+                if (!existing.exists() || !shopId.equals(existing.getString("shopId")))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "The prior checkout draft is unavailable.");
+                return mapCheckoutDraft(existing);
+            }
+
+            DocumentSnapshot customerSnapshot = FirestoreSupport.await(tx.get(customer));
+            if (!customerSnapshot.exists()
+                    || !Boolean.TRUE.equals(customerSnapshot.getBoolean("active"))
+                    || !Boolean.TRUE.equals(customerSnapshot.getBoolean("emailVerified"))
+                    || !"CUSTOMER".equals(customerSnapshot.getString("role"))
+                    || !customerEmailValue.equals(customerSnapshot.getString("normalizedEmail"))) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No verified customer account matches that email.");
+            }
+            String customerUid = linkedCustomer.firebaseUid();
+            if (customerUid == null || customerUid.isBlank())
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The linked customer account has no sign-in identity.");
+            String customerName = firstNonBlank(customerSnapshot.getString("displayName"),
+                    customerSnapshot.getString("fullName"));
+            if (customerName.isBlank()) customerName = requestedCustomerName;
+            if (customerName.isBlank())
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No verified customer account matches that email.");
+
+            DocumentSnapshot lockSnapshot = FirestoreSupport.await(tx.get(lock));
+            if (lockSnapshot.exists()) {
+                String lockedDraftId = lockSnapshot.getString("draftId");
+                if (lockedDraftId != null && !lockedDraftId.isBlank()) {
+                    DocumentSnapshot lockedDraft = FirestoreSupport.await(tx.get(
+                            db.collection(CHECKOUT_DRAFTS).document(lockedDraftId)));
+                    if (lockedDraft.exists() && shopId.equals(lockedDraft.getString("shopId"))) {
+                        String lockedStatus = effectiveCheckoutDraftStatus(lockedDraft);
+                        if (isActiveCheckoutDraftStatus(lockedStatus)) {
+                            if (requestFingerprint.equals(lockedDraft.getString("requestFingerprint")))
+                                return mapCheckoutDraft(lockedDraft);
+                            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                    "This customer already has a checkout waiting for payment. Cancel it before confirming another.");
+                        }
+                    }
+                }
+            }
+
+            DocumentSnapshot serviceSnapshot = FirestoreSupport.await(tx.get(service));
+            requireActiveService(serviceSnapshot, shopId);
+            String configuredBillingType = serviceSnapshot.getString("billingType");
+            String configuredUnit = serviceSnapshot.getString("unit");
+            if ((configuredBillingType == null || configuredBillingType.isBlank())
+                    && (configuredUnit == null || configuredUnit.isBlank()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The selected service has no billing unit. Update the service before creating an order.");
+            String billingType = OrderPricing.billingType(configuredBillingType, configuredUnit);
+            if (!List.of("PER_KG", "PER_LOAD", "PER_PIECE", "FLAT").contains(billingType))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The selected service has an unsupported billing type.");
+            OrderPricing.validateQuantity(billingType, quantity);
+            if (actualWeightKg != null && !"PER_LOAD".equals(billingType))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Actual weight is only available for per-load services.");
+            BigDecimal serviceUnitPrice = requireCatalogPrice(serviceSnapshot.get("pricePerUnit"), "Service");
+            BigDecimal capacityKg = OrderPricing.decimal(serviceSnapshot.get("capacityKg"));
+            BigDecimal minimumKg = OrderPricing.decimal(serviceSnapshot.get("minimumKg"));
+            if (capacityKg != null && (capacityKg.compareTo(BigDecimal.ZERO) <= 0
+                    || capacityKg.compareTo(MAX_KILOS) > 0 || capacityKg.scale() > 2))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The selected service has an invalid load capacity.");
+            if (minimumKg != null && (minimumKg.compareTo(BigDecimal.ZERO) <= 0
+                    || minimumKg.compareTo(MAX_KILOS) > 0 || minimumKg.scale() > 2))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The selected service has an invalid minimum weight.");
+            if (!"PER_KG".equals(billingType)) minimumKg = null;
+            if (actualWeightKg != null && capacityKg != null && actualWeightKg.compareTo(capacityKg.multiply(quantity)) > 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Actual weight exceeds the selected service's combined load capacity.");
+            String unit = OrderPricing.unit(billingType);
+            BigDecimal serviceSubtotal = OrderPricing.serviceSubtotal(billingType, serviceUnitPrice, quantity, minimumKg);
+            List<CheckoutDraftLine> addOnLines = new ArrayList<>();
+            List<Map<String, Object>> addOnValues = new ArrayList<>();
+            BigDecimal addOnsSubtotal = BigDecimal.ZERO.setScale(2);
+            for (AddOnSelection selected : addOnSelections) {
+                DocumentReference addOnRef = db.collection("addOns").document(selected.addOnId());
+                DocumentSnapshot addOnSnapshot = FirestoreSupport.await(tx.get(addOnRef));
+                requireActiveAddOn(addOnSnapshot, shopId);
+                ShopAddOnCatalog.AddOn addOn = ShopAddOnCatalog.map(addOnSnapshot);
+                BigDecimal addOnPrice = OrderPricing.money(addOn.addOnPrice());
+                BigDecimal lineTotal = OrderPricing.lineTotal(addOnPrice, BigDecimal.valueOf(selected.quantity()));
+                addOnLines.add(new CheckoutDraftLine(addOn.id(), addOn.itemName(), addOn.unit(), addOnPrice,
+                        selected.quantity(), lineTotal));
+                Map<String, Object> line = new HashMap<>();
+                line.put("id", addOn.id()); line.put("name", addOn.itemName()); line.put("unit", addOn.unit());
+                line.put("unitPrice", addOnPrice.doubleValue()); line.put("quantity", selected.quantity());
+                line.put("lineTotal", lineTotal.doubleValue());
+                addOnValues.add(line);
+                addOnsSubtotal = addOnsSubtotal.add(lineTotal).setScale(2, RoundingMode.HALF_UP);
+            }
+            BigDecimal total = serviceSubtotal.add(addOnsSubtotal).setScale(2, RoundingMode.HALF_UP);
+            if (total.compareTo(MAX_PRICE) > 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Computed checkout total exceeds PHP 999999.99.");
+            if (Money.toCentavos(total) < 100)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Online payments require a total of at least ₱1.00.");
+
+            Map<String, Object> values = new HashMap<>();
+            values.put("shopId", shopId);
+            values.put("shopName", first(shopSnapshot.getString("name"), "Laundry shop"));
+            values.put("shopContactNumber", first(shopSnapshot.getString("contactNumber"), ""));
+            values.put("customerUserId", linkedCustomer.id());
+            values.put("customerUid", customerUid);
+            values.put("customerName", customerName);
+            values.put("customerEmail", customerEmailValue);
+            values.put("mobile", mobileValue);
+            values.put("serviceId", serviceId);
+            values.put("serviceName", serviceSnapshot.getString("name"));
+            values.put("billingType", billingType);
+            values.put("quantity", quantity.doubleValue());
+            values.put("quantityUnit", unit);
+            values.put("unit", unit);
+            if (actualWeightKg != null) values.put("actualWeightKg", actualWeightKg.doubleValue());
+            values.put("serviceSubtotal", serviceSubtotal.doubleValue());
+            values.put("addOnsSubtotal", addOnsSubtotal.doubleValue());
+            values.put("addOns", List.copyOf(addOnValues));
+            values.put("totalPrice", total.doubleValue());
+            values.put("totalPriceCentavos", Money.toCentavos(total));
+            values.put("currency", "PHP");
+            values.put("notes", notes);
+            values.put("paymentMethodPreference", "ONLINE");
+            values.put("paymentTiming", "PAY_NOW");
+            values.put("status", "AWAITING_PAYMENT");
+            values.put("requestFingerprint", requestFingerprint);
+            values.put("clientRequestId", clientRequestId);
+            values.put("createdByUid", actorUid);
+            values.put("createdByUserId", actorUserId);
+            values.put("createdByName", actorName);
+            values.put("createdAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            values.put("expiresAt", java.util.Date.from(expiresAt));
+            values.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            tx.create(draft, values);
+            tx.create(requestKey, Map.of("shopId", shopId, "requestFingerprint", requestFingerprint,
+                    "draftId", draftId, "createdAt", com.google.cloud.firestore.FieldValue.serverTimestamp()));
+            tx.set(lock, Map.of("shopId", shopId, "customerUserId", linkedCustomer.id(), "draftId", draftId,
+                    "updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp()));
+            return new CheckoutDraft(draftId, shopId, first(shopSnapshot.getString("name"), "Laundry shop"),
+                    "AWAITING_PAYMENT", false, customerName, customerEmailValue, serviceId,
+                    serviceSnapshot.getString("name"), billingType, quantity, unit, serviceSubtotal, addOnsSubtotal,
+                    List.copyOf(addOnLines), total, "PHP", notes, expiresAt, createdAt, actorName, null, null,
+                    null, null, null);
+        });
+        mirrorCheckoutDraft(created);
+        return created;
+    }
+
+    public CheckoutDraft getMyActiveCheckoutDraft(FirebasePrincipal principal) {
+        requireRole(principal, "CUSTOMER");
+        String customerUserId = requireUserId(principal);
+        Firestore db = firebase.firestore();
+        DocumentReference lock = db.collection(CHECKOUT_DRAFT_LOCKS).document(customerUserId);
+        DocumentSnapshot lockSnapshot = FirestoreSupport.await(lock.get());
+        if (!lockSnapshot.exists()) return null;
+        String draftId = lockSnapshot.getString("draftId");
+        if (draftId == null || draftId.isBlank()) return null;
+        DocumentReference draftRef = db.collection(CHECKOUT_DRAFTS).document(draftId);
+        DocumentSnapshot draft = FirestoreSupport.await(draftRef.get());
+        if (!draft.exists() || !customerUserId.equals(draft.getString("customerUserId"))) {
+            releaseCheckoutDraftLockIfMatches(db, lock, customerUserId, draftId);
+            return null;
+        }
+        CheckoutDraft current = maybeExpireCheckoutDraft(db, draftRef, draft);
+        return isVisibleCheckoutDraftStatus(current.status()) ? current : null;
+    }
+
+    public CheckoutDraft getCheckoutDraft(FirebasePrincipal principal, String draftId) {
+        requireRole(principal, "STAFF");
+        String shopId = requireShop(principal.shopId());
+        Firestore db = firebase.firestore();
+        DocumentReference draftRef = db.collection(CHECKOUT_DRAFTS).document(requireId(draftId));
+        DocumentSnapshot draft = FirestoreSupport.await(draftRef.get());
+        if (!draft.exists() || !shopId.equals(draft.getString("shopId")))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Checkout draft was not found in this shop.");
+        return maybeExpireCheckoutDraft(db, draftRef, draft);
+    }
+
+    public CheckoutDraft cancelCheckoutDraft(FirebasePrincipal principal, String draftId) {
+        requireRole(principal, "STAFF");
+        String shopId = requireShop(principal.shopId());
+        Firestore db = firebase.firestore();
+        DocumentReference draftRef = db.collection(CHECKOUT_DRAFTS).document(requireId(draftId));
+        DocumentReference shop = db.collection(SHOPS).document(shopId);
+        String actorUid = principal.uid();
+        String actorName = displayName(principal);
+        CheckoutDraft cancelled = FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop));
+            requireActiveShop(shopSnapshot);
+            DocumentSnapshot current = FirestoreSupport.await(tx.get(draftRef));
+            requireCheckoutDraftOwned(current, shopId);
+            String status = effectiveCheckoutDraftStatus(current);
+            if ("COMPLETED".equals(status) || "CANCELLED".equals(status) || "EXPIRED".equals(status))
+                return mapCheckoutDraft(current);
+            if ("PAID".equals(status))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Payment was already received. Create the order from this checkout instead.");
+            clearCheckoutDraftLockInTransaction(tx, db, current);
+            Map<String, Object> update = new HashMap<>();
+            update.put("status", "CANCELLED");
+            update.put("cancelReason", "STAFF_CANCELLED");
+            update.put("cancelledAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            update.put("cancelledByUid", actorUid);
+            update.put("cancelledByName", actorName);
+            update.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            tx.update(draftRef, update);
+            return mapCheckoutDraftWithStatus(current, "CANCELLED");
+        });
+        mirrorCheckoutDraft(cancelled);
+        return cancelled;
+    }
+
+    public CheckoutDraft declineMyCheckoutDraft(FirebasePrincipal principal, String draftId) {
+        requireRole(principal, "CUSTOMER");
+        String customerUserId = requireUserId(principal);
+        Firestore db = firebase.firestore();
+        DocumentReference draftRef = db.collection(CHECKOUT_DRAFTS).document(requireId(draftId));
+        CheckoutDraft declined = FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot current = FirestoreSupport.await(tx.get(draftRef));
+            requireCheckoutDraftForCustomer(current, customerUserId);
+            String status = effectiveCheckoutDraftStatus(current);
+            if ("CANCELLED".equals(status) || "EXPIRED".equals(status) || "COMPLETED".equals(status))
+                return mapCheckoutDraft(current);
+            if ("PAID".equals(status))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This checkout was already paid. The shop will create your order.");
+            clearCheckoutDraftLockInTransaction(tx, db, current);
+            Map<String, Object> update = new HashMap<>();
+            update.put("status", "CANCELLED");
+            update.put("cancelReason", "CUSTOMER_DECLINED");
+            update.put("cancelledAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            update.put("cancelledByUid", principal.uid());
+            update.put("cancelledByName", displayName(principal, "Customer"));
+            update.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            tx.update(draftRef, update);
+            return mapCheckoutDraftWithStatus(current, "CANCELLED");
+        });
+        mirrorCheckoutDraft(declined);
+        return declined;
+    }
+
+    public CheckoutDraftPayPalResult createMyCheckoutDraftPayPalOrder(FirebasePrincipal principal, String draftId,
+            PayPalOrderRequest request) {
+        requireRole(principal, "CUSTOMER");
+        String customerUserId = requireUserId(principal);
+        Firestore db = firebase.firestore();
+        DocumentReference draftRef = db.collection(CHECKOUT_DRAFTS).document(requireId(draftId));
+        DocumentSnapshot before = FirestoreSupport.await(draftRef.get());
+        requireCheckoutDraftForCustomer(before, customerUserId);
+        String shopId = before.getString("shopId");
+        requireActiveShop(FirestoreSupport.await(db.collection(SHOPS).document(shopId).get()));
+        CheckoutDraft current = maybeExpireCheckoutDraft(db, draftRef, before);
+        if ("EXPIRED".equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This checkout expired before payment started. Ask the shop to create a new checkout.");
+        if ("PAID".equals(current.status()) || "COMPLETED".equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This checkout is already paid.");
+        if ("CANCELLED".equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This checkout was cancelled.");
+        if (!List.of("AWAITING_PAYMENT", "PAYMENT_PENDING").contains(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This checkout cannot be paid.");
+        String existingPaypalId = before.getString("paypalOrderId");
+        String existingApprovalUrl = before.getString("approvalUrl");
+        if ("PAYMENT_PENDING".equals(current.status()) && existingPaypalId != null && !existingPaypalId.isBlank()
+                && existingApprovalUrl != null && !existingApprovalUrl.isBlank()) {
+            return new CheckoutDraftPayPalResult(current, existingPaypalId, existingApprovalUrl);
+        }
+
+        BigDecimal total = decimal(before.get("totalPrice"));
+        long amountCentavos = Money.toCentavos(total);
+        if (amountCentavos < 100)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "PayPal payments require a total of at least ₱1.00.");
+        PayPalGateway.CreatedOrder created = gateway().createOrder(total, draftRef.getId(),
+                first(before.getString("customerName"), "checkout"));
+        if (created == null || created.id() == null || created.id().isBlank()
+                || created.approvalUrl() == null || created.approvalUrl().isBlank()
+                || created.amount() == null || Money.toCentavos(created.amount()) != amountCentavos
+                || !"PHP".equalsIgnoreCase(created.currency())) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "PayPal returned an order with an unexpected amount, currency, or approval URL.");
+        }
+        String requestId = request == null || request.clientRequestId() == null || request.clientRequestId().isBlank()
+                ? UUID.randomUUID().toString() : validateClientRequestId(request.clientRequestId());
+        CheckoutDraft updated = FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot currentSnapshot = FirestoreSupport.await(tx.get(draftRef));
+            requireCheckoutDraftForCustomer(currentSnapshot, customerUserId);
+            String status = effectiveCheckoutDraftStatus(currentSnapshot);
+            if ("PAID".equals(status)) return mapCheckoutDraft(currentSnapshot);
+            if (!List.of("AWAITING_PAYMENT", "PAYMENT_PENDING").contains(status))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The checkout changed before its PayPal order was created. Refresh and try again.");
+            if (decimal(currentSnapshot.get("totalPrice")).compareTo(total) != 0)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The checkout amount changed before payment started. Refresh and try again.");
+            Map<String, Object> update = new HashMap<>();
+            update.put("status", "PAYMENT_PENDING");
+            update.put("paypalOrderId", created.id());
+            update.put("approvalUrl", created.approvalUrl());
+            update.put("paymentAmountCentavos", amountCentavos);
+            update.put("paypalClientRequestId", requestId);
+            update.put("paypalOrderExpiresAt", java.util.Date.from(Instant.now().plus(PAYPAL_ORDER_TTL)));
+            update.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            tx.update(draftRef, update);
+            return mapCheckoutDraftWithStatus(currentSnapshot, "PAYMENT_PENDING");
+        });
+        mirrorCheckoutDraft(updated);
+        return new CheckoutDraftPayPalResult(updated, created.id(), created.approvalUrl());
+    }
+
+    public CheckoutDraft captureMyCheckoutDraftPayPalOrder(FirebasePrincipal principal, String draftId,
+            PayPalCaptureRequest request) {
+        requireRole(principal, "CUSTOMER");
+        String customerUserId = requireUserId(principal);
+        return captureCheckoutDraftPayment(customerUserId, draftId, request);
+    }
+
+    public CheckoutDraftSyncResult syncMyCheckoutDraftPayPalPayment(FirebasePrincipal principal, String draftId) {
+        requireRole(principal, "CUSTOMER");
+        String customerUserId = requireUserId(principal);
+        Firestore db = firebase.firestore();
+        DocumentReference draftRef = db.collection(CHECKOUT_DRAFTS).document(requireId(draftId));
+        DocumentSnapshot before = FirestoreSupport.await(draftRef.get());
+        requireCheckoutDraftForCustomer(before, customerUserId);
+        CheckoutDraft current = maybeExpireCheckoutDraft(db, draftRef, before);
+        if (!"PAYMENT_PENDING".equals(current.status()))
+            return new CheckoutDraftSyncResult(current.id(), current.status(), null);
+        String paypalOrderId = before.getString("paypalOrderId");
+        if (paypalOrderId == null || paypalOrderId.isBlank())
+            return new CheckoutDraftSyncResult(current.id(), current.status(), null);
+        PayPalGateway.OrderSnapshot snapshot = gateway().getOrder(paypalOrderId);
+        String paypalStatus = snapshot == null || snapshot.status() == null
+                ? "" : snapshot.status().trim().toUpperCase(Locale.ROOT);
+        if ("COMPLETED".equals(paypalStatus)) {
+            if (!matchesCheckoutDraftPayment(before, paypalOrderId, snapshot.amount(), snapshot.currency(), null))
+                return new CheckoutDraftSyncResult(current.id(), current.status(), paypalStatus);
+            CheckoutDraft paid = commitCheckoutDraftPaid(db, draftRef, customerUserId, paypalOrderId,
+                    snapshot.amount(), snapshot.captureId());
+            return new CheckoutDraftSyncResult(paid.id(), paid.status(), paypalStatus);
+        }
+        if ("APPROVED".equals(paypalStatus)) {
+            PayPalGateway.CapturedOrder captured;
+            try {
+                captured = gateway().captureOrder(paypalOrderId);
+            } catch (PayPalGateway.AlreadyCapturedException alreadyCaptured) {
+                PayPalGateway.OrderSnapshot after = gateway().getOrder(paypalOrderId);
+                if (after == null || !"COMPLETED".equalsIgnoreCase(after.status())
+                        || !matchesCheckoutDraftPayment(before, paypalOrderId, after.amount(), after.currency(), null))
+                    return new CheckoutDraftSyncResult(current.id(), current.status(), paypalStatus);
+                captured = capturedOrderFromSnapshot(after, paypalOrderId);
+                paypalStatus = "COMPLETED";
+            }
+            if (!matchesCheckoutDraftPayment(before, paypalOrderId, captured.amount(), captured.currency(), captured))
+                return new CheckoutDraftSyncResult(current.id(), current.status(), captured.status());
+            CheckoutDraft paid = commitCheckoutDraftPaid(db, draftRef, customerUserId, paypalOrderId,
+                    captured.amount(), captured.captureId());
+            return new CheckoutDraftSyncResult(paid.id(), paid.status(), "COMPLETED");
+        }
+        return new CheckoutDraftSyncResult(current.id(), current.status(), paypalStatus);
+    }
+
+    public OrderSummary createOrderFromCheckoutDraft(FirebasePrincipal principal, String draftId) {
+        requireRole(principal, "STAFF");
+        String shopId = requireShop(principal.shopId());
+        Firestore db = firebase.firestore();
+        DocumentReference draftRef = db.collection(CHECKOUT_DRAFTS).document(requireId(draftId));
+        DocumentSnapshot draft = FirestoreSupport.await(draftRef.get());
+        requireCheckoutDraftOwned(draft, shopId);
+        if (!principal.uid().equals(draft.getString("createdByUid")))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only the staff member who confirmed this checkout can create the order.");
+        CheckoutDraft current = maybeExpireCheckoutDraft(db, draftRef, draft);
+        if ("COMPLETED".equals(current.status())) {
+            String orderId = current.orderId();
+            if (orderId == null || orderId.isBlank())
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The checkout was completed without an order.");
+            DocumentSnapshot existing = FirestoreSupport.await(db.collection(ORDERS).document(orderId).get());
+            requireOwned(existing, shopId);
+            return mapOrder(existing);
+        }
+        if (!"PAID".equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The customer payment has not been received yet.");
+        String captureId = draft.getString("paypalCaptureId");
+        String paypalOrderId = draft.getString("paypalOrderId");
+        if (paypalOrderId == null || paypalOrderId.isBlank() || captureId == null || captureId.isBlank())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The checkout is marked paid but its PayPal transaction is incomplete.");
+
+        List<AddOnSelection> addOns = readCheckoutDraftAddOns(draft);
+        String orderRequestId = UUID.nameUUIDFromBytes(
+                ("checkout-draft:" + draftRef.getId()).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        CreateOrderRequest orderRequest = new CreateOrderRequest(
+                first(draft.getString("customerName"), "Customer"),
+                draft.getString("mobile") == null ? "" : draft.getString("mobile"),
+                draft.getString("serviceId"),
+                decimal(draft.get("quantity")),
+                nullableDecimal(draft.get("actualWeightKg")),
+                addOns,
+                draft.getString("notes") == null ? "" : draft.getString("notes"),
+                draft.getString("customerEmail"),
+                "ONLINE", "PAY_NOW", orderRequestId);
+        BigDecimal expectedTotal = decimal(draft.get("totalPrice"));
+        OrderSummary created = create(principal, orderRequest, expectedTotal);
+        if (created.totalPrice().compareTo(expectedTotal) != 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The order total does not match the paid checkout amount.");
+
+        String orderId = created.id();
+        String paymentRecordId = "checkout-" + draftRef.getId();
+        OrderSummary paid = FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot currentDraft = FirestoreSupport.await(tx.get(draftRef));
+            DocumentSnapshot orderSnapshot = FirestoreSupport.await(tx.get(db.collection(ORDERS).document(orderId)));
+            requireCheckoutDraftOwned(currentDraft, shopId);
+            requireOwned(orderSnapshot, shopId);
+            String draftStatus = effectiveCheckoutDraftStatus(currentDraft);
+            if ("COMPLETED".equals(draftStatus)) return mapOrder(orderSnapshot);
+            if (!"PAID".equals(draftStatus))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The checkout payment is no longer marked paid.");
+            if (!orderId.equals(currentDraft.getString("orderId"))
+                    && currentDraft.getString("orderId") != null && !currentDraft.getString("orderId").isBlank())
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This checkout is already linked to a different order.");
+            clearCheckoutDraftLockInTransaction(tx, db, currentDraft);
+            if (!isPaid(orderSnapshot)) {
+                Map<String, Object> orderUpdate = new HashMap<>();
+                orderUpdate.put("paymentStatus", "PAID");
+                orderUpdate.put("paymentMethod", "PAYPAL");
+                orderUpdate.put("paidAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+                orderUpdate.put("paidByUid", "PAYPAL");
+                orderUpdate.put("paidByName", "PayPal Sandbox");
+                orderUpdate.put("paypalOrderId", paypalOrderId);
+                orderUpdate.put("paypalCaptureId", captureId);
+                orderUpdate.put("paymentAmountCentavos", Money.toCentavos(expectedTotal));
+                orderUpdate.put("paymentOrderIdReference", draftRef.getId());
+                orderUpdate.put("paymentRecordId", paymentRecordId);
+                orderUpdate.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+                tx.update(db.collection(ORDERS).document(orderId), orderUpdate);
+                Map<String, Object> payment = paymentRecord(shopId, orderId, expectedTotal, "PAYPAL", "PAID",
+                        "PAYPAL", "PayPal Sandbox", paypalOrderId);
+                payment.put("paypalOrderId", paypalOrderId);
+                payment.put("externalPaymentId", captureId);
+                payment.put("currency", "PHP");
+                payment.put("amount", expectedTotal.doubleValue());
+                payment.put("checkoutDraftId", draftRef.getId());
+                tx.set(db.collection(PAYMENTS).document(paymentRecordId), payment);
+            }
+            Map<String, Object> draftUpdate = new HashMap<>();
+            draftUpdate.put("status", "COMPLETED");
+            draftUpdate.put("orderId", orderId);
+            draftUpdate.put("orderCode", created.orderCode());
+            draftUpdate.put("completedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            draftUpdate.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            tx.update(draftRef, draftUpdate);
+            return mapOrder(orderSnapshot);
+        });
+        OrderSummary latest = FirestoreSupport.await(db.collection(ORDERS).document(orderId).get()) instanceof DocumentSnapshot snapshot
+                ? mapOrder(snapshot) : paid;
+        mirrorOrderStatus(latest);
+        return latest;
+    }
+
+    private CheckoutDraft captureCheckoutDraftPayment(String customerUserId, String draftId,
+            PayPalCaptureRequest request) {
+        String requestedPaypalOrderId = request == null || request.paypalOrderId() == null
+                || request.paypalOrderId().isBlank() ? null : request.paypalOrderId().trim();
+        Firestore db = firebase.firestore();
+        DocumentReference draftRef = db.collection(CHECKOUT_DRAFTS).document(requireId(draftId));
+        DocumentSnapshot before = FirestoreSupport.await(draftRef.get());
+        requireCheckoutDraftForCustomer(before, customerUserId);
+        String paypalOrderId = before.getString("paypalOrderId");
+        CheckoutDraft current = maybeExpireCheckoutDraft(db, draftRef, before);
+        if ("PAID".equals(current.status())) return current;
+        if ("COMPLETED".equals(current.status()) || "CANCELLED".equals(current.status())
+                || "EXPIRED".equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This checkout is no longer active.");
+        if (!"PAYMENT_PENDING".equals(current.status()) || paypalOrderId == null || paypalOrderId.isBlank())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This checkout has no pending PayPal payment.");
+        if (requestedPaypalOrderId != null && !requestedPaypalOrderId.equals(paypalOrderId))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The PayPal order ID does not belong to this checkout.");
+        PayPalGateway.CapturedOrder captured;
+        try {
+            captured = gateway().captureOrder(paypalOrderId);
+        } catch (PayPalGateway.AlreadyCapturedException alreadyCaptured) {
+            PayPalGateway.OrderSnapshot snapshot = gateway().getOrder(paypalOrderId);
+            if (snapshot == null || !"COMPLETED".equalsIgnoreCase(snapshot.status()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "PayPal already captured this payment. Refresh the checkout to see its status.");
+            captured = capturedOrderFromSnapshot(snapshot, paypalOrderId);
+        }
+        if (!matchesCheckoutDraftPayment(before, paypalOrderId, captured.amount(), captured.currency(), captured))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "PayPal has not completed a payment matching this checkout's currency and total amount.");
+        return commitCheckoutDraftPaid(db, draftRef, customerUserId, paypalOrderId, captured.amount(),
+                captured.captureId());
+    }
+
+    private CheckoutDraft commitCheckoutDraftPaid(Firestore db, DocumentReference draftRef, String customerUserId,
+            String paypalOrderId, BigDecimal amount, String captureId) {
+        CheckoutDraft paid = FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot current = FirestoreSupport.await(tx.get(draftRef));
+            requireCheckoutDraftForCustomer(current, customerUserId);
+            String status = effectiveCheckoutDraftStatus(current);
+            if ("PAID".equals(status)) return mapCheckoutDraft(current);
+            if ("COMPLETED".equals(status)) return mapCheckoutDraft(current);
+            if (!"PAYMENT_PENDING".equals(status)
+                    || !paypalOrderId.equals(current.getString("paypalOrderId"))
+                    || !matchesCheckoutDraftPayment(current, paypalOrderId, amount, "PHP", null))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The pending payment changed before capture. Refresh the checkout.");
+            Map<String, Object> update = new HashMap<>();
+            update.put("status", "PAID");
+            update.put("paidAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            update.put("paypalCaptureId", captureId);
+            update.put("paidByUid", "PAYPAL");
+            update.put("paidByName", "PayPal Sandbox");
+            update.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            tx.update(draftRef, update);
+            return mapCheckoutDraftWithStatus(current, "PAID");
+        });
+        mirrorCheckoutDraft(paid);
+        return paid;
+    }
+
+    private CheckoutDraft maybeExpireCheckoutDraft(Firestore db, DocumentReference draftRef, DocumentSnapshot draft) {
+        if (!draft.exists() || !"AWAITING_PAYMENT".equals(draft.getString("status"))) return mapCheckoutDraft(draft);
+        Instant expiresAt = instant(draft.get("expiresAt"));
+        if (expiresAt == null || Instant.now().isBefore(expiresAt)) return mapCheckoutDraft(draft);
+        CheckoutDraft expired = FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot current = FirestoreSupport.await(tx.get(draftRef));
+            if (!current.exists() || !"AWAITING_PAYMENT".equals(current.getString("status")))
+                return mapCheckoutDraft(current);
+            Instant currentExpiry = instant(current.get("expiresAt"));
+            if (currentExpiry != null && Instant.now().isBefore(currentExpiry)) return mapCheckoutDraft(current);
+            clearCheckoutDraftLockInTransaction(tx, db, current);
+            Map<String, Object> update = new HashMap<>();
+            update.put("status", "EXPIRED");
+            update.put("expiredAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            update.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            tx.update(draftRef, update);
+            return mapCheckoutDraftWithStatus(current, "EXPIRED");
+        });
+        mirrorCheckoutDraft(expired);
+        return expired;
+    }
+
+    private static boolean matchesCheckoutDraftPayment(DocumentSnapshot draft, String paypalOrderId,
+            BigDecimal amount, String currency, PayPalGateway.CapturedOrder captured) {
+        if (paypalOrderId == null || paypalOrderId.isBlank()) return false;
+        if (currency == null || !"PHP".equalsIgnoreCase(currency)) return false;
+        if (amount == null) return false;
+        if (captured != null && captured.id() != null && !captured.id().isBlank()
+                && !paypalOrderId.equals(captured.id())) return false;
+        long draftCentavos = Money.toCentavos(decimal(draft.get("totalPrice")));
+        Long storedCentavos = draft.getLong("paymentAmountCentavos");
+        long capturedCentavos = Money.toCentavos(amount);
+        return capturedCentavos == draftCentavos
+                && (storedCentavos == null || storedCentavos.longValue() == capturedCentavos);
+    }
+
+    private static void requireCheckoutDraftOwned(DocumentSnapshot draft, String shopId) {
+        if (!draft.exists() || !shopId.equals(draft.getString("shopId")))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Checkout draft was not found in this shop.");
+    }
+
+    private static void requireCheckoutDraftForCustomer(DocumentSnapshot draft, String customerUserId) {
+        if (!draft.exists() || !customerUserId.equals(draft.getString("customerUserId")))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Checkout draft was not found.");
+    }
+
+    private static boolean isActiveCheckoutDraftStatus(String status) {
+        return "AWAITING_PAYMENT".equals(status) || "PAYMENT_PENDING".equals(status) || "PAID".equals(status);
+    }
+
+    private static boolean isVisibleCheckoutDraftStatus(String status) {
+        return isActiveCheckoutDraftStatus(status);
+    }
+
+    private static String effectiveCheckoutDraftStatus(DocumentSnapshot draft) {
+        String status = draft.getString("status");
+        if (status == null || status.isBlank()) return "AWAITING_PAYMENT";
+        if ("AWAITING_PAYMENT".equals(status)) {
+            Instant expiresAt = instant(draft.get("expiresAt"));
+            if (expiresAt != null && Instant.now().isAfter(expiresAt)) return "EXPIRED";
+        }
+        return status;
+    }
+
+    private static List<AddOnSelection> readCheckoutDraftAddOns(DocumentSnapshot draft) {
+        Object raw = draft.get("addOns");
+        if (!(raw instanceof List<?> rows)) return List.of();
+        List<AddOnSelection> selections = new ArrayList<>();
+        for (Object row : rows) {
+            if (!(row instanceof Map<?, ?> line)) continue;
+            Object id = line.get("id");
+            Object quantity = line.get("quantity");
+            if (id instanceof String text && !text.isBlank() && quantity instanceof Number number)
+                selections.add(new AddOnSelection(text, number.intValue()));
+        }
+        return List.copyOf(selections);
+    }
+
+    private static CheckoutDraft mapCheckoutDraft(DocumentSnapshot draft) {
+        String status = effectiveCheckoutDraftStatus(draft);
+        List<CheckoutDraftLine> addOns = new ArrayList<>();
+        Object rawAddOns = draft.get("addOns");
+        if (rawAddOns instanceof List<?> rows) {
+            for (Object row : rows) {
+                if (!(row instanceof Map<?, ?> line)) continue;
+                Object quantity = line.get("quantity");
+                addOns.add(new CheckoutDraftLine(
+                        line.get("id") instanceof String id ? id : null,
+                        line.get("name") instanceof String name ? name : null,
+                        line.get("unit") instanceof String unit ? unit : null,
+                        nullableDecimal(line.get("unitPrice")),
+                        quantity instanceof Number number ? number.intValue() : 0,
+                        nullableDecimal(line.get("lineTotal"))));
+            }
+        }
+        Instant createdAt = instant(draft.get("createdAt"));
+        return new CheckoutDraft(
+                draft.getId(),
+                draft.getString("shopId"),
+                draft.getString("shopName"),
+                status,
+                "EXPIRED".equals(status),
+                draft.getString("customerName"),
+                draft.getString("customerEmail"),
+                draft.getString("serviceId"),
+                draft.getString("serviceName"),
+                draft.getString("billingType"),
+                decimal(draft.get("quantity")),
+                first(draft.getString("quantityUnit"), draft.getString("unit")),
+                decimal(draft.get("serviceSubtotal")),
+                decimal(draft.get("addOnsSubtotal")),
+                List.copyOf(addOns),
+                decimal(draft.get("totalPrice")),
+                first(draft.getString("currency"), "PHP"),
+                draft.getString("notes"),
+                instant(draft.get("expiresAt")),
+                createdAt == null ? Instant.now() : createdAt,
+                draft.getString("createdByName"),
+                draft.getString("paypalOrderId"),
+                draft.getString("approvalUrl"),
+                instant(draft.get("paidAt")),
+                draft.getString("orderId"),
+                draft.getString("orderCode"));
+    }
+
+    private static CheckoutDraft mapCheckoutDraftWithStatus(DocumentSnapshot draft, String status) {
+        CheckoutDraft mapped = mapCheckoutDraft(draft);
+        return new CheckoutDraft(mapped.id(), mapped.shopId(), mapped.shopName(), status,
+                "EXPIRED".equals(status), mapped.customerName(), mapped.customerEmail(), mapped.serviceId(),
+                mapped.serviceName(), mapped.billingType(), mapped.quantity(), mapped.unit(), mapped.serviceSubtotal(),
+                mapped.addOnsSubtotal(), mapped.addOns(), mapped.totalPrice(), mapped.currency(), mapped.notes(),
+                mapped.expiresAt(), mapped.createdAt(), mapped.createdByName(), mapped.paypalOrderId(),
+                mapped.approvalUrl(), mapped.paidAt(), mapped.orderId(), mapped.orderCode());
+    }
+
+    private void mirrorCheckoutDraft(CheckoutDraft draft) {
+        if (draft == null || draft.id() == null || draft.shopId() == null) return;
+        try {
+            var database = firebase.realtimeDatabase();
+            if (database == null) return;
+            String status = draft.status();
+            boolean terminal = "COMPLETED".equals(status) || "CANCELLED".equals(status) || "EXPIRED".equals(status);
+            String customerUid = draft.customerEmail() == null ? null : checkoutDraftCustomerUid(draft.id());
+            if (terminal) {
+                if (customerUid != null && !customerUid.isBlank())
+                    database.getReference("checkoutDrafts").child("customers").child(customerUid)
+                            .child(draft.id()).removeValueAsync();
+                database.getReference("checkoutDrafts").child("shops").child(draft.shopId())
+                        .child(draft.id()).removeValueAsync();
+                return;
+            }
+            Map<String, Object> shopValues = new HashMap<>();
+            shopValues.put("draftId", draft.id());
+            shopValues.put("shopId", draft.shopId());
+            shopValues.put("customerName", draft.customerName());
+            shopValues.put("status", status);
+            shopValues.put("totalPrice", draft.totalPrice() == null ? null : draft.totalPrice().doubleValue());
+            shopValues.put("expiresAt", draft.expiresAt() == null ? null : draft.expiresAt().toEpochMilli());
+            shopValues.put("updatedAt", com.google.firebase.database.ServerValue.TIMESTAMP);
+            database.getReference("checkoutDrafts").child("shops").child(draft.shopId())
+                    .child(draft.id()).setValueAsync(shopValues);
+            if (customerUid != null && !customerUid.isBlank()) {
+                Map<String, Object> customerValues = new HashMap<>(shopValues);
+                customerValues.put("shopName", draft.shopName());
+                customerValues.put("status", status);
+                database.getReference("checkoutDrafts").child("customers").child(customerUid)
+                        .child(draft.id()).setValueAsync(customerValues);
+            }
+        } catch (RuntimeException exception) {
+            log.warn("Could not mirror checkout draft {} to Realtime Database ({}).", draft.id(),
+                    exception.getClass().getSimpleName());
+        }
+    }
+
+    private String checkoutDraftCustomerUid(String draftId) {
+        try {
+            DocumentSnapshot draft = FirestoreSupport.await(firebase.firestore()
+                    .collection(CHECKOUT_DRAFTS).document(draftId).get());
+            return draft.getString("customerUid");
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private void clearCheckoutDraftLockInTransaction(com.google.cloud.firestore.Transaction tx, Firestore db,
+            DocumentSnapshot draft) {
+        String customerUserId = draft.getString("customerUserId");
+        if (customerUserId == null || customerUserId.isBlank()) return;
+        DocumentReference lock = db.collection(CHECKOUT_DRAFT_LOCKS).document(customerUserId);
+        DocumentSnapshot lockSnapshot = FirestoreSupport.await(tx.get(lock));
+        if (lockSnapshot.exists() && draft.getId().equals(lockSnapshot.getString("draftId"))) tx.delete(lock);
+    }
+
+    private void releaseCheckoutDraftLockIfMatches(Firestore db, DocumentReference lock, String customerUserId,
+            String draftId) {
+        try {
+            FirestoreSupport.transact(db, tx -> {
+                DocumentSnapshot snapshot = FirestoreSupport.await(tx.get(lock));
+                if (snapshot.exists() && customerUserId.equals(snapshot.getString("customerUserId"))
+                        && draftId.equals(snapshot.getString("draftId"))) tx.delete(lock);
+                return null;
+            });
+        } catch (RuntimeException exception) {
+            log.warn("Could not clear checkout draft lock for customer {}.", customerUserId);
+        }
     }
 
     public OrderSummary changePrice(FirebasePrincipal principal, String orderId, PriceChangeRequest request) {

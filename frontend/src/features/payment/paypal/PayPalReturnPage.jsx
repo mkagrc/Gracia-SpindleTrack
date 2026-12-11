@@ -11,6 +11,12 @@ function sessionStorageOrNull() {
   catch { return null; }
 }
 
+function formatDraftTotal(draft) {
+  const total = Number(draft?.totalPrice);
+  if (!Number.isFinite(total)) return 'total amount';
+  return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(total);
+}
+
 export default function PayPalReturnPage({ mode = 'return' }) {
   const [searchParams] = useSearchParams();
   const { session } = useAuth();
@@ -36,15 +42,19 @@ export default function PayPalReturnPage({ mode = 'return' }) {
 
   const backHref = flow === 'public'
     ? '/track-order'
-    : flow === 'staff'
-      ? (orderId ? `/staff/orders/${encodeURIComponent(orderId)}` : '/staff/orders')
-      : (orderId ? `/customer/orders/${encodeURIComponent(orderId)}` : '/customer/orders');
+    : flow === 'draft'
+      ? '/'
+      : flow === 'staff'
+        ? (orderId ? `/staff/orders/${encodeURIComponent(orderId)}` : '/staff/orders')
+        : (orderId ? `/customer/orders/${encodeURIComponent(orderId)}` : '/customer/orders');
 
   const backLabel = flow === 'public'
     ? 'Back to walk-in lookup'
-    : flow === 'staff'
-      ? 'Back to shop order'
-      : 'Back to my order';
+    : flow === 'draft'
+      ? 'Back to SpindleTrack'
+      : flow === 'staff'
+        ? 'Back to shop order'
+        : 'Back to my order';
 
   const runCapture = async () => {
     const currentStored = readPendingPayPalOrder(sessionStorageOrNull());
@@ -83,6 +93,22 @@ export default function PayPalReturnPage({ mode = 'return' }) {
           setStatus('success');
         } else {
           setError(`Payment is not completed yet (current status: ${data?.paymentStatus || 'UNPAID'}). Complete approval in PayPal; this order updates to Paid automatically once the payment is captured.`);
+          setStatus('incomplete');
+        }
+        return;
+      }
+
+      if (currentCheck.flow === 'draft') {
+        ({ data } = await api.post(
+          `/api/me/checkout-drafts/${encodeURIComponent(currentCheck.draftId)}/paypal-capture`,
+          { paypalOrderId: currentCheck.paypalOrderId },
+        ));
+        clearPendingPayPalOrder(sessionStorageOrNull());
+        setOrder(data);
+        if (data?.status === 'PAID') {
+          setStatus('success');
+        } else {
+          setError(`Payment is not completed yet (checkout status: ${data?.status || 'AWAITING_PAYMENT'}). If you approved in PayPal, reopen your checkout and use “I already paid” to refresh.`);
           setStatus('incomplete');
         }
         return;
@@ -130,9 +156,16 @@ export default function PayPalReturnPage({ mode = 'return' }) {
               <BadgeCheck size={26} />
               <h1 className="text-2xl font-semibold text-ink">Payment confirmed</h1>
             </div>
-            <p className="mt-3 text-sm leading-6 text-slate-600">
-              PayPal Sandbox payment was captured and order <span className="font-semibold text-ink">{order?.orderCode || stored?.orderCode || orderId}</span> is now marked <span className="font-semibold text-emerald-800">Paid</span>.
-            </p>
+            {flow === 'draft' ? (
+              <p className="mt-3 text-sm leading-6 text-slate-600">
+                Your PayPal Sandbox payment for the <span className="font-semibold text-ink">{order?.shopName || 'shop'}</span> checkout
+                {' '}({formatDraftTotal(order)}) was captured. The shop has been notified and will create your order from this checkout.
+              </p>
+            ) : (
+              <p className="mt-3 text-sm leading-6 text-slate-600">
+                PayPal Sandbox payment was captured and order <span className="font-semibold text-ink">{order?.orderCode || stored?.orderCode || orderId}</span> is now marked <span className="font-semibold text-emerald-800">Paid</span>.
+              </p>
+            )}
             <div className="mt-6 flex flex-wrap gap-3">
               <Link to={backHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-700">
                 <ArrowLeft size={16} />{backLabel}

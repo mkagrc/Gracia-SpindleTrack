@@ -9,6 +9,7 @@ import { refreshAccountFeed, subscribeToAccountFeed } from '@shared/services/acc
 import { useAuth } from '@shared/services/AuthContext.jsx';
 import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
 import Toast from '@shared/components/Toast.jsx';
+import CheckoutDraftPrompt from '@features/payment/components/CheckoutDraftPrompt.jsx';
 import { customerMenuForInvitations, dismissInvitationPrompt, undismissedInvitations } from '@shared/utils/invitationInbox.js';
 import { initialsFor } from '@shared/utils/initialsAvatar.js';
 import { invitationIdsRemoved, roleRefreshNotificationIds } from '@shared/utils/roleRefresh.js';
@@ -294,6 +295,7 @@ export default function AppShell({ children }) {
         {...user}
         onSignOut={leave}
       />
+      {variant === 'customer' && firebaseUser?.emailVerified && <CheckoutDraftPrompt />}
       {currentPrompt && (
         <div role="dialog" aria-modal="true" aria-labelledby="invitation-prompt-title" className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
           <section className="w-full max-w-lg rounded-[20px] bg-white p-6 shadow-2xl">
@@ -309,6 +311,7 @@ export default function AppShell({ children }) {
         </div>
       )}
       {confirmDecline && <ConfirmDialog title="Decline shop invitation?" message={`Decline the invitation to “${confirmDecline.shopName}”? It will be removed from your pending inbox.`} confirmLabel="Decline invitation" cancelLabel="Cancel" tone="danger" loading={inviteBusy} onConfirm={declinePrompt} onCancel={() => setConfirmDecline(null)} formatError={apiErrorMessage} />}
+      {variant === 'customer' && firebaseUser?.emailVerified && <CheckoutDraftPrompt />}
     </div>
   );
 }

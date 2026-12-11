@@ -38,6 +38,20 @@
         ".read": "auth != null && ((auth.token.role == 'CUSTOMER' && data.child('customerUid').val() == auth.uid) || ((auth.token.role == 'STAFF' || auth.token.role == 'OWNER') && auth.token.shopId != null && data.child('shopId').val() == auth.token.shopId))",
         ".write": false
       }
+    },
+    "checkoutDrafts": {
+      "customers": {
+        "$uid": {
+          ".read": "auth != null && auth.token.role == 'CUSTOMER' && auth.uid == $uid",
+          ".write": false
+        }
+      },
+      "shops": {
+        "$shopId": {
+          ".read": "auth != null && (auth.token.role == 'STAFF' || auth.token.role == 'OWNER') && auth.token.shopId == $shopId",
+          ".write": false
+        }
+      }
     }
   }
 }
