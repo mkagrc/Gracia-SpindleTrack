@@ -16,7 +16,8 @@ import InvoiceSection from '@shared/components/InvoiceSection.jsx';
 import { formatOrderQuantity, quantityInputRules, previewOrderTotal } from '@shared/utils/orderPricing.js';
 import { BillingTag, Card, EmptyState, FilterChips, ListRow, PageHeader, PaymentBadge, StageBadge } from '@shared/components/BentoUI.jsx';
 import OrderSummaryCard from '@shared/components/OrderSummaryCard.jsx';
-import useOrderPolling from '@shared/hooks/useOrderPolling.js';
+import useLiveOrderStatus from '@shared/hooks/useLiveOrderStatus.js';
+import { applyLiveStages, liveStageOrApi } from '@shared/services/orderStatusRealtime.js';
 
 export const LAUNDRY_STAGES = ['RECEIVED', 'WASHING', 'DRYING', 'FOLDING', 'READY', 'CLAIMED'];
 export const nextLaundryStage = (stage) => { const index = LAUNDRY_STAGES.indexOf(stage); return index >= 0 && index < LAUNDRY_STAGES.length - 1 ? LAUNDRY_STAGES[index + 1] : null; };
@@ -125,15 +126,23 @@ export function OrdersListPage({ readOnly = false }) {
     return () => { active = false; };
   }, [search, reload]);
   const hasActiveRows = rows.some((row) => row?.stage !== 'CLAIMED' && row?.stage !== 'CANCELLED');
-  useOrderPolling(() => {
-    if (!rows.length) return undefined;
+  const refreshFirstPage = () => {
+    if (!rows.length) return Promise.resolve();
+    const requestId = requestRef.current;
     return api.get('/api/shops/orders', { params: queryParams(0) })
       .then(({ data }) => {
+        if (requestId !== requestRef.current) return;
         const first = normalizePagedRows(data);
         const updates = new Map(first.content.map((row) => [row.id, row]));
         setRows((current) => current.map((row) => updates.get(row.id) || row));
-      });
-  }, { enabled: !loading && rows.length > 0 && hasActiveRows });
+      })
+      .catch(() => { /* The live stage already updated the visible rows. */ });
+  };
+  const liveStages = useLiveOrderStatus(rows.map((row) => row.id), {
+    enabled: !loading && rows.length > 0 && hasActiveRows,
+    onChange: () => { void refreshFirstPage(); },
+  });
+  const displayRows = applyLiveStages(rows, liveStages);
   const countValues = LAUNDRY_STAGES.map((value) => counts[value]);
   const countsReady = countValues.every((value) => Number.isFinite(value));
   const chipItems = [
@@ -189,7 +198,7 @@ export function OrdersListPage({ readOnly = false }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-line/70">
-              {rows.map((order) => {
+              {displayRows.map((order) => {
                 const href = `${base}/${encodeURIComponent(order.id)}`;
                 return (
                   <ClickableOrderRow
@@ -222,7 +231,7 @@ export function OrdersListPage({ readOnly = false }) {
             </tbody>
           </table>
         </div>
-        <div className="divide-y divide-line/70 md:hidden">{rows.map((order) => (
+        <div className="divide-y divide-line/70 md:hidden">{displayRows.map((order) => (
           <ListRow
             key={order.id}
             to={`${base}/${encodeURIComponent(order.id)}`}
@@ -251,19 +260,28 @@ export function OrderDetailPage({ readOnly = false }) {
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState(location?.state?.toast ? { type: 'success', message: location.state.toast } : null);
   const stageRequestIds = useRef(new Map()); const linkRequestIds = useRef(new Map()); const stageCooldownTimer = useRef(null); const base = readOnly ? '/owner/orders' : '/staff/orders';
+  const liveRefreshRef = useRef(() => {});
   useEffect(() => () => { if (stageCooldownTimer.current) window.clearTimeout(stageCooldownTimer.current); }, []);
   useEffect(() => { let active = true; setLoading(true); setError('');
-    api.get(`/api/shops/orders/${encodeURIComponent(orderId)}`).then(({ data }) => { if (active) setDetail(normalizeOrderDetailResponse(data)); })
-      .catch((reason) => { if (active) setError(apiErrorMessage(reason)); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    const fetchDetail = (showLoading) => {
+      if (showLoading) setLoading(true);
+      return api.get(`/api/shops/orders/${encodeURIComponent(orderId)}`)
+        .then(({ data }) => { if (active) setDetail(normalizeOrderDetailResponse(data)); })
+        .catch((reason) => { if (active) setError(apiErrorMessage(reason)); })
+        .finally(() => { if (active && showLoading) setLoading(false); });
+    };
+    liveRefreshRef.current = () => fetchDetail(false);
+    void fetchDetail(true);
+    return () => { active = false; liveRefreshRef.current = () => {}; };
   }, [orderId, reload]);
-  const order = detail?.order; const nextStage = nextLaundryStage(order?.stage); const paid = order?.paymentStatus === 'PAID'; const pendingPayment = order?.paymentStatus === 'PENDING';
-  const pollingStopped = order?.stage === 'CLAIMED' || order?.stage === 'CANCELLED';
-  useOrderPolling(() => {
-    if (!order) return undefined;
-    return api.get(`/api/shops/orders/${encodeURIComponent(orderId)}`)
-      .then(({ data }) => setDetail(normalizeOrderDetailResponse(data)));
-  }, { enabled: Boolean(order) && !pollingStopped });
+  const apiOrder = detail?.order;
+  const liveStages = useLiveOrderStatus(apiOrder ? [apiOrder.id] : [], {
+    enabled: Boolean(apiOrder && apiOrder.stage !== 'CLAIMED' && apiOrder.stage !== 'CANCELLED'),
+    onChange: () => { void liveRefreshRef.current(); },
+  });
+  const liveStage = liveStageOrApi(apiOrder, liveStages);
+  const order = liveStage && apiOrder && liveStage !== apiOrder.stage ? { ...apiOrder, stage: liveStage } : apiOrder;
+  const nextStage = nextLaundryStage(order?.stage); const paid = order?.paymentStatus === 'PAID'; const pendingPayment = order?.paymentStatus === 'PENDING';
   const paymentMethodPreference = order?.paymentMethodPreference || null; const paymentTiming = order?.paymentTiming || 'PAY_AT_CLAIM';
   const paymentDueNow = paymentTiming === 'PAY_NOW' || order?.stage === 'READY';
   const mayRecordPayment = !paid && order?.stage !== 'CLAIMED' && paymentDueNow;

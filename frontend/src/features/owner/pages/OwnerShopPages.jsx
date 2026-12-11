@@ -17,6 +17,8 @@ import { PH_BOUNDS, isValidPhCoordinate, phCoordinateIssue } from '@shared/utils
 import { DAY_LABELS as WEEKDAY_LABELS, hasOpenHours, normalizeSchedule } from '@shared/utils/openHours.js';
 import { normalizePagedRows, normalizeReadyOrderLists } from '@shared/utils/orderPageData.js';
 import { formatPeso } from '@shared/utils/formatters.js';
+import useLiveOrderStatus from '@shared/hooks/useLiveOrderStatus.js';
+import { applyLiveStages } from '@shared/services/orderStatusRealtime.js';
 import {
   ErrorBanner, lastSeenLabel, LoadingState, LocationPickerWrapper,
   MunicipalityFields, StatusPill, TextAreaField, TextField,
@@ -143,6 +145,12 @@ export function OwnerBentoDashboard() {
     return () => { active = false; };
   }, [reload]);
 
+  const liveStages = useLiveOrderStatus(recentOrders.map((order) => order.id), {
+    enabled: recentOrders.length > 0,
+    onChange: () => setReload((value) => value + 1),
+  });
+  const displayRecentOrders = applyLiveStages(recentOrders, liveStages);
+
   if (loading && !registration) return <LoadingState label="Loading your shop dashboard…" />;
   if (error && !registration) return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" description="Manage your active shop's operations from one focused workspace." /><ErrorBanner error={error} onRetry={() => setReload((value) => value + 1)} /></>;
   if (!registration) return <><PageHeading eyebrow="Owner workspace" title="Shop dashboard" /><EmptyState title="No shop registration found">Ask the platform administrator to check the shop linked to your account.</EmptyState></>;
@@ -260,9 +268,9 @@ export function OwnerBentoDashboard() {
         className="owner-wide"
         action={<div className="flex items-center gap-3"><button type="button" onClick={refresh} disabled={loading} className="btn-secondary min-h-9 px-3 text-xs">Refresh</button><Link to="/owner/orders" className="inline-flex items-center gap-1 text-xs font-semibold text-brand">View all <ArrowRight size={13} /></Link></div>}
       >
-        {!recentOrders.length ? <EmptyState icon={ClipboardList} title="No orders yet">New shop orders will appear here.</EmptyState> : (
+        {!displayRecentOrders.length ? <EmptyState icon={ClipboardList} title="No orders yet">New shop orders will appear here.</EmptyState> : (
           <div className="divide-y divide-line/70">
-            {recentOrders.map((order) => (
+            {displayRecentOrders.map((order) => (
               <ListRow
                 key={order.id}
                 to={`/owner/orders/${encodeURIComponent(order.id)}`}
