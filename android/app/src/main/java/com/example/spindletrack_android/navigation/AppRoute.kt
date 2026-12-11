@@ -1,0 +1,22 @@
+package com.example.spindletrack_android.navigation
+
+import com.example.spindletrack_android.auth.UserRole
+
+object AppRoute {
+    const val CHECKING = "checking"
+    const val LOGIN = "login"
+    const val CUSTOMER_HOME = "home/customer"
+    const val STAFF_HOME = "home/staff"
+    const val OWNER_HOME = "home/owner"
+    const val PLATFORM_ADMIN_HOME = "home/admin"
+
+    fun routeFor(role: UserRole): String = when (role) {
+        UserRole.CUSTOMER -> CUSTOMER_HOME
+        UserRole.STAFF -> STAFF_HOME
+        UserRole.OWNER -> OWNER_HOME
+        UserRole.PLATFORM_ADMIN -> PLATFORM_ADMIN_HOME
+    }
+
+    fun routeForRoleName(roleName: String?): String? =
+        UserRole.fromApiValue(roleName)?.let(::routeFor)
+}

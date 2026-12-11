@@ -1,64 +1,72 @@
 package com.example.spindletrack_android.ui.theme
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = DarkBluePrimary,
+    onPrimary = BrandNavyDark,
+    primaryContainer = DarkBlueContainer,
+    onPrimaryContainer = BrandBlueLight,
+    secondary = BrandTeal,
+    onSecondary = BrandNavyDark,
+    background = DarkBlueBackground,
+    onBackground = Color(0xFFF1F5F9),
+    surface = DarkBlueSurface,
+    onSurface = Color(0xFFF1F5F9),
+    surfaceVariant = Color(0xFF152D4D),
+    onSurfaceVariant = Color(0xFFA7BCD2),
+    outline = DarkBorder,
+    error = Color(0xFFF87171),
+    errorContainer = Color(0xFF451A1A),
+    onErrorContainer = Color(0xFFFECACA)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
+    primary = BrandBlue,
     onPrimary = Color.White,
+    primaryContainer = BrandBlueLight,
+    onPrimaryContainer = BrandNavy,
+    secondary = BrandNavy,
     onSecondary = Color.White,
+    secondaryContainer = BrandTealTint,
+    onSecondaryContainer = BrandNavy,
+    tertiary = BrandTeal,
     onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    background = IceBlueBackground,
+    onBackground = BrandNavy,
+    surface = SurfaceWhite,
+    onSurface = BrandNavy,
+    surfaceVariant = BrandTealTint,
+    onSurfaceVariant = SlateMuted,
+    outline = SlateBorder,
+    error = ErrorRed,
+    onError = Color.White,
+    errorContainer = ErrorContainerLight,
+    onErrorContainer = ErrorOnContainerLight
 )
 
 @Composable
 fun SpindleTrackAndroidTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
+    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.statusBarColor = colorScheme.primary.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkTheme
+            window.statusBarColor = BrandNavy.toArgb()
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
         }
     }
 
