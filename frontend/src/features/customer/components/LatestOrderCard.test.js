@@ -29,6 +29,7 @@ const ORDER = {
   status: 'READY',
   paymentStatus: 'UNPAID',
   paymentMethod: 'PAYPAL',
+  paymentMethodPreference: 'ONLINE',
   paymentLinkUrl: null,
 };
 
@@ -40,26 +41,28 @@ function render(order) {
   ));
 }
 
-test('a pending order with a shared link shows the PayPal button', () => {
-  const markup = render({ ...ORDER, paymentStatus: 'PENDING', paymentLinkUrl: LINK });
-  assert.match(markup, /customer-paypal-button/);
-  assert.match(markup, /Pay with PayPal/);
+const hasPayPal = (markup) => /customer-paypal-button/.test(markup);
+
+test('the PayPal button shows for an unpaid PayPal order at READY', () => {
+  assert.equal(hasPayPal(render(ORDER)), true);
+  assert.equal(hasPayPal(render({ ...ORDER, paymentMethod: null, paymentMethodPreference: 'ONLINE' })), true);
 });
 
-test('an unpaid order without a link keeps the existing PayPal button', () => {
-  const markup = render(ORDER);
-  assert.match(markup, /Pay with PayPal/);
+test('the PayPal button hides before READY even when a payment is pending', () => {
+  for (const status of ['RECEIVED', 'WASHING', 'DRYING', 'FOLDING']) {
+    assert.equal(hasPayPal(render({ ...ORDER, status })), false, `${status} hides the button`);
+    assert.equal(hasPayPal(render({ ...ORDER, status, paymentStatus: 'PENDING', paymentLinkUrl: LINK })), false, `${status} hides a pending link`);
+  }
 });
 
-test('a pending order without a usable link hides the button', () => {
-  assert.doesNotMatch(render({ ...ORDER, paymentStatus: 'PENDING', paymentLinkUrl: null }), /Pay with PayPal/);
-  assert.doesNotMatch(render({ ...ORDER, paymentStatus: 'PENDING', paymentLinkUrl: 'javascript:alert(1)' }), /Pay with PayPal/);
-  assert.doesNotMatch(render({ ...ORDER, paymentStatus: 'PENDING', paymentMethod: 'PAYMONGO', paymentLinkUrl: LINK }), /Pay with PayPal/);
+test('an older pending link shows the button again at READY', () => {
+  assert.equal(hasPayPal(render({ ...ORDER, paymentStatus: 'PENDING', paymentLinkUrl: LINK })), true);
 });
 
-test('the button disappears once the order is paid, cancelled, or claimed', () => {
-  assert.doesNotMatch(render({ ...ORDER, paymentStatus: 'PAID', paymentLinkUrl: LINK }), /Pay with PayPal/);
-  assert.doesNotMatch(render({ ...ORDER, paymentStatus: 'PENDING', paymentLinkUrl: LINK, status: 'CANCELLED' }), /Pay with PayPal/);
-  assert.doesNotMatch(render({ ...ORDER, paymentStatus: 'PENDING', paymentLinkUrl: LINK, status: 'CLAIMED' }), /Pay with PayPal/);
-  assert.doesNotMatch(render({ ...ORDER, paymentStatus: 'CANCELLED', paymentLinkUrl: LINK }), /Pay with PayPal/);
+test('the button hides for cash, paid, claimed, cancelled, and PayMongo orders', () => {
+  assert.equal(hasPayPal(render({ ...ORDER, paymentMethod: null, paymentMethodPreference: 'CASH' })), false);
+  assert.equal(hasPayPal(render({ ...ORDER, paymentStatus: 'PAID' })), false);
+  assert.equal(hasPayPal(render({ ...ORDER, status: 'CLAIMED', paymentStatus: 'PENDING', paymentLinkUrl: LINK })), false);
+  assert.equal(hasPayPal(render({ ...ORDER, status: 'CANCELLED', paymentStatus: 'PENDING', paymentLinkUrl: LINK })), false);
+  assert.equal(hasPayPal(render({ ...ORDER, paymentMethod: 'PAYMONGO', paymentLinkUrl: LINK })), false);
 });

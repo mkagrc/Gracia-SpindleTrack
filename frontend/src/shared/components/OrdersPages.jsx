@@ -261,7 +261,7 @@ export function OrderDetailPage({ readOnly = false }) {
   const [editOpen, setEditOpen] = useState(false); const [deleteDialog, setDeleteDialog] = useState(false); const [actionBusy, setActionBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState(location?.state?.toast ? { type: 'success', message: location.state.toast } : null);
-  const stageRequestIds = useRef(new Map()); const linkRequestIds = useRef(new Map()); const stageCooldownTimer = useRef(null); const base = readOnly ? '/owner/orders' : '/staff/orders';
+  const stageRequestIds = useRef(new Map()); const stageCooldownTimer = useRef(null); const base = readOnly ? '/owner/orders' : '/staff/orders';
   const liveRefreshRef = useRef(() => {});
   useEffect(() => () => { if (stageCooldownTimer.current) window.clearTimeout(stageCooldownTimer.current); }, []);
   useEffect(() => { let active = true; setLoading(true); setError('');
@@ -316,21 +316,6 @@ export function OrderDetailPage({ readOnly = false }) {
     } catch (reason) { setToast({ type: 'error', message: apiErrorMessage(reason) }); } finally { setBusy(false); }
   };
   const recordCashPayment = async () => { setBusy(true); try { const { data } = await api.post(`/api/shops/orders/${encodeURIComponent(orderId)}/payments/cash`); setCashDialog(false); setToast({ type: 'success', message: `Cash payment recorded for ${data.orderCode}.` }); setReload((n) => n + 1); } catch (reason) { throw new Error(apiErrorMessage(reason)); } finally { setBusy(false); } };
-  const sharePayPalLink = async () => {
-    setBusy(true);
-    const key = `${orderId}:${order?.totalPrice}:${paymentTiming}`;
-    try {
-      let clientRequestId = linkRequestIds.current.get(key);
-      if (!clientRequestId) { clientRequestId = createClientRequestId(); linkRequestIds.current.set(key, clientRequestId); }
-      const { data } = await api.post(`/api/shops/orders/${encodeURIComponent(orderId)}/payments/paypal-order`, { clientRequestId });
-      setToast({ type: 'success', message: `PayPal payment link is ready to share for ${data.order?.orderCode || order?.orderCode}.` });
-      setReload((n) => n + 1);
-    } catch (reason) {
-      linkRequestIds.current.delete(key);
-      setToast({ type: 'error', message: apiErrorMessage(reason, 'PayPal payment link could not be created.') });
-    }
-    finally { setBusy(false); }
-  };
   const copyPayPalLink = async (url) => {
     if (!url || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
     try {
@@ -387,17 +372,16 @@ export function OrderDetailPage({ readOnly = false }) {
               ? <button type="button" disabled={busy || stageCooldown || (nextStage === 'CLAIMED' && !paid)} onClick={() => void advance()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{busy && !stageCooldown ? <LoaderCircle size={16} className="animate-spin" /> : null}{nextStage === 'CLAIMED' && !paid ? 'Payment required before claim' : busy && !stageCooldown ? 'Saving…' : `Move to ${stageName(nextStage)}`}</button>
               : <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">This order has reached the final stage: Claimed.</p>}
           paymentActions={!readOnly && <>
-            {pendingPayment && <p className="w-full text-xs text-slate-500">{order?.paymentMethod === 'PAYMONGO' ? 'Legacy PayMongo link' : 'Share this link or QR code with the customer to pay'} {money(Number(order.paymentAmountCentavos || 0) / 100)}.</p>}
+            {pendingPayment && <p className="w-full text-center text-xs text-slate-300">{order?.paymentMethod === 'PAYMONGO' ? 'Legacy PayMongo link' : 'Share this link or QR code with the customer to pay'} {money(Number(order.paymentAmountCentavos || 0) / 100)}.</p>}
             {pendingPayment && order.paymentLinkUrl && order?.paymentMethod !== 'PAYMONGO' && <>
-              <div className="flex w-full flex-wrap items-center gap-3"><a className="inline-flex items-center gap-1 text-sm font-semibold text-brand underline" href={order.paymentLinkUrl} target="_blank" rel="noopener noreferrer">Customer PayPal link <ExternalLink size={14} /></a><button type="button" onClick={() => void copyPayPalLink(order.paymentLinkUrl)} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">{copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}{copied ? 'Copied' : 'Copy link'}</button></div>
-              <div className="inline-flex rounded-xl border border-slate-100 bg-white p-3"><QRCodeSVG value={order.paymentLinkUrl} size={144} level="M" /></div>
+              <div className="flex w-full flex-wrap items-center justify-center gap-3"><a className="inline-flex items-center gap-1 text-sm font-semibold text-sky-300 underline hover:text-white" href={order.paymentLinkUrl} target="_blank" rel="noopener noreferrer">Customer PayPal link <ExternalLink size={14} /></a><button type="button" onClick={() => void copyPayPalLink(order.paymentLinkUrl)} className="payment-outline-button min-h-8 px-2.5 text-xs">{copied ? <Check size={13} className="text-emerald-300" /> : <Copy size={13} />}{copied ? 'Copied' : 'Copy link'}</button></div>
+              <div className="inline-flex rounded-xl bg-white p-3"><QRCodeSVG value={order.paymentLinkUrl} size={144} level="M" /></div>
             </>}
-            {pendingPayment && order?.paymentMethod !== 'PAYMONGO' && <p className="w-full text-xs text-slate-500">This order updates to Paid automatically once the customer pays.</p>}
-            {pendingPayment && order?.paymentMethod !== 'PAYMONGO' && syncExpired && <div className="flex w-full flex-wrap items-center gap-2 text-xs text-slate-500"><span>Automatic payment checks paused.</span><button type="button" onClick={refreshPaymentSync} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 font-semibold text-slate-700 hover:bg-slate-50"><RefreshCw size={13} />Refresh</button></div>}
-            {!paid && !pendingPayment && mayRecordPayment && (paymentMethodPreference === 'ONLINE' || paymentMethodPreference === null) && <button type="button" disabled={busy} onClick={sharePayPalLink} className="min-h-11 rounded-xl border border-sky-200 bg-sky-50 px-4 text-sm font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50">{busy ? 'Generating link\u2026' : 'Share PayPal payment link'}</button>}
-            {!paid && !pendingPayment && mayRecordPayment && (paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment</button>}
-            {pendingPayment && <button type="button" disabled={busy} onClick={() => setCancelLinkDialog(true)} className="min-h-11 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-800 disabled:opacity-50">Cancel pending payment</button>}
-            {pendingPayment && (paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && mayRecordPayment && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment instead</button>}
+            {pendingPayment && order?.paymentMethod !== 'PAYMONGO' && <p className="w-full text-center text-xs text-slate-300">This order updates to Paid automatically once the customer pays.</p>}
+            {pendingPayment && order?.paymentMethod !== 'PAYMONGO' && syncExpired && <div className="flex w-full flex-wrap items-center justify-center gap-2 text-xs text-slate-300"><span>Automatic payment checks paused.</span><button type="button" onClick={refreshPaymentSync} className="payment-outline-button min-h-8 px-2.5 text-xs"><RefreshCw size={13} />Refresh</button></div>}
+            {!paid && !pendingPayment && mayRecordPayment && (paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="payment-outline-button">Record cash payment</button>}
+            {pendingPayment && <button type="button" disabled={busy} onClick={() => setCancelLinkDialog(true)} className="payment-outline-button payment-outline-danger">Cancel pending payment</button>}
+            {pendingPayment && (paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && mayRecordPayment && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="payment-outline-button">Record cash payment instead</button>}
           </>}
           onEditStart={() => setEditOpen(true)}
           onDeleteStart={() => setDeleteDialog(true)}

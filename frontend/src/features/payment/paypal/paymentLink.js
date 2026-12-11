@@ -1,6 +1,23 @@
 const CLOSED_STAGES = new Set(['CLAIMED', 'CANCELLED']);
 
 /**
+ * The customer "Pay with PayPal" button is shown only for a PayPal order that
+ * is unpaid and currently READY for pickup. PENDING orders keep the button so
+ * an older shared approval link can still be reopened.
+ */
+export function canPayWithPayPal(order) {
+  if (!order) return false;
+  const status = String(order.paymentStatus || 'UNPAID').toUpperCase();
+  if (status === 'PAID' || status === 'CANCELLED') return false;
+  const stage = String(order.stage || order.currentStage || order.status || '').toUpperCase();
+  if (stage !== 'READY') return false;
+  const method = String(order.paymentMethod || '').toUpperCase();
+  const preference = String(order.paymentMethodPreference || '').toUpperCase();
+  if (method === 'PAYMONGO') return false;
+  return method === 'PAYPAL' || method === 'ONLINE' || (!method && preference === 'ONLINE');
+}
+
+/**
  * URL of the PayPal approval link a staff member shared for this order.
  * Only a PENDING PayPal link counts: paid or cancelled orders return ''.
  */

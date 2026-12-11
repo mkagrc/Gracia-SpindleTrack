@@ -16,8 +16,14 @@ test('print media rules exist and only the invoice print area stays visible', ()
   assert.ok(printMedia < pageRule, 'the letter @page rule lives inside @media print');
 
   assert.match(css, /body:has\(#invoice-print-area\)\s*\*\s*\{\s*visibility:\s*hidden !important;\s*\}/);
-  assert.match(css, /#invoice-print-area,\s*#invoice-print-area \*\s*\{\s*visibility:\s*visible !important;\s*\}/);
+  // The visible rule needs a specificity above the hidden `body:has(...) *` rule.
+  assert.match(css, /body:has\(#invoice-print-area\) #invoice-print-area,\s*body:has\(#invoice-print-area\) #invoice-print-area \*\s*\{\s*visibility:\s*visible !important;\s*\}/);
   assert.match(css, /#invoice-print-area .invoice-print-root \{/);
+});
+
+test('print resets entry animations so the page renders its content', () => {
+  const block = css.slice(css.indexOf('@media print'), css.indexOf('/* Welcome hero motion'));
+  assert.match(block, /\*, \*::before, \*::after\s*\{\s*animation:\s*none !important;\s*transition:\s*none !important;\s*\}/);
 });
 
 test('print output is black on white without shadows or dark backgrounds', () => {

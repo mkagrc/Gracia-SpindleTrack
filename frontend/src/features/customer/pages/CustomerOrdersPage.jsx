@@ -10,7 +10,7 @@ import { savePendingPayPalOrder } from '@features/payment/paypal/paypalSession.j
 import usePaymentSync from '@features/payment/services/usePaymentSync.js';
 import { createCustomerPayPalOrder } from '@features/payment/paypal/paypalApi.js';
 import PayPalButton from '@features/payment/paypal/PayPalButton.jsx';
-import { sharedPayPalLinkUrl, startPayPalPayment } from '@features/payment/paypal/paymentLink.js';
+import { canPayWithPayPal, startPayPalPayment } from '@features/payment/paypal/paymentLink.js';
 import { Card, EmptyState, PaymentBadge, StageBadge } from '@shared/components/BentoUI.jsx';
 import HeroBand from '@features/customer/components/HeroBand.jsx';
 import LatestOrderCard, { LatestOrderEmpty, LatestOrderSkeleton } from '@features/customer/components/LatestOrderCard.jsx';
@@ -155,7 +155,7 @@ export function CustomerOrdersPage({ customerName = '' }) {
                   <span className="customer-order-status">
                     <StageBadge stage={order.stage} />
                     <PaymentBadge status={order.paymentStatus} />
-                    {sharedPayPalLinkUrl(order) && (
+                    {canPayWithPayPal(order) && (
                       <PayPalButton loading={payingOrderId === order.id} onClick={() => void payWithPayPal(order)} />
                     )}
                     {order.stage === 'CLAIMED' && ratedOrders[order.id] === false && (

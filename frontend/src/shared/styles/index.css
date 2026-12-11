@@ -1053,13 +1053,105 @@ button:disabled:active, [aria-disabled="true"]:active {
   to { opacity: 1; transform: none; }
 }
 
+/* ── Order summary payment panel (customer, staff, owner) ──────────────── */
+.order-payment-panel { background: #0A1F3C; color: #F8FAFC; }
+.order-payment-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #CBD5E1;
+}
+.order-payment-amount {
+  margin-top: 2px;
+  font-size: 1.75rem;
+  line-height: 1.15;
+  font-weight: 700;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.order-payment-method { margin-top: 6px; font-size: 12px; line-height: 1.5; color: #CBD5E1; }
+.order-payment-note { margin-top: 2px; font-size: 11.5px; line-height: 1.5; color: #94A3B8; }
+.order-payment-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.order-payment-pill.is-paid { background: rgba(16, 185, 129, 0.18); color: #6EE7B7; box-shadow: inset 0 0 0 1px rgba(110, 231, 183, 0.35); }
+.order-payment-pill.is-pending { background: rgba(56, 189, 248, 0.18); color: #7DD3FC; box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.35); }
+.order-payment-pill.is-unpaid { background: rgba(245, 158, 11, 0.18); color: #FCD34D; box-shadow: inset 0 0 0 1px rgba(252, 211, 77, 0.35); }
+
+.paypal-gold-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 320px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid rgba(10, 31, 60, 0.12);
+  border-radius: 12px;
+  background: #FFC439;
+  color: #0A1F3C;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  transition: background-color 150ms ease, box-shadow 150ms ease, transform 100ms ease;
+}
+.paypal-gold-button:hover { background: #F5B72E; }
+.paypal-gold-button:active { transform: translateY(1px); }
+.paypal-gold-button:focus-visible { outline: 3px solid rgba(255, 196, 57, 0.6); outline-offset: 2px; }
+.paypal-gold-button:disabled { opacity: 0.65; cursor: not-allowed; }
+@media (min-width: 640px) {
+  .paypal-gold-button { width: auto; }
+}
+
+.payment-outline-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(248, 250, 252, 0.38);
+  border-radius: 12px;
+  background: transparent;
+  color: #F8FAFC;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.payment-outline-button:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.7); }
+.payment-outline-button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
+.payment-outline-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.payment-outline-danger { border-color: rgba(252, 165, 165, 0.5); color: #FECACA; }
+.payment-outline-danger:hover { background: rgba(248, 113, 113, 0.14); border-color: rgba(252, 165, 165, 0.8); }
+
+@media (prefers-reduced-motion: reduce) {
+  .paypal-gold-button,
+  .payment-outline-button { transition: none; }
+  .paypal-gold-button:active { transform: none; }
+}
+
 @media print {
   @page { size: letter; margin: 0.5in; }
 
+  /* Chrome resets CSS animations for print; page-in starts at opacity 0 and
+     would make the whole main area print blank. */
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+
   body:has(#invoice-print-area) { background: #fff !important; }
   body:has(#invoice-print-area) * { visibility: hidden !important; }
-  #invoice-print-area,
-  #invoice-print-area * { visibility: visible !important; }
+  /* Must out-rank the hidden rule above (same !important, higher specificity). */
+  body:has(#invoice-print-area) #invoice-print-area,
+  body:has(#invoice-print-area) #invoice-print-area * { visibility: visible !important; }
 
   /* Remove non-invoice chrome and the order card from the page flow so the
      hidden layout cannot create blank trailing pages. */

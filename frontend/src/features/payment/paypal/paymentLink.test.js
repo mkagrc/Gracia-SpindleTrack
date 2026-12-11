@@ -1,8 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openPayPalLink, sharedPayPalLinkUrl, startPayPalPayment } from './paymentLink.js';
+import { canPayWithPayPal, openPayPalLink, sharedPayPalLinkUrl, startPayPalPayment } from './paymentLink.js';
 
 const LINK = 'https://www.sandbox.paypal.com/checkoutnow?token=ABC123';
+
+test('the PayPal button shows only for a PayPal order that is unpaid and READY', () => {
+  assert.equal(canPayWithPayPal({ paymentStatus: 'UNPAID', paymentMethod: 'PAYPAL', stage: 'READY' }), true);
+  assert.equal(canPayWithPayPal({ paymentStatus: 'UNPAID', paymentMethod: null, paymentMethodPreference: 'ONLINE', stage: 'READY' }), true);
+  assert.equal(canPayWithPayPal({ paymentStatus: 'PENDING', paymentMethod: 'PAYPAL', paymentLinkUrl: LINK, stage: 'READY' }), true);
+  assert.equal(canPayWithPayPal({ paymentStatus: 'UNPAID', paymentMethodPreference: 'ONLINE', status: 'READY' }), true);
+
+  for (const stage of ['RECEIVED', 'WASHING', 'DRYING', 'FOLDING']) {
+    assert.equal(canPayWithPayPal({ paymentStatus: 'UNPAID', paymentMethod: 'PAYPAL', stage }), false, `${stage} hides the button`);
+    assert.equal(canPayWithPayPal({ paymentStatus: 'PENDING', paymentMethod: 'PAYPAL', paymentLinkUrl: LINK, stage }), false, `${stage} hides a pending link`);
+  }
+});
+
+test('the PayPal button is hidden for cash, paid, claimed, cancelled, and PayMongo orders', () => {
+  assert.equal(canPayWithPayPal({ paymentStatus: 'UNPAID', paymentMethodPreference: 'CASH', stage: 'READY' }), false);
+  assert.equal(canPayWithPayPal({ paymentStatus: 'UNPAID', paymentMethod: 'CASH', stage: 'READY' }), false);
+  assert.equal(canPayWithPayPal({ paymentStatus: 'PAID', paymentMethod: 'PAYPAL', stage: 'READY' }), false);
+  assert.equal(canPayWithPayPal({ paymentStatus: 'PENDING', paymentMethod: 'PAYPAL', paymentLinkUrl: LINK, stage: 'CLAIMED' }), false);
+  assert.equal(canPayWithPayPal({ paymentStatus: 'UNPAID', paymentMethod: 'PAYPAL', stage: 'CANCELLED' }), false);
+  assert.equal(canPayWithPayPal({ paymentStatus: 'UNPAID', paymentMethod: 'PAYMONGO', stage: 'READY' }), false);
+  assert.equal(canPayWithPayPal({ paymentStatus: 'UNPAID', paymentMethod: null, stage: 'READY' }), false);
+  assert.equal(canPayWithPayPal(null), false);
+});
 
 test('a shared PayPal link is shown only for a pending, open, non-PayMongo order', () => {
   assert.equal(sharedPayPalLinkUrl({ paymentStatus: 'PENDING', paymentMethod: 'PAYPAL', paymentLinkUrl: LINK }), LINK);
