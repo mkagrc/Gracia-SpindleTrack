@@ -51,3 +51,25 @@ test('PayPal return session validation checks empty session, token presence, and
     paypalOrderId: 'PP-123',
   });
 });
+
+test('checkout draft PayPal sessions keep the draft id and validate the return reference', () => {
+  const storage = memoryStorage();
+  savePendingPayPalOrder(storage, { flow: 'draft', draftId: 'draft-1', paypalOrderId: 'PP-DRAFT' });
+  assert.deepEqual(readPendingPayPalOrder(storage), {
+    flow: 'draft',
+    orderId: '',
+    orderCode: '',
+    paypalOrderId: 'PP-DRAFT',
+    draftId: 'draft-1',
+  });
+
+  const stored = readPendingPayPalOrder(storage);
+  assert.deepEqual(validatePayPalReturnSession({ stored, token: 'PP-DRAFT', orderIdParam: 'draft-1' }), {
+    status: 'valid',
+    flow: 'draft',
+    draftId: 'draft-1',
+    paypalOrderId: 'PP-DRAFT',
+  });
+  assert.equal(validatePayPalReturnSession({ stored, token: 'PP-DRAFT', orderIdParam: 'draft-other' }).status, 'error');
+  assert.equal(validatePayPalReturnSession({ stored, token: 'PP-OTHER', orderIdParam: 'draft-1' }).status, 'error');
+});

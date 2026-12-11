@@ -1,20 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { onValue, ref as databaseRef } from 'firebase/database';
 import { AlertTriangle, ArrowLeft, BadgeCheck, Info, LoaderCircle, RefreshCw, XCircle } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import { useAuth } from '@shared/services/AuthContext.jsx';
+import { database } from '@shared/services/firebase.js';
 import { clearPublicLookupCredentials, readPublicLookupCredentials } from '@shared/services/publicLookupSession.js';
 import { clearPendingPayPalOrder, readPendingPayPalOrder, validatePayPalReturnSession } from '@features/payment/paypal/paypalSession.js';
+import { CUSTOMER_ORDERS_PATH, draftOrdersHref } from '@features/payment/paypal/checkoutDraftReturn.js';
 
 function sessionStorageOrNull() {
   try { return typeof window === 'undefined' ? null : window.sessionStorage; }
   catch { return null; }
 }
 
+function formatDraftTotal(draft) {
+  const total = Number(draft?.totalPrice);
+  if (!Number.isFinite(total)) return 'total amount';
+  return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(total);
+}
+
 export default function PayPalReturnPage({ mode = 'return' }) {
   const [searchParams] = useSearchParams();
-  const { session } = useAuth();
-  const stored = readPendingPayPalOrder(sessionStorageOrNull());
+  const navigate = useNavigate();
+  const { session, firebaseUser } = useAuth();
+  // Keep the landing session so the receipt still knows its flow after the pending order is cleared.
+  const stored = useMemo(() => readPendingPayPalOrder(sessionStorageOrNull()), []);
   const orderIdParam = searchParams.get('orderId') || '';
   const token = searchParams.get('token') || '';
   const validation = validatePayPalReturnSession({ stored, token, orderIdParam });
@@ -36,15 +47,19 @@ export default function PayPalReturnPage({ mode = 'return' }) {
 
   const backHref = flow === 'public'
     ? '/track-order'
-    : flow === 'staff'
-      ? (orderId ? `/staff/orders/${encodeURIComponent(orderId)}` : '/staff/orders')
-      : (orderId ? `/customer/orders/${encodeURIComponent(orderId)}` : '/customer/orders');
+    : flow === 'draft'
+      ? CUSTOMER_ORDERS_PATH
+      : flow === 'staff'
+        ? (orderId ? `/staff/orders/${encodeURIComponent(orderId)}` : '/staff/orders')
+        : (orderId ? `/customer/orders/${encodeURIComponent(orderId)}` : '/customer/orders');
 
   const backLabel = flow === 'public'
     ? 'Back to walk-in lookup'
-    : flow === 'staff'
-      ? 'Back to shop order'
-      : 'Back to my order';
+    : flow === 'draft'
+      ? 'Go to My orders'
+      : flow === 'staff'
+        ? 'Back to shop order'
+        : 'Back to my order';
 
   const runCapture = async () => {
     const currentStored = readPendingPayPalOrder(sessionStorageOrNull());
@@ -88,6 +103,22 @@ export default function PayPalReturnPage({ mode = 'return' }) {
         return;
       }
 
+      if (currentCheck.flow === 'draft') {
+        ({ data } = await api.post(
+          `/api/me/checkout-drafts/${encodeURIComponent(currentCheck.draftId)}/paypal-capture`,
+          { paypalOrderId: currentCheck.paypalOrderId },
+        ));
+        clearPendingPayPalOrder(sessionStorageOrNull());
+        setOrder(data);
+        if (data?.status === 'PAID' || data?.status === 'COMPLETED') {
+          setStatus('success');
+        } else {
+          setError(`Payment is not completed yet (checkout status: ${data?.status || 'AWAITING_PAYMENT'}). If you approved in PayPal, reopen your checkout and use “I already paid” to refresh.`);
+          setStatus('incomplete');
+        }
+        return;
+      }
+
       const captureUrl = currentCheck.flow === 'staff'
         ? `/api/shops/orders/${encodeURIComponent(currentCheck.orderId)}/payments/paypal-capture`
         : `/api/me/orders/${encodeURIComponent(currentCheck.orderId)}/payments/paypal-capture`;
@@ -109,6 +140,41 @@ export default function PayPalReturnPage({ mode = 'return' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
+  const pendingDraftId = flow === 'draft' ? (stored?.draftId || '') : '';
+
+  useEffect(() => {
+    if (flow !== 'draft' || status !== 'success' || !order?.orderId) return;
+    navigate(draftOrdersHref(order.orderId), { replace: true });
+  }, [flow, status, order?.orderId, navigate]);
+
+  useEffect(() => {
+    if (mode !== 'return' || flow !== 'draft' || status !== 'success' || order?.orderId
+      || !pendingDraftId || !firebaseUser?.uid) return undefined;
+    let stopped = false;
+    const checkFinalized = async () => {
+      try {
+        const { data } = await api.get(`/api/me/checkout-drafts/${encodeURIComponent(pendingDraftId)}`);
+        if (stopped || !data) return;
+        setOrder((current) => ({ ...(current || {}), ...data }));
+      } catch {
+        // Keep showing the paid state; the next poll or realtime update retries.
+      }
+    };
+    const unsubscribe = database
+      ? onValue(
+        databaseRef(database, `checkoutDrafts/customers/${firebaseUser.uid}`),
+        () => { void checkFinalized(); },
+        () => { /* Permission or network errors fall back to polling. */ },
+      )
+      : () => {};
+    const timer = setInterval(() => { void checkFinalized(); }, 8000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      unsubscribe();
+    };
+  }, [mode, flow, status, order?.orderId, pendingDraftId, firebaseUser?.uid]);
+
   return (
     <div className="mx-auto max-w-xl py-8">
       <section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-soft sm:p-8">
@@ -128,11 +194,27 @@ export default function PayPalReturnPage({ mode = 'return' }) {
           <div>
             <div className="mt-3 flex items-center gap-3 text-emerald-700">
               <BadgeCheck size={26} />
-              <h1 className="text-2xl font-semibold text-ink">Payment confirmed</h1>
+              <h1 className="text-2xl font-semibold text-ink">{flow === 'draft' ? 'Payment received' : 'Payment confirmed'}</h1>
             </div>
-            <p className="mt-3 text-sm leading-6 text-slate-600">
-              PayPal Sandbox payment was captured and order <span className="font-semibold text-ink">{order?.orderCode || stored?.orderCode || orderId}</span> is now marked <span className="font-semibold text-emerald-800">Paid</span>.
-            </p>
+            {flow === 'draft' ? (
+              <div className="mt-3 space-y-3">
+                <p className="text-sm leading-6 text-slate-600">
+                  Payment received. Your PayPal Sandbox payment of <span className="font-semibold text-ink">{formatDraftTotal(order)}</span> for
+                  {' '}<span className="font-semibold text-ink">{order?.shopName || 'the shop'}</span> was captured.
+                  {' '}The shop will create your order shortly.
+                </p>
+                {!order?.orderId && (
+                  <p role="status" className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+                    <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
+                    Waiting for the shop to create your order. This page updates automatically.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="mt-3 text-sm leading-6 text-slate-600">
+                PayPal Sandbox payment was captured and order <span className="font-semibold text-ink">{order?.orderCode || stored?.orderCode || orderId}</span> is now marked <span className="font-semibold text-emerald-800">Paid</span>.
+              </p>
+            )}
             <div className="mt-6 flex flex-wrap gap-3">
               <Link to={backHref} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-700">
                 <ArrowLeft size={16} />{backLabel}
