@@ -820,6 +820,16 @@ public class ShopOrderService {
         return isVisibleCheckoutDraftStatus(current.status()) ? current : null;
     }
 
+    public CheckoutDraft getMyCheckoutDraft(FirebasePrincipal principal, String draftId) {
+        requireRole(principal, "CUSTOMER");
+        String customerUserId = requireUserId(principal);
+        Firestore db = firebase.firestore();
+        DocumentReference draftRef = db.collection(CHECKOUT_DRAFTS).document(requireId(draftId));
+        DocumentSnapshot draft = FirestoreSupport.await(draftRef.get());
+        requireCheckoutDraftForCustomer(draft, customerUserId);
+        return maybeExpireCheckoutDraft(db, draftRef, draft);
+    }
+
     public CheckoutDraft getCheckoutDraft(FirebasePrincipal principal, String draftId) {
         requireRole(principal, "STAFF");
         String shopId = requireShop(principal.shopId());
@@ -1124,9 +1134,8 @@ public class ShopOrderService {
         requireCheckoutDraftForCustomer(before, customerUserId);
         String paypalOrderId = before.getString("paypalOrderId");
         CheckoutDraft current = maybeExpireCheckoutDraft(db, draftRef, before);
-        if ("PAID".equals(current.status())) return current;
-        if ("COMPLETED".equals(current.status()) || "CANCELLED".equals(current.status())
-                || "EXPIRED".equals(current.status()))
+        if ("PAID".equals(current.status()) || "COMPLETED".equals(current.status())) return current;
+        if ("CANCELLED".equals(current.status()) || "EXPIRED".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This checkout is no longer active.");
         if (!"PAYMENT_PENDING".equals(current.status()) || paypalOrderId == null || paypalOrderId.isBlank())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This checkout has no pending PayPal payment.");

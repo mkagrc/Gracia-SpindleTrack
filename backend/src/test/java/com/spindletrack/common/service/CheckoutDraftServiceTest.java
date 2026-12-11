@@ -115,6 +115,10 @@ class CheckoutDraftServiceTest {
                 () -> service.declineMyCheckoutDraft(f.customer(), "draft-1"));
         assertEquals(HttpStatus.NOT_FOUND, read.getStatusCode());
 
+        ResponseStatusException readById = assertThrows(ResponseStatusException.class,
+                () -> service.getMyCheckoutDraft(f.customer(), "draft-1"));
+        assertEquals(HttpStatus.NOT_FOUND, readById.getStatusCode());
+
         ResponseStatusException pay = assertThrows(ResponseStatusException.class,
                 () -> service.createMyCheckoutDraftPayPalOrder(f.customer(), "draft-1", null));
         assertEquals(HttpStatus.NOT_FOUND, pay.getStatusCode());
@@ -318,6 +322,38 @@ class CheckoutDraftServiceTest {
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
         verify(f.paypal, never()).captureOrder(any());
+    }
+
+    @Test
+    void customerCanReadTheCompletedDraftAndItsFinalOrderId() throws Exception {
+        Fixture f = new Fixture();
+        f.stubActiveDraft("COMPLETED", "fingerprint");
+        when(f.draftSnapshot.getString("orderId")).thenReturn("order-1");
+        when(f.draftSnapshot.getString("orderCode")).thenReturn("O-000001");
+
+        ShopOrderService.CheckoutDraft draft = new ShopOrderService(f.firebase)
+                .getMyCheckoutDraft(f.customer(), "draft-1");
+
+        assertEquals("COMPLETED", draft.status());
+        assertEquals("order-1", draft.orderId());
+        assertEquals("O-000001", draft.orderCode());
+    }
+
+    @Test
+    void captureOnAnAlreadyCompletedCheckoutReturnsTheFinalOrderReference() throws Exception {
+        Fixture f = new Fixture();
+        f.stubActiveDraft("COMPLETED", "fingerprint");
+        when(f.draftSnapshot.getString("orderId")).thenReturn("order-1");
+        when(f.draftSnapshot.getString("paypalOrderId")).thenReturn("PP-DRAFT-1");
+
+        ShopOrderService.CheckoutDraft draft = new ShopOrderService(f.firebase, f.paypal)
+                .captureMyCheckoutDraftPayPalOrder(f.customer(), "draft-1",
+                        new ShopOrderService.PayPalCaptureRequest("PP-DRAFT-1"));
+
+        assertEquals("COMPLETED", draft.status());
+        assertEquals("order-1", draft.orderId());
+        verify(f.paypal, never()).captureOrder(any());
+        assertTrue(f.tx.writes().isEmpty());
     }
 
     private static final class Fixture {

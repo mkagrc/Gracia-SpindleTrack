@@ -28,6 +28,12 @@ public class CustomerCheckoutDraftController {
         return draft == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(draft);
     }
 
+    @GetMapping("/{draftId}")
+    public ShopOrderService.CheckoutDraft get(@PathVariable String draftId,
+            @AuthenticationPrincipal FirebasePrincipal principal) {
+        return orders.getMyCheckoutDraft(principal, draftId);
+    }
+
     @PostMapping("/{draftId}/paypal-order")
     public ShopOrderService.CheckoutDraftPayPalResult createPayPalOrder(@PathVariable String draftId,
             @RequestBody(required = false) ShopOrderService.PayPalOrderRequest request,

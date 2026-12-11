@@ -106,12 +106,33 @@ class CheckoutDraftControllerTest {
                 .andExpect(jsonPath("$.paymentLinkUrl").value("https://sandbox.paypal.example/approve"));
     }
 
+    @Test
+    void customerCanReadTheirDraftByIdAndSeeTheFinalOrderId() throws Exception {
+        when(orders.getMyCheckoutDraft(any(), eq("draft-1")))
+                .thenReturn(draft("COMPLETED", "order-9", "O-000009"));
+
+        mvc.perform(get("/api/me/checkout-drafts/draft-1").with(authentication(auth("CUSTOMER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.orderId").value("order-9"))
+                .andExpect(jsonPath("$.orderCode").value("O-000009"));
+
+        for (String role : List.of("STAFF", "OWNER", "PLATFORM_ADMIN")) {
+            mvc.perform(get("/api/me/checkout-drafts/draft-1").with(authentication(auth(role))))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
     private static ShopOrderService.CheckoutDraft draft(String status) {
+        return draft(status, null, null);
+    }
+
+    private static ShopOrderService.CheckoutDraft draft(String status, String orderId, String orderCode) {
         return new ShopOrderService.CheckoutDraft("draft-1", "shop-1", "Sample Shop", status, false,
                 "A Person", "customer@example.com", "svc-1", "Wash and fold", "PER_KG",
                 new BigDecimal("2.35"), "kg", new BigDecimal("35.25"), BigDecimal.ZERO, List.of(),
                 new BigDecimal("35.25"), "PHP", "", Instant.now().plusSeconds(900), Instant.now(),
-                "Staff", null, null, null, null, null);
+                "Staff", null, null, null, orderId, orderCode);
     }
 
     private static UsernamePasswordAuthenticationToken auth(String role) {

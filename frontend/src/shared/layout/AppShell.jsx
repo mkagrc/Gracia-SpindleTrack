@@ -311,7 +311,6 @@ export default function AppShell({ children }) {
         </div>
       )}
       {confirmDecline && <ConfirmDialog title="Decline shop invitation?" message={`Decline the invitation to “${confirmDecline.shopName}”? It will be removed from your pending inbox.`} confirmLabel="Decline invitation" cancelLabel="Cancel" tone="danger" loading={inviteBusy} onConfirm={declinePrompt} onCancel={() => setConfirmDecline(null)} formatError={apiErrorMessage} />}
-      {variant === 'customer' && firebaseUser?.emailVerified && <CheckoutDraftPrompt />}
     </div>
   );
 }

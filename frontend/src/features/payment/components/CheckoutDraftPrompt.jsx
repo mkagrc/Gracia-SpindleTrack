@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { onValue, ref as databaseRef } from 'firebase/database';
-import { BadgeCheck, Clock3, LoaderCircle, RefreshCw, ShieldCheck, Store, X } from 'lucide-react';
+import { BadgeCheck, ChevronRight, Clock3, LoaderCircle, RefreshCw, ShieldCheck, Store, X } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import { useAuth } from '@shared/services/AuthContext.jsx';
 import { database } from '@shared/services/firebase.js';
@@ -11,6 +12,7 @@ import {
   syncCheckoutDraftPayment,
 } from '@features/payment/paypal/paypalApi.js';
 import { savePendingPayPalOrder } from '@features/payment/paypal/paypalSession.js';
+import { draftOrdersHref } from '@features/payment/paypal/checkoutDraftReturn.js';
 
 function QuantityAmount({ quantity, unit }) {
   const value = Number(quantity);
@@ -42,6 +44,7 @@ function draftStatusCopy(status) {
 
 export default function CheckoutDraftPrompt() {
   const { firebaseUser, session } = useAuth();
+  const location = useLocation();
   const [draft, setDraft] = useState(null);
   const [dismissedId, setDismissedId] = useState('');
   const [busy, setBusy] = useState('');
@@ -86,6 +89,8 @@ export default function CheckoutDraftPrompt() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [session?.role, refresh]);
 
+  // The PayPal return page already shows the receipt and the My orders link.
+  if (location.pathname.startsWith('/paypal/')) return null;
   if (!draft?.id || dismissedId === draft.id) return null;
 
   const status = String(draft.status || 'AWAITING_PAYMENT');
@@ -217,7 +222,16 @@ export default function CheckoutDraftPrompt() {
             </button>
           )}
           {paid ? (
-            <button type="button" onClick={() => setDismissedId(draft.id)} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-700">Close</button>
+            <>
+              <Link
+                to={draftOrdersHref(draft.orderId)}
+                onClick={() => setDismissedId(draft.id)}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-700"
+              >
+                Go to My orders<ChevronRight size={16} aria-hidden="true" />
+              </Link>
+              <button type="button" onClick={() => setDismissedId(draft.id)} className="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-slate-600 hover:bg-slate-50">Close</button>
+            </>
           ) : (
             <button type="button" onClick={() => void decline()} disabled={Boolean(busy)} className="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Decline</button>
           )}
