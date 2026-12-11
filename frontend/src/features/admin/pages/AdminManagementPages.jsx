@@ -3,14 +3,18 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, ArrowLeft, ArrowRight, BadgeCheck, Check, ChevronLeft, ChevronRight,
   Clock3, Copy, Download, FileCheck2, FileText, Mail, MapPin, Package, Phone,
-  Search, ShieldCheck, Store, UserRound, Users,
+  Search, ShieldCheck, Store, UserRound, Users, UserX,
 } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
+import { listAccountRequests } from '@shared/services/accountRequests.js';
 import { Card, CountUp, EmptyState, PageHeader as PageHeading } from '@shared/components/BentoUI.jsx';
+import ClickableOrderRow from '@shared/components/ClickableOrderRow.jsx';
 import ShopAvatar from '@shared/components/ShopAvatar.jsx';
 import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
 import Toast from '@shared/components/Toast.jsx';
 import { formatAdminOrderCount } from '@features/admin/utils/adminOrderCounts.js';
+import { ROLE_BADGE_CLASS } from '@features/admin/utils/adminUserRoles.js';
+import AdminUserDetail from '@features/admin/pages/AdminUserDetail.jsx';
 import {
   dateLabel, documentTypeLabel, ErrorBanner, humanRole, initialsOf, lastSeenLabel,
   LoadingState, openPrivateDocument, prettyStatus, ReviewHistory, StatusPill,
@@ -349,10 +353,11 @@ const ROLE_GUIDE = [
   { role: 'STAFF', label: 'Staff', description: 'Assigned shop order operations.', color: '#22B8CF' },
   { role: 'CUSTOMER', label: 'Customer', description: 'Order tracking and shop ratings.', color: '#2563EB' },
 ];
-const ROLE_BADGE_CLASS = { PLATFORM_ADMIN: 'role-admin', OWNER: 'role-owner', STAFF: 'role-staff', CUSTOMER: 'role-customer' };
 
 export function AdminUsersPage() {
   const [role, setRole] = useState(''); const [page, setPage] = useState(0); const [data, setData] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [reload, setReload] = useState(0); const [overview, setOverview] = useState(null);
+  const [pendingUserIds, setPendingUserIds] = useState(() => new Set());
+  const [selectedUserId, setSelectedUserId] = useState(null);
   useEffect(() => {
     let active = true;
     api.get('/api/admin/users', { params: { page: 0 } })
@@ -381,6 +386,16 @@ export function AdminUsersPage() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [role, page, reload]);
+  useEffect(() => {
+    let active = true;
+    listAccountRequests()
+      .then((requests) => {
+        if (active) setPendingUserIds(new Set(requests.map((request) => request.userId).filter(Boolean)));
+      })
+      .catch(() => { if (active) setPendingUserIds(new Set()); });
+    return () => { active = false; };
+  }, [reload]);
+  if (selectedUserId) return <AdminUserDetail userId={selectedUserId} onBack={() => setSelectedUserId(null)} />;
   const rows = Array.isArray(data?.content) ? data.content : []; const size = data?.size || 20; const total = data?.totalElements || 0; const pages = Math.max(1, Math.ceil(total / size));
   const roleCounts = overview ? ROLE_GUIDE.reduce((acc, item) => ({ ...acc, [item.role]: overview.filter((user) => user.role === item.role).length }), {}) : null;
   const onlineCount = overview ? overview.filter((user) => user.online).length : null;
@@ -423,11 +438,25 @@ export function AdminUsersPage() {
                   </thead>
                   <tbody className="divide-y divide-[#EEF3F9]">
                     {rows.map((user, index) => (
-                      <tr key={`${user.role}-${user.name || 'user'}-${index}`} className="admin-row transition-colors hover:bg-[#F8FBFE]" style={{ '--row-delay': `${Math.min(index, 10) * 35}ms` }}>
+                      <ClickableOrderRow
+                        as="tr"
+                        key={user.id || `${user.role}-${user.name || 'user'}-${index}`}
+                        onOpen={() => setSelectedUserId(user.id)}
+                        aria-label={`Open details for ${user.name || 'this account'}`}
+                        className="admin-row cursor-pointer transition-colors hover:bg-[#F8FBFE]"
+                        style={{ '--row-delay': `${Math.min(index, 10) * 35}ms` }}
+                      >
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
                             <span className="admin-shop-avatar" aria-hidden="true">{initialsOf(user.name)}</span>
-                            <span className="min-w-0"><span className="block max-w-[190px] truncate font-semibold text-ink">{user.name || '—'}</span></span>
+                            <span className="min-w-0">
+                              <span className="block max-w-[190px] truncate font-semibold text-ink">{user.name || '—'}</span>
+                              {pendingUserIds.has(user.id) && (
+                                <Link to="/admin/account-requests" className="badge badge-warning mt-1">
+                                  <UserX size={12} aria-hidden="true" />Deletion requested
+                                </Link>
+                              )}
+                            </span>
                           </div>
                         </td>
                         <td className="px-4 py-4">
@@ -436,7 +465,7 @@ export function AdminUsersPage() {
                         <td className="px-4 py-4"><span className={`role-badge ${ROLE_BADGE_CLASS[user.role] || 'role-customer'}`}>{humanRole(user.role)}</span></td>
                         <td className="px-4 py-4"><span className={`admin-presence ${user.online ? 'is-online' : 'is-offline'}`}><span className="admin-presence-dot" aria-hidden="true" />{user.online ? 'Online' : 'Offline'}</span></td>
                         <td className="min-w-[150px] whitespace-nowrap px-5 py-4 text-xs text-slate-500">{lastSeenLabel(user.lastSeen)}</td>
-                      </tr>
+                      </ClickableOrderRow>
                     ))}
                   </tbody>
                 </table>
