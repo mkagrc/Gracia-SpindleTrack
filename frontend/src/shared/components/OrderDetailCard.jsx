@@ -49,19 +49,6 @@ function quantityDetail(order, invoice) {
   };
 }
 
-function paymentLine(order, invoice, paid, pending) {
-  const method = invoice?.paymentMethod || order?.paymentMethod;
-  if (paid) return method ? `Paid via ${formatOrderPaymentMethod(order, method)}` : 'Paid';
-  if (pending) return order?.paymentMethod === 'PAYMONGO'
-    ? 'Legacy PayMongo link pending'
-    : 'PayPal payment pending (waiting for customer)';
-  return order?.paymentMethodPreference === 'ONLINE'
-    ? 'Unpaid — online payment (PayPal)'
-    : order?.paymentMethodPreference === 'CASH'
-      ? 'Unpaid — cash payment'
-      : 'Unpaid — payment due';
-}
-
 function chosenMethodLabel(preference) {
   return preference === 'ONLINE'
     ? 'Online payment (PayPal)'
@@ -172,6 +159,13 @@ export default function OrderDetailCard({
   const billingNote = quantity.note
     || (quantity.type === 'PER_LOAD' && capacityKg > 0 ? `Fits about ${formatKgValue(capacityKg)} kg per load` : '')
     || (quantity.type === 'PER_KG' && minimumKg > 0 ? `Minimum ${formatKgValue(minimumKg)} kg` : '');
+  const method = invoice?.paymentMethod || order.paymentMethod;
+  const methodLabel = method ? formatOrderPaymentMethod(order, method) : '';
+  const paymentMethodLine = paid
+    ? `${methodLabel ? `Paid via ${methodLabel}` : 'Paid'}${paidAt ? ` \u00b7 ${formatPaidAt(paidAt)}` : ''}`
+    : pending
+      ? `${methodLabel || 'Online payment'} payment pending \u00b7 waiting for the customer`
+      : `${chosenMethodLabel(preference)} \u2014 ${formatPaymentTiming(timing)}`;
 
   return (
     <section className={`bento-card ${className}`.trim()} aria-label="Order details">
@@ -279,35 +273,21 @@ export default function OrderDetailCard({
           </div>
         )}
 
-        <div className="mt-5 rounded-2xl border border-line/70 bg-slate-50/60 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <PaymentBadge status={order.paymentStatus} />
-              <span className="text-sm font-semibold text-ink">{paymentLine(order, invoice, paid, pending)}</span>
+        <div className="order-payment-panel mt-4 rounded-2xl">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="order-payment-label">{paid ? 'Amount paid' : 'Amount due'}</p>
+              <p className="order-payment-amount">{formatPeso(total)}</p>
             </div>
-            <p className="text-sm font-semibold text-ink">
-              {paid ? `Paid ${formatPaidAt(paidAt)}` : `Amount due ${formatPeso(total)}`}
-            </p>
+            <span className={`order-payment-pill ${paid ? 'is-paid' : pending ? 'is-pending' : 'is-unpaid'}`}>
+              {paid ? 'Paid' : pending ? 'Pending' : 'Unpaid'}
+            </span>
           </div>
-          <dl className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <dt className="font-semibold text-slate-500">Chosen method</dt>
-              <dd>{chosenMethodLabel(preference)}</dd>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <dt className="font-semibold text-slate-500">Timing</dt>
-              <dd>{formatPaymentTiming(timing)}</dd>
-            </div>
-            {paid && order.paidByName && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <dt className="font-semibold text-slate-500">Recorded by</dt>
-                <dd>{order.paidByName}</dd>
-              </div>
-            )}
-          </dl>
-          {paymentActions && <div className="mt-3 flex flex-wrap items-center gap-2">{paymentActions}</div>}
-          {rating}
+          <p className="order-payment-method">{paymentMethodLine}</p>
+          {paid && order.paidByName && <p className="order-payment-note">Recorded by {order.paidByName}</p>}
+          {paymentActions && <div className="order-payment-actions flex flex-wrap items-center justify-center gap-2">{paymentActions}</div>}
         </div>
+        {rating}
       </section>
 
       {showHistory && (

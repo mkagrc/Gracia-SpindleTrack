@@ -78,7 +78,7 @@ export default function InvoiceSection({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-slate-900 pb-5">
+      <div className="invoice-print-keep flex flex-wrap items-start justify-between gap-3 border-b-2 border-slate-900 pb-5">
         <div>
           <p className="text-xs font-bold uppercase tracking-[.16em] text-slate-500">{invoice.shopName || 'Laundry shop'}</p>
           <h3 className="mt-1 text-2xl font-semibold text-slate-950">{invoice.orderCode || order?.orderCode || 'Invoice'}</h3>
@@ -137,7 +137,7 @@ export default function InvoiceSection({
         </table>
       </div>
 
-      <div className="ml-auto mt-4 max-w-xs space-y-2 border-t border-slate-200 pt-3 text-sm">
+      <div className="invoice-print-keep ml-auto mt-4 max-w-xs space-y-2 border-t border-slate-200 pt-3 text-sm">
         <div className="flex justify-between gap-4">
           <span className="text-slate-600">Service</span>
           <span>{formatPeso(invoice.serviceSubtotal)}</span>
@@ -152,7 +152,7 @@ export default function InvoiceSection({
         </div>
       </div>
 
-      <div className="mt-5 grid gap-3 border-t border-slate-200 pt-4 text-sm sm:grid-cols-2">
+      <div className="invoice-print-keep mt-5 grid gap-3 border-t border-slate-200 pt-4 text-sm sm:grid-cols-2">
         <p><span className="font-semibold">Payment method:</span> {formatOrderPaymentMethod(order, method)}</p>
         <p><span className="font-semibold">Time paid:</span> {status === 'PAID' ? formatPaidAt(paidAt) : 'Not yet paid'}</p>
         <p><span className="font-semibold">Payment status:</span> {formatPaymentStatus(status)}</p>

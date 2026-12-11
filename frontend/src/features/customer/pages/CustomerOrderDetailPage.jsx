@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ExternalLink, LoaderCircle, Pencil, Receipt, RefreshCw, Star } from 'lucide-react';
+import { ArrowLeft, LoaderCircle, Pencil, Receipt, RefreshCw, Star } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import { formatDateTime } from '@shared/utils/formatters.js';
-import { isPayPalCheckoutEligible, normalizeOrderDetailResponse } from '@shared/utils/orderPageData.js';
+import { normalizeOrderDetailResponse } from '@shared/utils/orderPageData.js';
 import { savePendingPayPalOrder } from '@features/payment/paypal/paypalSession.js';
+import { canPayWithPayPal, sharedPayPalLinkUrl, startPayPalPayment } from '@features/payment/paypal/paymentLink.js';
+import { PayPalMark } from '@features/payment/paypal/PayPalButton.jsx';
 import Toast from '@shared/components/Toast.jsx';
 import usePaymentSync from '@features/payment/services/usePaymentSync.js';
 import useLiveOrderStatus from '@shared/hooks/useLiveOrderStatus.js';
@@ -220,7 +222,8 @@ export default function CustomerOrderDetailPage() {
   const liveStage = liveStageOrApi(apiOrder, liveStages);
   const order = liveStage && apiOrder && liveStage !== apiOrder.stage ? { ...apiOrder, stage: liveStage } : apiOrder;
   const paid = order?.paymentStatus === 'PAID';
-  const payEligible = isPayPalCheckoutEligible(order);
+  const sharedLink = sharedPayPalLinkUrl(order);
+  const canPay = canPayWithPayPal(order);
   const payAtClaimWaiting = !paid && order?.paymentMethodPreference === 'ONLINE'
     && order?.paymentTiming === 'PAY_AT_CLAIM' && order?.stage !== 'READY' && order?.stage !== 'CLAIMED';
   const customerName = profile?.fullName || session?.fullName || '';
@@ -243,10 +246,18 @@ export default function CustomerOrderDetailPage() {
     setPayBusy(true);
     setPayError('');
     try {
-      if (!requestIdRef.current) requestIdRef.current = createClientRequestId();
-      const { data } = await api.post(`/api/me/orders/${encodeURIComponent(orderId)}/payments/paypal-order`, {
-        clientRequestId: requestIdRef.current,
+      const result = await startPayPalPayment({
+        order,
+        createOrder: async () => {
+          if (!requestIdRef.current) requestIdRef.current = createClientRequestId();
+          const { data } = await api.post(`/api/me/orders/${encodeURIComponent(orderId)}/payments/paypal-order`, {
+            clientRequestId: requestIdRef.current,
+          });
+          return data;
+        },
       });
+      if (result.mode !== 'create') return;
+      const data = result.data;
       const approvalUrl = data.approvalUrl || data.paymentLinkUrl;
       const paypalOrderId = data.paypalOrderId || data.paymentLinkId;
       const storage = typeof window !== 'undefined' ? window.sessionStorage : null;
@@ -318,24 +329,24 @@ export default function CustomerOrderDetailPage() {
                   {payError}
                 </p>
               )}
-              {payEligible && (
+              {canPay && (
                 <button
                   type="button"
                   disabled={payBusy}
                   onClick={() => void payWithPayPal()}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-60"
+                  className="paypal-primary-button"
                 >
-                  {payBusy ? <LoaderCircle size={16} className="animate-spin" /> : <ExternalLink size={16} />}
+                  {payBusy ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : <PayPalMark />}
                   {payBusy ? 'Opening PayPal…' : 'Pay with PayPal'}
                 </button>
               )}
               {payAtClaimWaiting && (
-                <p className="w-full text-xs leading-5 text-slate-600">
+                <p className="w-full text-center text-xs leading-5 text-slate-600">
                   Online payment (PayPal) will be available once your order is Ready for pickup.
                 </p>
               )}
-              {order.paymentStatus === 'PENDING' && order.paymentMethod !== 'PAYMONGO' && (
-                <p className="w-full text-xs leading-5 text-slate-600">
+              {!sharedLink && order.paymentStatus === 'PENDING' && order.paymentMethod !== 'PAYMONGO' && (
+                <p className="w-full text-center text-xs leading-5 text-slate-600">
                   This order updates to Paid automatically once your PayPal payment is completed.
                 </p>
               )}
@@ -343,12 +354,12 @@ export default function CustomerOrderDetailPage() {
                 <button
                   type="button"
                   onClick={refreshPaymentSync}
-                  className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="payment-outline-button min-h-8 px-2.5 text-xs"
                 >
                   <RefreshCw size={13} />Refresh payment status
                 </button>
               )}
-              <p className="w-full text-xs leading-5 text-slate-500">
+              <p className="w-full text-center text-xs leading-5 text-slate-500">
                 For updates about this order, contact {order.shopName || 'the laundry shop'} directly.
               </p>
             </>}

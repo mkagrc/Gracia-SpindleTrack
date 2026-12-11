@@ -1,6 +1,6 @@
 import { Loader2 } from 'lucide-react';
 
-function PayPalMark() {
+export function PayPalMark() {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
       <path fill="currentColor" d="M8.2 4h5.1c3.2 0 5.2 1.7 4.7 4.6-.5 3.1-2.8 4.6-6 4.6h-2.1l-.8 5H5.4L8.2 4Zm2.5 2.1-.7 4.8h1.7c1.8 0 2.9-.8 3.2-2.4.2-1.5-.6-2.4-2.2-2.4h-2Z" />

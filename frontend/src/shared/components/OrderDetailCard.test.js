@@ -141,6 +141,28 @@ test('customer card shows the order header, name, and contact without history pl
   assert.doesNotMatch(markup, /Edit history/);
 });
 
+test('the payment row keeps the amount, status pill, method line, and centered actions together', () => {
+  const unpaid = renderCard({
+    role: 'customer',
+    order: { ...ORDER, paymentTiming: 'PAY_AT_CLAIM' },
+    paymentActions: React.createElement('button', { type: 'button', className: 'paypal-primary-button' }, 'Pay with PayPal'),
+  });
+  assert.match(unpaid, /class="order-payment-panel/);
+  assert.match(unpaid, /Amount due/);
+  assert.match(unpaid, /order-payment-amount/);
+  assert.match(unpaid, /order-payment-pill is-unpaid/);
+  assert.match(unpaid, /order-payment-method/);
+  assert.match(unpaid, /Online payment \(PayPal\) \u2014 Pay when claiming the laundry/);
+  assert.match(unpaid, /order-payment-actions[^"]*justify-center/);
+  assert.match(unpaid, /paypal-primary-button/);
+
+  const paid = renderCard({ role: 'customer', order: { ...ORDER, paymentStatus: 'PAID', paymentMethod: 'PAYPAL', paidAt: '2026-11-02T08:00:00Z', paidByName: 'Staff Ana' } });
+  assert.match(paid, /Amount paid/);
+  assert.match(paid, /order-payment-pill is-paid/);
+  assert.match(paid, /Paid via Online payment \(PayPal\)/);
+  assert.match(paid, /Recorded by Staff Ana/);
+});
+
 test('the invoice keeps its own print-area card wrapper', () => {
   const markup = renderToStaticMarkup(React.createElement(
     MemoryRouter,
@@ -149,6 +171,7 @@ test('the invoice keeps its own print-area card wrapper', () => {
   ));
   assert.match(markup, /id="invoice-print-area"/);
   assert.match(markup, /class="invoice-print-area"/);
+  assert.ok((markup.match(/invoice-print-keep/g) || []).length >= 3, 'header, totals, and payment details stay together on paper');
   assert.match(markup, /Print \/ Save as PDF/);
   assert.match(markup, /Invoice/);
 });
