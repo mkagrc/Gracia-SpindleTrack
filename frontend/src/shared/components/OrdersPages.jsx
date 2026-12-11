@@ -6,7 +6,7 @@ import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
 import ClickableOrderRow from '@shared/components/ClickableOrderRow.jsx';
 import Toast from '@shared/components/Toast.jsx';
 import DeleteOrderDialog from '@features/staff/components/DeleteOrderDialog.jsx';
-import EditOrderForm from '@features/staff/components/EditOrderForm.jsx';
+import EditOrderDialog from '@features/staff/components/EditOrderDialog.jsx';
 import { stageDisplayLabel } from '@shared/OrderStepper/OrderStatusTracker.jsx';
 import OrderStepper from '@shared/OrderStepper/OrderStepper.jsx';
 import OrderQuantityBadge from '@shared/components/OrderQuantityBadge.jsx';
@@ -399,8 +399,6 @@ export function OrderDetailPage({ readOnly = false }) {
             {pendingPayment && <button type="button" disabled={busy} onClick={() => setCancelLinkDialog(true)} className="min-h-11 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-800 disabled:opacity-50">Cancel pending payment</button>}
             {pendingPayment && (paymentMethodPreference === 'CASH' || paymentMethodPreference === null) && mayRecordPayment && <button type="button" disabled={busy} onClick={() => setCashDialog(true)} className="min-h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Record cash payment instead</button>}
           </>}
-          editing={editOpen}
-          editForm={editOpen ? <EditOrderForm order={order} invoice={detail?.invoice} onSaved={handleOrderSaved} onCancel={() => setEditOpen(false)} /> : null}
           onEditStart={() => setEditOpen(true)}
           onDeleteStart={() => setDeleteDialog(true)}
         />
@@ -409,6 +407,7 @@ export function OrderDetailPage({ readOnly = false }) {
     </>}
     {cancelLinkDialog && order && <ConfirmDialog title={`Cancel the pending online payment for ${order.orderCode}?`} message="The pending online payment will be cancelled and the order will return to Unpaid." confirmLabel="Cancel pending payment" cancelLabel="Keep pending" tone="danger" loading={busy} onConfirm={cancelPaymentLink} onCancel={() => setCancelLinkDialog(false)} formatError={apiErrorMessage} />}
     {cashDialog && order && <ConfirmDialog title="Record cash payment?" message={`Mark order ${order.orderCode} as paid in cash?${pendingPayment ? ' This will archive and supersede the pending online link.' : ''} This cannot be undone.`} confirmLabel="Record payment" cancelLabel="Cancel" tone="default" loading={busy} onConfirm={recordCashPayment} onCancel={() => setCashDialog(false)} formatError={apiErrorMessage} />}
+    {editOpen && order && <EditOrderDialog order={order} invoice={detail?.invoice} onSaved={handleOrderSaved} onClose={() => setEditOpen(false)} />}
     {deleteDialog && order && <DeleteOrderDialog order={order} loading={actionBusy} onConfirm={deleteOrder} onCancel={() => setDeleteDialog(false)} formatError={apiErrorMessage} />}
   </>;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import { formatPeso } from '@shared/utils/formatters.js';
@@ -8,7 +8,7 @@ import { buildUpdateOrderPayload } from '@shared/utils/orderActions.js';
 const fieldClass = 'mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand-light/30';
 const validDecimal = (value, max) => /^\d+(\.\d{1,2})?$/.test(value) && Number(value) > 0 && Number(value) <= max;
 
-export default function EditOrderForm({ order, invoice, onSaved, onCancel }) {
+export default function EditOrderForm({ order, invoice, onSaved, formId, onStateChange }) {
   const [services, setServices] = useState([]);
   const [addOns, setAddOns] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -21,6 +21,18 @@ export default function EditOrderForm({ order, invoice, onSaved, onCancel }) {
   const [actualWeightKg, setActualWeightKg] = useState(order?.actualWeightKg ?? '');
   const [rows, setRows] = useState((invoice?.addOns || []).map((line) => ({ addOnId: line.id, quantity: String(line.quantity) })));
   const [notes, setNotes] = useState(order?.notes || '');
+  const initialRef = useRef(null);
+  if (!initialRef.current) {
+    initialRef.current = {
+      customerName: order?.customerName || '',
+      mobile: order?.mobile || '',
+      serviceId: order?.serviceId || '',
+      quantity: String(order?.quantity ?? order?.kilos ?? ''),
+      actualWeightKg: String(order?.actualWeightKg ?? ''),
+      rows: JSON.stringify((invoice?.addOns || []).map((line) => ({ addOnId: line.id, quantity: String(line.quantity) }))),
+      notes: order?.notes || '',
+    };
+  }
 
   useEffect(() => {
     let active = true;
@@ -47,6 +59,18 @@ export default function EditOrderForm({ order, invoice, onSaved, onCancel }) {
   const addOnsValid = rows.every((row) => !row.addOnId || (/^\d+$/.test(row.quantity) && Number(row.quantity) >= 1 && Number(row.quantity) <= 999));
   const serviceInactive = Boolean(order?.serviceId && serviceId === order.serviceId && service && service.active === false);
   const canSubmit = !busy && customerName.trim() && mobile.trim() && serviceId && quantityValid && actualWeightValid && !capacityExceeded && addOnsValid && !serviceInactive;
+  const initial = initialRef.current;
+  const dirty = customerName !== initial.customerName
+    || mobile !== initial.mobile
+    || serviceId !== initial.serviceId
+    || String(quantity) !== initial.quantity
+    || String(actualWeightKg) !== initial.actualWeightKg
+    || JSON.stringify(rows) !== initial.rows
+    || notes !== initial.notes;
+
+  useEffect(() => {
+    onStateChange?.({ busy, canSubmit, dirty, error });
+  }, [busy, canSubmit, dirty, error, onStateChange]);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -72,8 +96,7 @@ export default function EditOrderForm({ order, invoice, onSaved, onCancel }) {
 
   if (loading) return <div role="status" className="flex min-h-32 items-center justify-center gap-3 text-sm text-slate-500"><LoaderCircle size={20} className="animate-spin text-brand" />Loading catalog…</div>;
 
-  return <form onSubmit={submit} className="space-y-5">
-    {error && <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
+  return <form id={formId} onSubmit={submit} className="space-y-5">
     {serviceInactive && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">The current service is inactive. Choose an active service to save.</p>}
     <div className="grid gap-4 sm:grid-cols-2">
       <label className="block text-sm font-medium text-slate-700">Customer name<input required maxLength={120} value={customerName} onChange={(event) => setCustomerName(event.target.value)} className={fieldClass} /></label>
@@ -100,12 +123,8 @@ export default function EditOrderForm({ order, invoice, onSaved, onCancel }) {
         </div>)}</div>}
     </div>
     <label className="block text-sm font-medium text-slate-700">Notes <span className="font-normal text-slate-400">(optional)</span><textarea maxLength={1000} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm" /></label>
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-100 bg-brand-50/70 px-4 py-3">
+    <div className="rounded-2xl border border-brand-100 bg-brand-50/70 px-4 py-3">
       <div><p className="text-xs font-semibold uppercase tracking-wide text-brand-800">Recalculated total</p><p className="mt-1 text-lg font-semibold text-ink">{formatPeso(estimate.total)}</p><p className="text-xs text-slate-500">The server recalculates from current catalog prices.{service?.minimumKg ? ` Minimum ${formatKgValue(service.minimumKg)} kg applies.` : ''}</p></div>
-      <div className="flex gap-2">
-        <button type="button" disabled={busy} onClick={onCancel} className="btn-secondary min-h-11 text-sm">Cancel</button>
-        <button type="submit" disabled={!canSubmit} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{busy && <LoaderCircle size={16} className="animate-spin" />}{busy ? 'Saving…' : 'Save changes'}</button>
-      </div>
     </div>
   </form>;
 }

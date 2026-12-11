@@ -150,8 +150,6 @@ export default function OrderDetailCard({
   stageAction = null,
   paymentActions = null,
   rating = null,
-  editing = false,
-  editForm = null,
   onEditStart = null,
   onDeleteStart = null,
   className = '',
@@ -310,8 +308,6 @@ export default function OrderDetailCard({
           {paymentActions && <div className="mt-3 flex flex-wrap items-center gap-2">{paymentActions}</div>}
           {rating}
         </div>
-
-        {editing && editForm && <div className="mt-5 border-t border-line/70 pt-5">{editForm}</div>}
       </section>
 
       {showHistory && (
