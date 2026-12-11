@@ -44,7 +44,10 @@ export function CustomerOrdersPage({ customerName = '' }) {
       status: latestStage ? normalizeOrderStatus(latestStage) : dashboard.latestOrder.status,
     }
     : null;
-  const counts = { active: dashboard?.activeCount || 0, ready: dashboard?.readyCount || 0 };
+  const counts = {
+    active: rows.filter((row) => row?.stage && row.stage !== 'CLAIMED' && row.stage !== 'CANCELLED').length,
+    ready: rows.filter((row) => row?.stage === 'READY').length,
+  };
   const statsLoading = loading && !dashboard;
   const firstName = customerName.trim().split(/\s+/)[0] || 'there';
   const activeOrders = rows.filter((row) => row?.stage !== 'CLAIMED');

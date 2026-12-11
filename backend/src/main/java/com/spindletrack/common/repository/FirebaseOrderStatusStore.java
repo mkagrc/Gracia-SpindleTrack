@@ -28,10 +28,11 @@ public class FirebaseOrderStatusStore implements OrderStatusStore {
     }
 
     @Override
-    public void publish(String orderId, String shopId, String customerId, String stage, String status) {
+    public void publish(String orderId, String shopId, String customerId, String customerUid, String stage,
+            String status) {
         if (isBlank(orderId) || isBlank(stage)) return;
         try {
-            var write = reference(orderId).setValueAsync(values(shopId, customerId, stage, status));
+            var write = reference(orderId).setValueAsync(values(shopId, customerId, customerUid, stage, status));
             write.addListener(() -> {
                 try {
                     write.get();
@@ -45,14 +46,24 @@ public class FirebaseOrderStatusStore implements OrderStatusStore {
     }
 
     @Override
-    public void ensure(String orderId, String shopId, String customerId, String stage, String status) {
+    public void ensure(String orderId, String shopId, String customerId, String customerUid, String stage,
+            String status) {
         if (isBlank(orderId) || isBlank(stage)) return;
         try {
-            Map<String, Object> values = values(shopId, customerId, stage, status);
+            Map<String, Object> values = values(shopId, customerId, customerUid, stage, status);
             reference(orderId).runTransaction(new Transaction.Handler() {
                 @Override
                 public Transaction.Result doTransaction(MutableData current) {
-                    if (current.getValue() == null) current.setValue(values);
+                    if (current.getValue() == null) {
+                        current.setValue(values);
+                        return Transaction.success(current);
+                    }
+                    if (!isBlank(customerUid) && current.child("customerUid").getValue() == null) {
+                        current.child("customerUid").setValue(customerUid);
+                    }
+                    if (!isBlank(customerId) && current.child("customerId").getValue() == null) {
+                        current.child("customerId").setValue(customerId);
+                    }
                     return Transaction.success(current);
                 }
 
@@ -73,7 +84,10 @@ public class FirebaseOrderStatusStore implements OrderStatusStore {
         try {
             for (String orderId : orderIds) {
                 if (isBlank(orderId)) continue;
-                var removal = reference(orderId).child("customerId").removeValueAsync();
+                Map<String, Object> clearLinks = new HashMap<>();
+                clearLinks.put("customerId", null);
+                clearLinks.put("customerUid", null);
+                var removal = reference(orderId).updateChildrenAsync(clearLinks);
                 removal.addListener(() -> {
                     try {
                         removal.get();
@@ -92,12 +106,14 @@ public class FirebaseOrderStatusStore implements OrderStatusStore {
         return firebase.realtimeDatabase().getReference(NODE).child(orderId);
     }
 
-    private static Map<String, Object> values(String shopId, String customerId, String stage, String status) {
+    private static Map<String, Object> values(String shopId, String customerId, String customerUid, String stage,
+            String status) {
         Map<String, Object> values = new HashMap<>();
         values.put("stage", stage);
         values.put("status", status == null ? "UNPAID" : status);
         values.put("shopId", shopId);
         if (!isBlank(customerId)) values.put("customerId", customerId);
+        if (!isBlank(customerUid)) values.put("customerUid", customerUid);
         values.put("updatedAt", ServerValue.TIMESTAMP);
         return values;
     }

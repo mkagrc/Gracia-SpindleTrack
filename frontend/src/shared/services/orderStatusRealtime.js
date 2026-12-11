@@ -40,6 +40,7 @@ export function subscribeOrderStatuses({
   orderIds = [],
   database = null,
   onStage = () => {},
+  onError = () => {},
   ref,
   subscribe,
 } = {}) {
@@ -47,10 +48,14 @@ export function subscribeOrderStatuses({
   const unique = [...new Set(
     (Array.isArray(orderIds) ? orderIds : []).map((id) => String(id ?? '').trim()).filter(Boolean),
   )];
-  const unsubscribers = unique.map((orderId) => subscribe(ref(database, orderStatusNodePath(orderId)), (snapshot) => {
-    const value = typeof snapshot?.val === 'function' ? snapshot.val() : snapshot;
-    onStage(orderId, value && typeof value === 'object' ? value.stage || null : null);
-  }));
+  const unsubscribers = unique.map((orderId) => subscribe(
+    ref(database, orderStatusNodePath(orderId)),
+    (snapshot) => {
+      const value = typeof snapshot?.val === 'function' ? snapshot.val() : snapshot;
+      onStage(orderId, value && typeof value === 'object' ? value.stage || null : null);
+    },
+    (error) => onError(orderId, error),
+  ));
   return () => {
     unsubscribers.forEach((unsubscribe) => {
       try {

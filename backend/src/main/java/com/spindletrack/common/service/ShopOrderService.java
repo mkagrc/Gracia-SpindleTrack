@@ -1379,8 +1379,8 @@ public class ShopOrderService {
     private void mirrorOrderStatus(OrderSummary order) {
         if (orderStatusStore == null || order == null || order.stage() == null) return;
         try {
-            orderStatusStore.publish(order.id(), order.shopId(), order.customerUserId(), order.stage().name(),
-                    order.paymentStatus());
+            orderStatusStore.publish(order.id(), order.shopId(), order.customerUserId(),
+                    customerUid(order.customerUserId()), order.stage().name(), order.paymentStatus());
         } catch (RuntimeException exception) {
             log.warn("Live status mirror failed for order {}; the order change was kept.", order.id(), exception);
         }
@@ -1389,8 +1389,8 @@ public class ShopOrderService {
     private void ensureOrderStatus(OrderSummary order) {
         if (orderStatusStore == null || order == null || order.stage() == null) return;
         try {
-            orderStatusStore.ensure(order.id(), order.shopId(), order.customerUserId(), order.stage().name(),
-                    order.paymentStatus());
+            orderStatusStore.ensure(order.id(), order.shopId(), order.customerUserId(),
+                    customerUid(order.customerUserId()), order.stage().name(), order.paymentStatus());
         } catch (RuntimeException exception) {
             log.warn("Lazy live status creation failed for order {}; the API status still applies.", order.id(), exception);
         }
@@ -1399,9 +1399,21 @@ public class ShopOrderService {
     private void ensureOrderStatus(String orderId, String shopId, String customerId, String stage, String status) {
         if (orderStatusStore == null || stage == null || parseStage(stage) == null) return;
         try {
-            orderStatusStore.ensure(orderId, shopId, customerId, stage, status);
+            orderStatusStore.ensure(orderId, shopId, customerId, customerUid(customerId), stage, status);
         } catch (RuntimeException exception) {
             log.warn("Lazy live status creation failed for order {}; the API status still applies.", orderId, exception);
+        }
+    }
+
+    private String customerUid(String customerUserId) {
+        if (customerUserId == null || customerUserId.isBlank() || userAccounts == null) return null;
+        try {
+            java.util.Optional<UserAccount> account = userAccounts.findById(customerUserId);
+            return account == null ? null : account.map(UserAccount::firebaseUid).orElse(null);
+        } catch (RuntimeException exception) {
+            log.warn("Could not resolve the Firebase uid for customer {}; the live status node omits customerUid.",
+                    customerUserId);
+            return null;
         }
     }
     private static OrderSummary replacePrice(OrderSummary order, BigDecimal price) {

@@ -35,7 +35,7 @@
     },
     "orderStatus": {
       "$orderId": {
-        ".read": "auth != null && ((auth.token.role == 'CUSTOMER' && data.child('customerId').val() == auth.uid) || ((auth.token.role == 'STAFF' || auth.token.role == 'OWNER') && auth.token.shopId != null && data.child('shopId').val() == auth.token.shopId))",
+        ".read": "auth != null && ((auth.token.role == 'CUSTOMER' && data.child('customerUid').val() == auth.uid) || ((auth.token.role == 'STAFF' || auth.token.role == 'OWNER') && auth.token.shopId != null && data.child('shopId').val() == auth.token.shopId))",
         ".write": false
       }
     }

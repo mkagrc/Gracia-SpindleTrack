@@ -13,10 +13,12 @@ export default function useLiveOrderStatus(orderIds, { enabled = true, onChange 
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const seenRef = useRef(new Map());
+  const warnedRef = useRef(false);
   const key = [...new Set((Array.isArray(orderIds) ? orderIds : []).filter(Boolean).map(String))].sort().join('|');
 
   useEffect(() => {
     seenRef.current = new Map();
+    warnedRef.current = false;
     if (!enabled || !key) {
       setStages((current) => (Object.keys(current).length ? {} : current));
       return undefined;
@@ -33,6 +35,13 @@ export default function useLiveOrderStatus(orderIds, { enabled = true, onChange 
         const previous = seenRef.current.get(orderId);
         seenRef.current.set(orderId, stage);
         if (previous !== undefined && previous !== stage) onChangeRef.current?.(orderId, stage);
+      },
+      onError: (orderId, error) => {
+        if (warnedRef.current) return;
+        const denied = error?.code === 'PERMISSION_DENIED' || /permission[_ ]denied/i.test(error?.message || '');
+        if (!denied) return;
+        warnedRef.current = true;
+        console.warn('Live order status is not readable; showing the API status instead.');
       },
     });
   }, [enabled, key]);

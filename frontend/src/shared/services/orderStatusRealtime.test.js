@@ -51,6 +51,50 @@ test('no database or listener functions means no subscriptions and a safe cleanu
   assert.equal(calls, 0);
 });
 
+test('a subscription permission error is reported so the view can warn once', () => {
+  const errors = [];
+  const errorHandlers = [];
+  subscribeOrderStatuses({
+    database: { name: 'db' },
+    orderIds: ['order-1'],
+    ref: (database, path) => ({ database, path }),
+    subscribe: (node, callback, onError) => {
+      errorHandlers.push(onError);
+      return () => {};
+    },
+    onError: (orderId, error) => errors.push([orderId, error.code]),
+  });
+
+  errorHandlers[0]({ code: 'PERMISSION_DENIED' });
+  assert.deepEqual(errors, [['order-1', 'PERMISSION_DENIED']]);
+});
+
+test('a live stage change updates the customer-visible rows immediately', () => {
+  const listeners = new Map();
+  const stages = {};
+  subscribeOrderStatuses({
+    database: { name: 'db' },
+    orderIds: ['order-1', 'order-2'],
+    ref: (database, path) => ({ database, path }),
+    subscribe: (node, callback) => {
+      listeners.set(node.path, callback);
+      return () => {};
+    },
+    onStage: (orderId, stage) => { if (stage) stages[orderId] = stage; },
+  });
+  const apiRows = [
+    { id: 'order-1', stage: 'WASHING', total: 120 },
+    { id: 'order-2', stage: 'FOLDING', total: 80 },
+  ];
+
+  listeners.get('orderStatus/order-1')({ val: () => ({ stage: 'READY' }) });
+  const customerRows = applyLiveStages(apiRows, stages);
+  assert.equal(customerRows[0].stage, 'READY');
+  assert.equal(customerRows[0].total, 120);
+  assert.equal(customerRows[1].stage, 'FOLDING');
+  assert.equal(apiRows[0].stage, 'WASHING');
+});
+
 test('missing nodes fall back to the API stage while live stages win when present', () => {
   const order = { id: 'order-1', stage: 'RECEIVED' };
   assert.equal(liveStageOrApi(order, {}), 'RECEIVED');

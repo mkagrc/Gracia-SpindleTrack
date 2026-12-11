@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.google.api.core.ApiFutures;
 import com.google.cloud.firestore.CollectionReference;
@@ -28,7 +29,9 @@ import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.QuerySnapshot;
 import com.google.cloud.firestore.Transaction;
 import com.spindletrack.common.model.LaundryStage;
+import com.spindletrack.common.model.UserAccount;
 import com.spindletrack.common.repository.OrderStatusStore;
+import com.spindletrack.common.repository.UserAccountRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -263,11 +266,14 @@ class ShopOrderServiceTest {
         when(f.orderSnapshot.getString("paymentStatus")).thenReturn("UNPAID");
         f.runTransaction();
         OrderStatusStore statuses = mock(OrderStatusStore.class);
+        UserAccountRepository users = mock(UserAccountRepository.class);
+        when(users.findById("customer-1")).thenReturn(Optional.of(new UserAccount(
+                "customer-1", "auth-uid-1", "Customer", "customer@example.com", "CUSTOMER", true, null, null)));
 
-        new ShopOrderService(f.firebase, null, null, statuses).advance(f.staff(), "order-id-X",
+        new ShopOrderService(f.firebase, null, users, statuses).advance(f.staff(), "order-id-X",
                 new ShopOrderService.ExpectedStageRequest("RECEIVED", "00000000-0000-4000-8000-000000000010"));
 
-        verify(statuses).publish("order-id-X", "shop-string-A", "customer-1", "WASHING", "UNPAID");
+        verify(statuses).publish("order-id-X", "shop-string-A", "customer-1", "auth-uid-1", "WASHING", "UNPAID");
     }
 
     @Test
@@ -277,7 +283,7 @@ class ShopOrderServiceTest {
         f.runTransaction();
         OrderStatusStore statuses = mock(OrderStatusStore.class);
         doThrow(new IllegalStateException("Realtime Database down"))
-                .when(statuses).publish(any(), any(), any(), any(), any());
+                .when(statuses).publish(any(), any(), any(), any(), any(), any());
 
         ShopOrderService.OrderSummary moved = new ShopOrderService(f.firebase, null, null, statuses)
                 .advance(f.staff(), "order-id-X",
@@ -306,10 +312,13 @@ class ShopOrderServiceTest {
         when(priceRows.getDocuments()).thenReturn(List.of());
         when(f.shopSnapshot.getString("name")).thenReturn("Sample Shop");
         OrderStatusStore statuses = mock(OrderStatusStore.class);
+        UserAccountRepository users = mock(UserAccountRepository.class);
+        when(users.findById("customer-1")).thenReturn(Optional.of(new UserAccount(
+                "customer-1", "auth-uid-1", "Customer", "customer@example.com", "CUSTOMER", true, null, null)));
 
-        new ShopOrderService(f.firebase, null, null, statuses).get(f.staff(), "order-id-X");
+        new ShopOrderService(f.firebase, null, users, statuses).get(f.staff(), "order-id-X");
 
-        verify(statuses).ensure("order-id-X", "shop-string-A", "customer-1", "WASHING", "UNPAID");
+        verify(statuses).ensure("order-id-X", "shop-string-A", "customer-1", "auth-uid-1", "WASHING", "UNPAID");
     }
 
     private static final class Fixture {
