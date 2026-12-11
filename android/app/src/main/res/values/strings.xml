@@ -1,3 +1,187 @@
 <resources>
     <string name="app_name">SpindleTrack</string>
+    <string name="brand_spindle">Spindle</string>
+    <string name="brand_track">Track</string>
+    <string name="brand_tagline">Laundry operations</string>
+    <string name="emblem_content_description">SpindleTrack logo</string>
+
+    <!-- Common -->
+    <string name="navigate_back">Back</string>
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+    <string name="cancel_button">Cancel</string>
+    <string name="retry_button">Retry</string>
+    <string name="not_set">Not set</string>
+
+    <!-- Sign in -->
+    <string name="sign_in_subtitle">Sign in to your account</string>
+    <string name="email_label">Email</string>
+    <string name="email_placeholder">you@example.com</string>
+    <string name="password_label">Password</string>
+    <string name="forgot_password_link">Forgot password?</string>
+    <string name="sign_in_button">Sign in</string>
+    <string name="new_to_spindletrack">New to SpindleTrack?</string>
+    <string name="create_account_link">Create account</string>
+    <string name="track_an_order">Track an order</string>
+    <string name="verification_needed_hint">Please verify your email first.</string>
+    <string name="resend_verification_button">Resend verification email</string>
+    <string name="resend_verification_cooldown">Resend verification email (%1$ds)</string>
+    <string name="verification_sent_for_email">Verification email sent to %1$s. Verify, then sign in.</string>
+
+    <!-- Create account -->
+    <string name="create_account_title">Create account</string>
+    <string name="create_account_subtitle">New accounts start as customers. Verify your email before signing in.</string>
+    <string name="section_personal_details">Personal details</string>
+    <string name="full_name_label">Full name</string>
+    <string name="full_name_placeholder">e.g. Maria Santos</string>
+    <string name="mobile_label">Mobile number</string>
+    <string name="mobile_placeholder">09171234567</string>
+    <string name="section_address">Address</string>
+    <string name="street_label">Street / Barangay</string>
+    <string name="street_placeholder">e.g. 12 Mabini St, Brgy. Poblacion</string>
+    <string name="municipality_label">Municipality / City</string>
+    <string name="municipality_placeholder">e.g. Consolacion</string>
+    <string name="province_label">Province</string>
+    <string name="province_placeholder">e.g. Cebu</string>
+    <string name="section_security">Security</string>
+    <string name="confirm_password_label">Confirm password</string>
+    <string name="create_account_button">Create account</string>
+    <string name="already_have_account">Already have an account?</string>
+    <string name="sign_in_link">Sign in</string>
+
+    <!-- Forgot password -->
+    <string name="forgot_password_title">Forgot password</string>
+    <string name="forgot_password_heading">Reset your password</string>
+    <string name="forgot_password_subtitle">Enter your email address and we will send a password reset link.</string>
+    <string name="send_reset_link">Send reset link</string>
+    <string name="send_reset_link_cooldown">Send reset link (%1$ds)</string>
+    <string name="reset_link_sent_message">If an account exists, a reset link was sent</string>
+    <string name="back_to_sign_in">Back to sign in</string>
+
+    <!-- Customer shell -->
+    <string name="tab_orders">Orders</string>
+    <string name="tab_shops">Shops</string>
+    <string name="tab_profile">Profile</string>
+    <string name="shops_empty_title">Shop directory coming soon</string>
+    <string name="shops_empty_subtitle">Soon you can browse nearby laundry shops and services right from this tab.</string>
+
+    <!-- Customer orders -->
+    <string name="greeting_hi">Hi, %1$s</string>
+    <string name="orders_greeting_subtitle">Track your laundry progress in real time.</string>
+    <string name="track_short">Track</string>
+    <string name="stat_active_orders">Active</string>
+    <string name="stat_ready_orders">Ready</string>
+    <string name="latest_order_heading">Latest order</string>
+    <string name="active_orders_heading">Active orders</string>
+    <string name="claimed_orders_heading">Claimed / completed</string>
+    <string name="active_orders_empty">No active orders right now.</string>
+    <string name="claimed_orders_empty">No completed orders yet.</string>
+    <string name="orders_loading">Loading your orders…</string>
+    <string name="orders_error_title">Could not load your orders</string>
+    <string name="orders_empty_title">No orders yet</string>
+    <string name="orders_empty_subtitle">Orders placed at partner laundry shops with your email will appear here.</string>
+    <string name="load_more_orders">Load more orders</string>
+    <string name="order_fallback_code">Laundry order</string>
+    <string name="default_shop_name">Laundry shop</string>
+    <string name="default_service_name">Laundry service</string>
+    <string name="default_addon_name">Add-on</string>
+    <string name="open_order_details">Open order details</string>
+
+    <!-- Order detail -->
+    <string name="order_detail_title">Order details</string>
+    <string name="order_detail_loading">Loading order details…</string>
+    <string name="order_detail_error_title">Could not load order details</string>
+    <string name="order_detail_eyebrow">Your order</string>
+    <string name="order_subtitle">Laundry order at %1$s</string>
+    <string name="order_subtitle_with_date">Laundry order at %1$s · Created %2$s</string>
+    <string name="order_customer_title">Customer</string>
+    <string name="order_customer_name">Name</string>
+    <string name="order_customer_contact">Contact number</string>
+    <string name="order_linked_account">Linked to your account</string>
+    <string name="order_created">Created %1$s</string>
+    <string name="order_current_stage">Current stage: %1$s</string>
+    <string name="order_refresh_status">Refresh status</string>
+    <string name="order_progress_title">Order status</string>
+    <string name="order_info_title">Order info</string>
+    <string name="order_summary_title">Order summary</string>
+    <string name="order_summary_service">Service</string>
+    <string name="order_summary_quantity">Quantity</string>
+    <string name="order_summary_total_price">Total price</string>
+    <string name="order_info_service">Service</string>
+    <string name="order_info_quantity">Quantity</string>
+    <string name="order_info_actual_weight">Actual weight</string>
+    <string name="order_info_notes">Notes</string>
+    <string name="order_addons_title">Add-ons</string>
+    <string name="order_info_payment_pref">Payment preference</string>
+    <string name="order_info_created">Created</string>
+    <string name="payment_card_title">Payment</string>
+    <string name="payment_total">Total</string>
+    <string name="payment_method_label">Method</string>
+    <string name="payment_paid_at">Paid at</string>
+    <string name="payment_amount_due">Amount due</string>
+    <string name="payment_amount_paid">Amount paid</string>
+    <string name="payment_status_paid">Paid</string>
+    <string name="payment_status_pending">Pending</string>
+    <string name="payment_status_unpaid">Unpaid</string>
+    <string name="payment_paid_via">Paid via %1$s</string>
+    <string name="payment_paid_via_at">Paid via %1$s · %2$s</string>
+    <string name="payment_online_default">Online payment</string>
+    <string name="payment_pending_line">%1$s payment pending · waiting for the customer</string>
+    <string name="payment_preference_line">%1$s — %2$s</string>
+    <string name="payment_history_title">Payment history</string>
+    <string name="pay_with_paypal">Pay with PayPal</string>
+    <string name="paypal_opening">Opening PayPal…</string>
+    <string name="paypal_confirming">Confirming your PayPal payment…</string>
+    <string name="paypal_pay_at_claim_note">Online payment (PayPal) will be available once your order is Ready for pickup.</string>
+    <string name="paypal_auto_note">This order updates to Paid automatically once your PayPal payment is completed.</string>
+    <string name="paypal_refresh_button">I already paid, refresh</string>
+    <string name="paypal_refreshing">Checking payment…</string>
+    <string name="payment_contact_note">For updates about this order, contact %1$s directly.</string>
+    <string name="paypal_checkout_title">PayPal checkout</string>
+    <string name="close_button">Close</string>
+    <string name="invoice_title">Invoice</string>
+    <string name="invoice_receipt_eyebrow">Receipt</string>
+    <string name="invoice_created">Created %1$s</string>
+    <string name="invoice_empty_title">Invoice will appear here once available</string>
+    <string name="invoice_empty_subtitle">It is generated after your payment is recorded.</string>
+    <string name="share_invoice">Share</string>
+    <string name="invoice_share_subject">SpindleTrack Invoice — %1$s</string>
+    <string name="invoice_shop">Shop</string>
+    <string name="invoice_shop_contact">Contact</string>
+    <string name="invoice_billed_to">Billed to</string>
+    <string name="invoice_qty">Qty</string>
+    <string name="invoice_unit_price">Unit price</string>
+    <string name="invoice_amount">Amount</string>
+    <string name="invoice_addon_meta">Add-on · per %1$s</string>
+    <string name="invoice_unit_default">unit</string>
+    <string name="invoice_actual_not_billed">%1$s (not billed)</string>
+    <string name="invoice_service_label">Service</string>
+    <string name="invoice_addons_label">Add-ons</string>
+    <string name="invoice_payment_method_line">Payment method: %1$s</string>
+    <string name="invoice_time_paid">Time paid: %1$s</string>
+    <string name="invoice_not_paid">Not yet paid</string>
+    <string name="invoice_payment_status_line">Payment status: %1$s</string>
+    <string name="invoice_service_subtotal">Service subtotal</string>
+    <string name="invoice_addons_subtotal">Add-ons subtotal</string>
+    <string name="invoice_total">Total</string>
+
+    <!-- Public track order -->
+    <string name="track_order_title">Track an order</string>
+    <string name="track_order_subtitle">Enter your order code and the mobile number given to the shop.</string>
+    <string name="order_code_label">Order code</string>
+    <string name="order_code_placeholder">e.g. O-000123</string>
+    <string name="find_my_order">Find my order</string>
+    <string name="masked_mobile_label">Mobile: %1$s</string>
+    <string name="track_order_auto_refresh_hint">Status refreshes automatically every 10 seconds while this screen is open.</string>
+    <string name="track_another_order">Track another order</string>
+
+    <!-- Customer profile -->
+    <string name="profile_loading">Loading your profile…</string>
+    <string name="profile_error_title">Could not load your profile</string>
+    <string name="profile_email_label">Email</string>
+    <string name="profile_mobile_label">Mobile number</string>
+    <string name="profile_address_label">Address</string>
+    <string name="sign_out_button">Sign out</string>
+    <string name="sign_out_dialog_title">Sign out?</string>
+    <string name="sign_out_dialog_message">You will need to sign in again to access your SpindleTrack account.</string>
 </resources>

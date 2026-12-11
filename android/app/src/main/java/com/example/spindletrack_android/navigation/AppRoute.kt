@@ -1,14 +1,22 @@
 package com.example.spindletrack_android.navigation
 
+import android.net.Uri
 import com.example.spindletrack_android.auth.UserRole
 
 object AppRoute {
     const val CHECKING = "checking"
     const val LOGIN = "login"
+    const val CREATE_ACCOUNT = "create-account"
+    const val FORGOT_PASSWORD = "forgot-password"
+    const val PUBLIC_TRACK_ORDER = "track-order"
     const val CUSTOMER_HOME = "home/customer"
+    const val ORDER_DETAIL = "order-detail/{orderId}"
     const val STAFF_HOME = "home/staff"
     const val OWNER_HOME = "home/owner"
     const val PLATFORM_ADMIN_HOME = "home/admin"
+
+    fun orderDetailRoute(orderId: String): String =
+        "order-detail/${Uri.encode(orderId)}"
 
     fun routeFor(role: UserRole): String = when (role) {
         UserRole.CUSTOMER -> CUSTOMER_HOME

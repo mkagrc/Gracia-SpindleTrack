@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.SpindleTrackAndroid" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.SpindleTrackAndroid" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ice_blue_background</item>
+    </style>
+
+    <style name="Theme.SpindleTrackAndroid.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/brand_navy</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_emblem</item>
+        <item name="postSplashScreenTheme">@style/Theme.SpindleTrackAndroid</item>
+    </style>
 </resources>

@@ -1,0 +1,511 @@
+package com.example.spindletrack_android.ui.customer
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Divider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.spindletrack_android.R
+import com.example.spindletrack_android.auth.AuthRepository
+import com.example.spindletrack_android.data.api.ProfileResponse
+import com.example.spindletrack_android.ui.components.SpindleTrackCard
+import com.example.spindletrack_android.ui.components.SpindleTrackTopBarBrand
+import com.example.spindletrack_android.ui.components.StatusPill
+import com.example.spindletrack_android.ui.orders.CustomerOrdersTab
+import com.example.spindletrack_android.ui.orders.CustomerOrdersViewModel
+import com.example.spindletrack_android.ui.theme.BrandBlue
+import com.example.spindletrack_android.ui.theme.BrandBlueLight
+import com.example.spindletrack_android.ui.theme.BrandNavy
+import com.google.firebase.database.FirebaseDatabase
+
+enum class CustomerTab(
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+) {
+    ORDERS(
+        labelRes = R.string.tab_orders,
+        selectedIcon = Icons.Filled.ReceiptLong,
+        unselectedIcon = Icons.Outlined.ReceiptLong
+    ),
+    SHOPS(
+        labelRes = R.string.tab_shops,
+        selectedIcon = Icons.Filled.Storefront,
+        unselectedIcon = Icons.Outlined.Storefront
+    ),
+    PROFILE(
+        labelRes = R.string.tab_profile,
+        selectedIcon = Icons.Filled.Person,
+        unselectedIcon = Icons.Outlined.Person
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CustomerShellScreen(
+    customerFullName: String,
+    repository: AuthRepository,
+    firebaseDatabase: FirebaseDatabase,
+    onOrderClick: (orderId: String) -> Unit,
+    onTrackOrderClick: () -> Unit,
+    onSignOut: () -> Unit,
+    onSessionExpired: () -> Unit,
+    modifier: Modifier = Modifier,
+    ordersViewModel: CustomerOrdersViewModel = viewModel(
+        factory = CustomerOrdersViewModel.provideFactory(
+            repository = repository,
+            onUnauthorized = onSessionExpired
+        )
+    ),
+    profileViewModel: CustomerProfileViewModel = viewModel(
+        factory = CustomerProfileViewModel.provideFactory(
+            repository = repository,
+            onUnauthorized = onSessionExpired
+        )
+    )
+) {
+    var selectedTab by rememberSaveable { mutableStateOf(CustomerTab.ORDERS) }
+    val saveableStateHolder = rememberSaveableStateHolder()
+    val profileUiState by profileViewModel.uiState.collectAsState()
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = { SpindleTrackTopBarBrand() },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
+                Divider(color = MaterialTheme.colorScheme.outline)
+            }
+        },
+        bottomBar = {
+            Column {
+                Divider(color = MaterialTheme.colorScheme.outline)
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp
+                ) {
+                    CustomerTab.entries.forEach { tab ->
+                        val selected = selectedTab == tab
+                        val label = stringResource(tab.labelRes)
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { selectedTab = tab },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                    contentDescription = label
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            saveableStateHolder.SaveableStateProvider(key = selectedTab.name) {
+                when (selectedTab) {
+                    CustomerTab.ORDERS -> CustomerOrdersTab(
+                        customerFullName = customerFullName,
+                        viewModel = ordersViewModel,
+                        firebaseDatabase = firebaseDatabase,
+                        onOrderClick = onOrderClick,
+                        onTrackOrderClick = onTrackOrderClick
+                    )
+
+                    CustomerTab.SHOPS -> CustomerEmptyStateTab(
+                        icon = Icons.Outlined.Storefront,
+                        title = stringResource(R.string.shops_empty_title),
+                        subtitle = stringResource(R.string.shops_empty_subtitle)
+                    )
+
+                    CustomerTab.PROFILE -> CustomerProfileTab(
+                        uiState = profileUiState,
+                        onRetry = profileViewModel::loadProfile,
+                        onSignOut = onSignOut
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomerEmptyStateTab(
+    icon: ImageVector,
+    title: String,
+    subtitle: String
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        SpindleTrackCard(contentPadding = 28.dp) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    modifier = Modifier.size(64.dp),
+                    shape = CircleShape,
+                    color = BrandBlueLight
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = BrandBlue,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomerProfileTab(
+    uiState: CustomerProfileUiState,
+    onRetry: () -> Unit,
+    onSignOut: () -> Unit
+) {
+    var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showSignOutDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            title = {
+                Text(
+                    text = stringResource(R.string.sign_out_dialog_title),
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.sign_out_dialog_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutDialog = false
+                        onSignOut()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(stringResource(R.string.sign_out_button))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showSignOutDialog = false },
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text(stringResource(R.string.cancel_button))
+                }
+            }
+        )
+    }
+
+    when (uiState) {
+        CustomerProfileUiState.Loading -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.profile_loading),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        is CustomerProfileUiState.Error -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                SpindleTrackCard {
+                    Text(
+                        text = stringResource(R.string.profile_error_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = uiState.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Button(
+                        onClick = onRetry,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(24.dp)
+                    ) {
+                        Text(stringResource(R.string.retry_button))
+                    }
+                }
+
+                SignOutOutlinedButton(onClick = { showSignOutDialog = true })
+            }
+        }
+
+        is CustomerProfileUiState.Loaded -> {
+            ProfileDetailsContent(
+                profile = uiState.profile,
+                onSignOutClick = { showSignOutDialog = true }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileDetailsContent(
+    profile: ProfileResponse,
+    onSignOutClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        SpindleTrackCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Surface(
+                    modifier = Modifier.size(56.dp),
+                    shape = CircleShape,
+                    color = BrandBlueLight
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = CustomerProfileViewModel.initialsFor(profile.fullName, profile.email),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = BrandNavy
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = profile.fullName.ifBlank { profile.email },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    StatusPill(
+                        text = formatRoleLabel(profile.role),
+                        backgroundColor = BrandBlueLight,
+                        contentColor = BrandBlue
+                    )
+                }
+            }
+
+            Divider(color = MaterialTheme.colorScheme.outline)
+
+            ProfileFieldRow(
+                icon = Icons.Outlined.Email,
+                label = stringResource(R.string.profile_email_label),
+                value = profile.email.ifBlank { stringResource(R.string.not_set) }
+            )
+            ProfileFieldRow(
+                icon = Icons.Outlined.Phone,
+                label = stringResource(R.string.profile_mobile_label),
+                value = profile.mobileNumber?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.not_set)
+            )
+            ProfileFieldRow(
+                icon = Icons.Outlined.LocationOn,
+                label = stringResource(R.string.profile_address_label),
+                value = profile.address?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.not_set)
+            )
+        }
+
+        SignOutOutlinedButton(onClick = onSignOutClick)
+    }
+}
+
+@Composable
+private fun ProfileFieldRow(
+    icon: ImageVector,
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(20.dp)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun SignOutOutlinedButton(onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp),
+        shape = RoundedCornerShape(25.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = MaterialTheme.colorScheme.error
+        )
+    ) {
+        Text(
+            text = stringResource(R.string.sign_out_button),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+private fun formatRoleLabel(rawRole: String): String {
+    return rawRole
+        .trim()
+        .replace('_', ' ')
+        .lowercase()
+        .split(' ')
+        .filter { it.isNotEmpty() }
+        .joinToString(" ") { word ->
+            word.replaceFirstChar { it.uppercase() }
+        }
+        .ifBlank { "Customer" }
+}

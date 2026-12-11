@@ -4,18 +4,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.spindletrack_android.R
 import com.example.spindletrack_android.auth.AuthUiState
 import com.example.spindletrack_android.auth.AuthViewModel
-import com.example.spindletrack_android.ui.home.CustomerHomeScreen
+import com.example.spindletrack_android.ui.auth.CreateAccountScreen
+import com.example.spindletrack_android.ui.auth.ForgotPasswordScreen
+import com.example.spindletrack_android.ui.customer.CustomerShellScreen
 import com.example.spindletrack_android.ui.home.OwnerHomeScreen
 import com.example.spindletrack_android.ui.home.PlatformAdminHomeScreen
 import com.example.spindletrack_android.ui.home.StaffHomeScreen
 import com.example.spindletrack_android.ui.login.LoginScreen
 import com.example.spindletrack_android.ui.login.SessionCheckingScreen
+import com.example.spindletrack_android.ui.orders.OrderDetailScreen
+import com.example.spindletrack_android.ui.orders.PublicTrackOrderScreen
 
 @Composable
 fun SpindleTrackNavHost(
@@ -23,6 +31,7 @@ fun SpindleTrackNavHost(
     navController: NavHostController = rememberNavController()
 ) {
     val uiState by authViewModel.uiState.collectAsState()
+    val context = LocalContext.current
 
     val targetRoute = when (val state = uiState) {
         AuthUiState.CheckingSession -> AppRoute.CHECKING
@@ -54,15 +63,92 @@ fun SpindleTrackNavHost(
                 state = state,
                 onEmailChanged = authViewModel::onEmailChanged,
                 onPasswordChanged = authViewModel::onPasswordChanged,
-                onSignInClick = authViewModel::signIn
+                onSignInClick = authViewModel::signIn,
+                onResendVerificationClick = authViewModel::resendVerificationEmail,
+                onForgotPasswordClick = {
+                    navController.navigate(AppRoute.FORGOT_PASSWORD) {
+                        launchSingleTop = true
+                    }
+                },
+                onCreateAccountClick = {
+                    navController.navigate(AppRoute.CREATE_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
+                onTrackOrderClick = {
+                    navController.navigate(AppRoute.PUBLIC_TRACK_ORDER) {
+                        launchSingleTop = true
+                    }
+                },
+                onSnackbarShown = authViewModel::consumeSnackbarMessage
+            )
+        }
+
+        composable(AppRoute.CREATE_ACCOUNT) {
+            CreateAccountScreen(
+                authViewModel = authViewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onAccountCreated = { createdEmail ->
+                    val message = context.getString(
+                        R.string.verification_sent_for_email,
+                        createdEmail
+                    )
+                    authViewModel.showUnauthenticatedNotice(
+                        message = message,
+                        prefillEmail = createdEmail
+                    )
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(AppRoute.FORGOT_PASSWORD) {
+            ForgotPasswordScreen(
+                authViewModel = authViewModel,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(AppRoute.PUBLIC_TRACK_ORDER) {
+            PublicTrackOrderScreen(
+                onNavigateBack = { navController.popBackStack() }
             )
         }
 
         composable(AppRoute.CUSTOMER_HOME) {
             val session = (uiState as? AuthUiState.Authenticated)?.session ?: return@composable
-            CustomerHomeScreen(
-                fullName = session.fullName,
-                onSignOut = authViewModel::signOut
+            CustomerShellScreen(
+                customerFullName = session.fullName,
+                repository = authViewModel.repository,
+                firebaseDatabase = authViewModel.firebaseDatabase,
+                onOrderClick = { orderId ->
+                    navController.navigate(AppRoute.orderDetailRoute(orderId)) {
+                        launchSingleTop = true
+                    }
+                },
+                onTrackOrderClick = {
+                    navController.navigate(AppRoute.PUBLIC_TRACK_ORDER) {
+                        launchSingleTop = true
+                    }
+                },
+                onSignOut = authViewModel::signOut,
+                onSessionExpired = authViewModel::expireSession
+            )
+        }
+
+        composable(
+            route = AppRoute.ORDER_DETAIL,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val session = (uiState as? AuthUiState.Authenticated)?.session ?: return@composable
+            val orderId = backStackEntry.arguments?.getString("orderId") ?: return@composable
+            OrderDetailScreen(
+                orderId = orderId,
+                repository = authViewModel.repository,
+                firebaseDatabase = authViewModel.firebaseDatabase,
+                onNavigateBack = { navController.popBackStack() },
+                onSessionExpired = authViewModel::expireSession,
+                customerFullName = session.fullName
             )
         }
 
