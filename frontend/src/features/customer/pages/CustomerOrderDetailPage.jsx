@@ -325,7 +325,7 @@ export default function CustomerOrderDetailPage() {
             </button>}
             paymentActions={<>
               {payError && (
-                <p role="alert" className="w-full rounded-xl border border-rose-300/40 bg-rose-500/10 px-3 py-2 text-xs leading-5 text-rose-100">
+                <p role="alert" className="w-full rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-800">
                   {payError}
                 </p>
               )}
@@ -334,19 +334,19 @@ export default function CustomerOrderDetailPage() {
                   type="button"
                   disabled={payBusy}
                   onClick={() => void payWithPayPal()}
-                  className="paypal-gold-button"
+                  className="paypal-primary-button"
                 >
                   {payBusy ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : <PayPalMark />}
                   {payBusy ? 'Opening PayPal…' : 'Pay with PayPal'}
                 </button>
               )}
               {payAtClaimWaiting && (
-                <p className="w-full text-center text-xs leading-5 text-slate-300">
+                <p className="w-full text-center text-xs leading-5 text-slate-600">
                   Online payment (PayPal) will be available once your order is Ready for pickup.
                 </p>
               )}
               {!sharedLink && order.paymentStatus === 'PENDING' && order.paymentMethod !== 'PAYMONGO' && (
-                <p className="w-full text-center text-xs leading-5 text-slate-300">
+                <p className="w-full text-center text-xs leading-5 text-slate-600">
                   This order updates to Paid automatically once your PayPal payment is completed.
                 </p>
               )}
@@ -359,7 +359,7 @@ export default function CustomerOrderDetailPage() {
                   <RefreshCw size={13} />Refresh payment status
                 </button>
               )}
-              <p className="w-full text-center text-xs leading-5 text-slate-400">
+              <p className="w-full text-center text-xs leading-5 text-slate-500">
                 For updates about this order, contact {order.shopName || 'the laundry shop'} directly.
               </p>
             </>}

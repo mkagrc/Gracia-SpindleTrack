@@ -141,11 +141,11 @@ test('customer card shows the order header, name, and contact without history pl
   assert.doesNotMatch(markup, /Edit history/);
 });
 
-test('the payment row is a dark panel with amount, status pill, method line, and centered actions', () => {
+test('the payment row keeps the amount, status pill, method line, and centered actions together', () => {
   const unpaid = renderCard({
     role: 'customer',
     order: { ...ORDER, paymentTiming: 'PAY_AT_CLAIM' },
-    paymentActions: React.createElement('button', { type: 'button', className: 'paypal-gold-button' }, 'Pay with PayPal'),
+    paymentActions: React.createElement('button', { type: 'button', className: 'paypal-primary-button' }, 'Pay with PayPal'),
   });
   assert.match(unpaid, /class="order-payment-panel/);
   assert.match(unpaid, /Amount due/);
@@ -154,7 +154,7 @@ test('the payment row is a dark panel with amount, status pill, method line, and
   assert.match(unpaid, /order-payment-method/);
   assert.match(unpaid, /Online payment \(PayPal\) \u2014 Pay when claiming the laundry/);
   assert.match(unpaid, /order-payment-actions[^"]*justify-center/);
-  assert.match(unpaid, /paypal-gold-button/);
+  assert.match(unpaid, /paypal-primary-button/);
 
   const paid = renderCard({ role: 'customer', order: { ...ORDER, paymentStatus: 'PAID', paymentMethod: 'PAYPAL', paidAt: '2026-11-02T08:00:00Z', paidByName: 'Staff Ana' } });
   assert.match(paid, /Amount paid/);

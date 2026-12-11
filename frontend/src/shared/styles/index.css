@@ -1054,62 +1054,68 @@ button:disabled:active, [aria-disabled="true"]:active {
 }
 
 /* ── Order summary payment panel (customer, staff, owner) ──────────────── */
-.order-payment-panel { background: #0A1F3C; color: #F8FAFC; }
+.order-payment-panel {
+  background: #F5FAFF;
+  border: 1px solid #DBEAFE;
+  color: #0A1F3C;
+  padding: 8px 12px;
+}
 .order-payment-label {
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #CBD5E1;
+  color: #5B6B80;
 }
 .order-payment-amount {
-  margin-top: 2px;
-  font-size: 1.75rem;
+  margin-top: 1px;
+  font-size: 1.5rem;
   line-height: 1.15;
   font-weight: 700;
-  color: #fff;
+  color: #0A1F3C;
   font-variant-numeric: tabular-nums;
 }
-.order-payment-method { margin-top: 6px; font-size: 12px; line-height: 1.5; color: #CBD5E1; }
-.order-payment-note { margin-top: 2px; font-size: 11.5px; line-height: 1.5; color: #94A3B8; }
+.order-payment-method { margin-top: 2px; font-size: 11.5px; line-height: 1.4; color: #5B6B80; }
+.order-payment-note { margin-top: 1px; font-size: 11.5px; line-height: 1.4; color: #7B8AA0; }
+.order-payment-actions { margin-top: 6px; }
 .order-payment-pill {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
+  padding: 3px 9px;
   border-radius: 9999px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
-.order-payment-pill.is-paid { background: rgba(16, 185, 129, 0.18); color: #6EE7B7; box-shadow: inset 0 0 0 1px rgba(110, 231, 183, 0.35); }
-.order-payment-pill.is-pending { background: rgba(56, 189, 248, 0.18); color: #7DD3FC; box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.35); }
-.order-payment-pill.is-unpaid { background: rgba(245, 158, 11, 0.18); color: #FCD34D; box-shadow: inset 0 0 0 1px rgba(252, 211, 77, 0.35); }
+.order-payment-pill.is-paid { background: #DCFCE7; color: #166534; box-shadow: inset 0 0 0 1px #BBF7D0; }
+.order-payment-pill.is-pending { background: #DBEAFE; color: #1D4ED8; box-shadow: inset 0 0 0 1px #BFDBFE; }
+.order-payment-pill.is-unpaid { background: #FEF3C7; color: #92400E; box-shadow: inset 0 0 0 1px #FDE68A; }
 
-.paypal-gold-button {
+.paypal-primary-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   width: 100%;
   max-width: 320px;
-  min-height: 44px;
+  min-height: 40px;
   padding: 0 20px;
-  border: 1px solid rgba(10, 31, 60, 0.12);
+  border: 1px solid var(--dash-blue-600);
   border-radius: 12px;
-  background: #FFC439;
-  color: #0A1F3C;
+  background: var(--dash-blue-600);
+  color: #fff;
   font-size: 14px;
   font-weight: 700;
   line-height: 1;
   transition: background-color 150ms ease, box-shadow 150ms ease, transform 100ms ease;
 }
-.paypal-gold-button:hover { background: #F5B72E; }
-.paypal-gold-button:active { transform: translateY(1px); }
-.paypal-gold-button:focus-visible { outline: 3px solid rgba(255, 196, 57, 0.6); outline-offset: 2px; }
-.paypal-gold-button:disabled { opacity: 0.65; cursor: not-allowed; }
+.paypal-primary-button:hover { background: #1558C0; border-color: #1558C0; }
+.paypal-primary-button:active { transform: translateY(1px); }
+.paypal-primary-button:focus-visible { outline: 3px solid rgba(29, 111, 234, 0.45); outline-offset: 2px; }
+.paypal-primary-button:disabled { opacity: 0.65; cursor: not-allowed; }
 @media (min-width: 640px) {
-  .paypal-gold-button { width: auto; }
+  .paypal-primary-button { width: auto; }
 }
 
 .payment-outline-button {
@@ -1117,27 +1123,27 @@ button:disabled:active, [aria-disabled="true"]:active {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 38px;
   padding: 0 14px;
-  border: 1px solid rgba(248, 250, 252, 0.38);
+  border: 1px solid #C9D8EC;
   border-radius: 12px;
-  background: transparent;
-  color: #F8FAFC;
+  background: #fff;
+  color: #0A1F3C;
   font-size: 13px;
   font-weight: 600;
   line-height: 1;
   transition: background-color 150ms ease, border-color 150ms ease;
 }
-.payment-outline-button:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.7); }
-.payment-outline-button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
+.payment-outline-button:hover { background: #EAF2FE; border-color: #93B4E8; }
+.payment-outline-button:focus-visible { outline: 2px solid var(--dash-blue-600); outline-offset: 2px; }
 .payment-outline-button:disabled { opacity: 0.5; cursor: not-allowed; }
-.payment-outline-danger { border-color: rgba(252, 165, 165, 0.5); color: #FECACA; }
-.payment-outline-danger:hover { background: rgba(248, 113, 113, 0.14); border-color: rgba(252, 165, 165, 0.8); }
+.payment-outline-danger { border-color: #F5C2C7; color: #9F1239; }
+.payment-outline-danger:hover { background: #FFF1F2; border-color: #FDA4AF; }
 
 @media (prefers-reduced-motion: reduce) {
-  .paypal-gold-button,
+  .paypal-primary-button,
   .payment-outline-button { transition: none; }
-  .paypal-gold-button:active { transform: none; }
+  .paypal-primary-button:active { transform: none; }
 }
 
 @media print {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ClipboardList, LoaderCircle, RefreshCw, Star } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
@@ -9,8 +9,7 @@ import { formatPeso } from '@shared/utils/formatters.js';
 import { savePendingPayPalOrder } from '@features/payment/paypal/paypalSession.js';
 import usePaymentSync from '@features/payment/services/usePaymentSync.js';
 import { createCustomerPayPalOrder } from '@features/payment/paypal/paypalApi.js';
-import PayPalButton from '@features/payment/paypal/PayPalButton.jsx';
-import { canPayWithPayPal, startPayPalPayment } from '@features/payment/paypal/paymentLink.js';
+import { startPayPalPayment } from '@features/payment/paypal/paymentLink.js';
 import { Card, EmptyState, PaymentBadge, StageBadge } from '@shared/components/BentoUI.jsx';
 import HeroBand from '@features/customer/components/HeroBand.jsx';
 import LatestOrderCard, { LatestOrderEmpty, LatestOrderSkeleton } from '@features/customer/components/LatestOrderCard.jsx';
@@ -33,12 +32,12 @@ export function CustomerOrdersPage({ customerName = '' }) {
   const [toast, setToast] = useState(null);
   const payRequestIds = useRef(new Map());
 
-  const apiRows = dashboard?.orders || [];
+  const apiRows = useMemo(() => dashboard?.orders || [], [dashboard]);
   const liveStages = useLiveOrderStatus(apiRows.map((row) => row?.id).filter(Boolean), {
     enabled: apiRows.length > 0,
     onChange: () => { void refetch(); },
   });
-  const rows = applyLiveStages(apiRows, liveStages);
+  const rows = useMemo(() => applyLiveStages(apiRows, liveStages), [apiRows, liveStages]);
   const latestStage = dashboard?.latestOrder ? liveStages[dashboard.latestOrder.id] : null;
   const latest = dashboard?.latestOrder
     ? {
@@ -66,7 +65,7 @@ export function CustomerOrdersPage({ customerName = '' }) {
 
   useEffect(() => {
     const claimed = rows.filter((row) => row?.stage === 'CLAIMED' && row?.id).slice(0, 24);
-    if (!claimed.length) { setRatedOrders({}); return undefined; }
+    if (!claimed.length) { setRatedOrders((current) => (Object.keys(current).length ? {} : current)); return undefined; }
     let active = true;
     void Promise.all(claimed.map((row) => (
       api.get(`/api/me/orders/${encodeURIComponent(row.id)}/rating`)
@@ -155,9 +154,6 @@ export function CustomerOrdersPage({ customerName = '' }) {
                   <span className="customer-order-status">
                     <StageBadge stage={order.stage} />
                     <PaymentBadge status={order.paymentStatus} />
-                    {canPayWithPayPal(order) && (
-                      <PayPalButton loading={payingOrderId === order.id} onClick={() => void payWithPayPal(order)} />
-                    )}
                     {order.stage === 'CLAIMED' && ratedOrders[order.id] === false && (
                       <span className="rating-prompt"><Star size={11} aria-hidden="true" />Rate shop</span>
                     )}

@@ -273,8 +273,8 @@ export default function OrderDetailCard({
           </div>
         )}
 
-        <div className="order-payment-panel mt-5 rounded-2xl p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="order-payment-panel mt-4 rounded-2xl">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="order-payment-label">{paid ? 'Amount paid' : 'Amount due'}</p>
               <p className="order-payment-amount">{formatPeso(total)}</p>
@@ -285,7 +285,7 @@ export default function OrderDetailCard({
           </div>
           <p className="order-payment-method">{paymentMethodLine}</p>
           {paid && order.paidByName && <p className="order-payment-note">Recorded by {order.paidByName}</p>}
-          {paymentActions && <div className="order-payment-actions mt-4 flex flex-wrap items-center justify-center gap-2">{paymentActions}</div>}
+          {paymentActions && <div className="order-payment-actions flex flex-wrap items-center justify-center gap-2">{paymentActions}</div>}
         </div>
         {rating}
       </section>
