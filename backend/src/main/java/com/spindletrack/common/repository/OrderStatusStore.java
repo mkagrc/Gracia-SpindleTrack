@@ -8,5 +8,7 @@ public interface OrderStatusStore {
 
     void ensure(String orderId, String shopId, String customerId, String customerUid, String stage, String status);
 
+    void remove(String orderId);
+
     void removeCustomerLink(List<String> orderIds);
 }

@@ -343,6 +343,9 @@ class ShopOrderServiceTest {
         final DocumentReference addOnRef = mock(DocumentReference.class);
         final DocumentReference priceLogRef = mock(DocumentReference.class);
         final CollectionReference priceLogCollection = mock(CollectionReference.class);
+        final DocumentReference auditRef = mock(DocumentReference.class);
+        final CollectionReference auditCollection = mock(CollectionReference.class);
+        final QuerySnapshot auditRows = mock(QuerySnapshot.class);
         final DocumentSnapshot shopSnapshot = mock(DocumentSnapshot.class);
         final DocumentSnapshot serviceSnapshot = mock(DocumentSnapshot.class);
         final DocumentSnapshot counterSnapshot = mock(DocumentSnapshot.class);
@@ -376,6 +379,10 @@ class ShopOrderServiceTest {
             when(stageRequests.document(any(String.class))).thenReturn(stageRequestRef);
             when(orderRef.collection("priceLog")).thenReturn(priceLogCollection);
             when(priceLogCollection.document()).thenReturn(priceLogRef);
+            when(orderRef.collection("auditLog")).thenReturn(auditCollection);
+            when(auditCollection.document()).thenReturn(auditRef);
+            when(auditCollection.get()).thenReturn(ApiFutures.immediateFuture(auditRows));
+            when(auditRows.getDocuments()).thenReturn(List.of());
             when(shopRef.get()).thenReturn(ApiFutures.immediateFuture(shopSnapshot));
             when(shopSnapshot.exists()).thenReturn(true);
             when(shopSnapshot.getString("status")).thenReturn("ACTIVE");

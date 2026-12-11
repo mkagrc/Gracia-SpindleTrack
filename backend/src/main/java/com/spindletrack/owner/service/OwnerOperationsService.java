@@ -109,6 +109,7 @@ public class OwnerOperationsService {
         QuerySnapshot snapshot = FirestoreSupport.await(db.collection(ORDERS).whereEqualTo("shopId", shopId).get());
         List<UnclaimedOrder> result = new ArrayList<>();
         for (DocumentSnapshot order : snapshot.getDocuments()) {
+            if (isDeleted(order)) continue;
             if (!shopId.equals(order.getString("shopId")) || !Boolean.TRUE.equals(order.getBoolean("unclaimed"))
                     || !"READY".equals(order.getString("stage"))) continue;
             result.add(new UnclaimedOrder(order.getId(), order.getString("orderCode"), order.getString("customerName"),
@@ -138,7 +139,8 @@ public class OwnerOperationsService {
         // reading only the history rows for the orders in this result set.
         Map<String, Instant> readyAtByOrder = new HashMap<>();
         Map<String, Instant> claimedAtByOrder = new HashMap<>();
-        List<String> orderIds = snapshot.getDocuments().stream().map(DocumentSnapshot::getId).toList();
+        List<String> orderIds = snapshot.getDocuments().stream().filter(order -> !isDeleted(order))
+                .map(DocumentSnapshot::getId).toList();
         for (int start = 0; start < orderIds.size(); start += HISTORY_BATCH_SIZE) {
             List<String> batch = orderIds.subList(start, Math.min(start + HISTORY_BATCH_SIZE, orderIds.size()));
             QuerySnapshot historyRows = FirestoreSupport.await(db.collection("orderStageHistory")
@@ -163,6 +165,7 @@ public class OwnerOperationsService {
         List<ClaimedOrder> claimed = new ArrayList<>();
 
         for (DocumentSnapshot order : snapshot.getDocuments()) {
+            if (isDeleted(order)) continue;
             if (!shopId.equals(order.getString("shopId"))) continue;
             String stage = order.getString("stage");
             String id = order.getId();
@@ -240,6 +243,7 @@ public class OwnerOperationsService {
 
         QuerySnapshot orders = FirestoreSupport.await(db.collection(ORDERS).whereEqualTo("shopId", shopId).get());
         for (DocumentSnapshot order : orders.getDocuments()) {
+            if (isDeleted(order)) continue;
             ordersById.put(order.getId(), order);
             LocalDateTime created = FirestoreSupport.dateTime(order.get("createdAt"));
             if (created == null) continue;
@@ -250,6 +254,8 @@ public class OwnerOperationsService {
         QuerySnapshot payments = FirestoreSupport.await(db.collection("payments").whereEqualTo("shopId", shopId).get());
         for (DocumentSnapshot payment : payments.getDocuments()) {
             if (!"PAID".equals(payment.getString("status"))) continue;
+            String paymentOrderId = payment.getString("orderId");
+            if (paymentOrderId != null && !paymentOrderId.isBlank() && !ordersById.containsKey(paymentOrderId)) continue;
             LocalDateTime paidAt = FirestoreSupport.dateTime(payment.get("paidAt"));
             if (paidAt == null) paidAt = FirestoreSupport.dateTime(payment.get("updatedAt"));
             if (paidAt == null) paidAt = FirestoreSupport.dateTime(payment.get("createdAt"));
@@ -330,6 +336,7 @@ public class OwnerOperationsService {
             int marked = 0;
             for (QueryDocumentSnapshot candidate : ready.getDocuments()) {
                 try {
+                    if (isDeleted(candidate)) continue;
                     LocalDateTime readyAt = FirestoreSupport.dateTime(candidate.get("readyAt"));
                     if (readyAt == null) readyAt = findReadyTime(db, candidate);
                     if (readyAt == null || readyAt.isAfter(cutoff)) continue;
@@ -354,7 +361,8 @@ public class OwnerOperationsService {
         String correlationId = UUID.randomUUID().toString();
         return FirestoreSupport.transact(db, tx -> {
             DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
-            if (!current.exists() || !shopId.equals(current.getString("shopId")) || !"READY".equals(current.getString("stage"))
+            if (!current.exists() || isDeleted(current) || !shopId.equals(current.getString("shopId"))
+                    || !"READY".equals(current.getString("stage"))
                     || Boolean.TRUE.equals(current.getBoolean("unclaimed"))) return false;
             tx.update(order, Map.of("unclaimed", true, "unclaimedAt", com.google.cloud.firestore.FieldValue.serverTimestamp()));
             String customerId = current.getString("customerUserId");
@@ -387,6 +395,9 @@ public class OwnerOperationsService {
 
     private static void requireActive(Firestore db, String shopId) {
         ShopServiceCatalog.requireActiveShop(FirestoreSupport.await(db.collection("shops").document(shopId).get()));
+    }
+    private static boolean isDeleted(DocumentSnapshot order) {
+        return order != null && order.get("deletedAt") != null;
     }
     private static String ownerShop(FirebasePrincipal principal) {
         if (principal == null || !"OWNER".equals(principal.role())) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Owner access is required.");

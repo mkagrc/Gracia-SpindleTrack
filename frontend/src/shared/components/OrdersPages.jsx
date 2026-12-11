@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, ClipboardList, Copy, ExternalLink, LoaderCircle, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, ClipboardList, Copy, ExternalLink, LoaderCircle, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import api, { apiErrorMessage } from '@shared/services/api.js';
 import ConfirmDialog from '@shared/components/ConfirmDialog.jsx';
 import ClickableOrderRow from '@shared/components/ClickableOrderRow.jsx';
 import Toast from '@shared/components/Toast.jsx';
+import DeleteOrderDialog from '@features/staff/components/DeleteOrderDialog.jsx';
+import EditOrderForm from '@features/staff/components/EditOrderForm.jsx';
+import { orderActionAvailability } from '@shared/utils/orderActions.js';
 import { stageDisplayLabel } from '@shared/OrderStepper/OrderStatusTracker.jsx';
 import OrderStepper from '@shared/OrderStepper/OrderStepper.jsx';
 import OrderQuantityBadge from '@shared/components/OrderQuantityBadge.jsx';
@@ -254,9 +257,10 @@ export function OrdersListPage({ readOnly = false }) {
 }
 
 export function OrderDetailPage({ readOnly = false }) {
-  const { orderId } = useParams(); const location = useLocation();
+  const { orderId } = useParams(); const location = useLocation(); const navigate = useNavigate();
   const [detail, setDetail] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [reload, setReload] = useState(0);
   const [cashDialog, setCashDialog] = useState(false); const [cancelLinkDialog, setCancelLinkDialog] = useState(false); const [busy, setBusy] = useState(false); const [stageCooldown, setStageCooldown] = useState(false);
+  const [editOpen, setEditOpen] = useState(false); const [deleteDialog, setDeleteDialog] = useState(false); const [actionBusy, setActionBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState(location?.state?.toast ? { type: 'success', message: location.state.toast } : null);
   const stageRequestIds = useRef(new Map()); const linkRequestIds = useRef(new Map()); const stageCooldownTimer = useRef(null); const base = readOnly ? '/owner/orders' : '/staff/orders';
@@ -341,6 +345,25 @@ export function OrderDetailPage({ readOnly = false }) {
     }
   };
   const cancelPaymentLink = async () => { setBusy(true); try { await api.post(`/api/shops/orders/${encodeURIComponent(orderId)}/payments/cancel-link`); setCancelLinkDialog(false); setToast({ type: 'success', message: `Pending online payment cancelled for ${order?.orderCode}.` }); setReload((n) => n + 1); } catch (reason) { throw new Error(apiErrorMessage(reason)); } finally { setBusy(false); } };
+  const availability = orderActionAvailability(order);
+  const handleOrderSaved = (updated) => {
+    setEditOpen(false);
+    if (updated) setDetail((current) => current?.order ? { ...current, order: { ...current.order, ...updated } } : current);
+    setToast({ type: 'success', message: `Order ${updated?.orderCode || order?.orderCode} was updated.` });
+    setReload((n) => n + 1);
+  };
+  const deleteOrder = async (payload) => {
+    setActionBusy(true);
+    try {
+      await api.delete(`/api/shops/orders/${encodeURIComponent(orderId)}`, { data: payload });
+      setDeleteDialog(false);
+      navigate(base, { state: { toast: `Order ${order?.orderCode} was deleted.` } });
+    } catch (reason) {
+      throw new Error(apiErrorMessage(reason, 'The order could not be deleted.'));
+    } finally {
+      setActionBusy(false);
+    }
+  };
   return <><Toast type={toast?.type} message={toast?.message} onDismiss={() => setToast(null)} />
     <PageHeader
       eyebrow={readOnly ? 'Owner workspace' : 'Staff workspace'}
@@ -357,6 +380,18 @@ export function OrderDetailPage({ readOnly = false }) {
           {order.customerUserId && <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"><BadgeCheck size={13} />Linked customer account</p>}
           <p className="mt-4 text-xs text-slate-400">Created {dateTime(order.createdAt)}</p>
         </Card>
+        {!readOnly && (!availability.lockReason || editOpen) && <Card title={editOpen ? `Edit ${order.orderCode}` : 'Order actions'}>
+          {editOpen
+            ? <div className="mt-4"><EditOrderForm order={order} invoice={detail?.invoice} onSaved={handleOrderSaved} onCancel={() => setEditOpen(false)} /></div>
+            : <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => setEditOpen(true)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Pencil size={16} />Edit order</button>
+              <button type="button" onClick={() => setDeleteDialog(true)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-800 hover:bg-rose-100"><Trash2 size={16} />Delete order</button>
+              <p className="w-full text-xs leading-5 text-slate-500">Only orders that are not paid or claimed can be edited or deleted. Totals are recalculated from current catalog prices.</p>
+            </div>}
+        </Card>}
+        {!readOnly && availability.lockReason && <Card title="Order actions">
+          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{availability.lockReason}</p>
+        </Card>}
         <Card title="Order status">
           <p className="mt-4 text-sm text-slate-500">Current stage: <span className="font-semibold text-ink">{stageName(order.stage)}</span></p>
           <div className="mt-5"><OrderStepper status={order.stage} variant="detail" stageHistory={detail?.history || []} showStaffName /></div>
@@ -385,10 +420,21 @@ export function OrderDetailPage({ readOnly = false }) {
         {(detail?.priceLog || []).length > 0 && <Card title="Price log">
           <ul className="divide-y divide-line/70">{detail.priceLog.map((entry, index) => <li key={entry.id || index} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span className="font-medium text-ink">{money(entry.previousPrice)} <span className="text-slate-400">→</span> {money(entry.newPrice)}</span><span className="text-xs text-slate-500">{entry.changedByName || 'Staff'}{entry.changedAt ? ` \u00b7 ${dateTime(entry.changedAt)}` : ''}</span></li>)}</ul>
         </Card>}
+        {(detail?.audit || []).length > 0 && <Card title="Edit history">
+          <ul className="divide-y divide-line/70">{detail.audit.map((entry, index) => <li key={entry.id || index} className="py-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-ink">{entry.action === 'DELETE' ? 'Order deleted' : 'Order edited'}</span>
+              <span className="text-xs text-slate-500">{entry.changedByName || 'Staff'}{entry.changedAt ? ` \u00b7 ${dateTime(entry.changedAt)}` : ''}</span>
+            </div>
+            {entry.reason && <p className="mt-1 text-xs text-slate-600">Reason: {entry.reason}</p>}
+            {entry.changes.length > 0 && <ul className="mt-2 space-y-1 text-xs leading-5 text-slate-600">{entry.changes.map((change, changeIndex) => <li key={`${change.field}-${changeIndex}`}><span className="font-semibold text-slate-700">{change.field}</span>: {change.previousValue || '—'} <span className="text-slate-400">→</span> {change.newValue || '—'}</li>)}</ul>}
+          </li>)}</ul>
+        </Card>}
       </div>
       {detail?.invoice && <div className="mt-5"><InvoiceSection invoice={detail.invoice} order={order} /></div>}
     </>}
     {cancelLinkDialog && order && <ConfirmDialog title={`Cancel the pending online payment for ${order.orderCode}?`} message="The pending online payment will be cancelled and the order will return to Unpaid." confirmLabel="Cancel pending payment" cancelLabel="Keep pending" tone="danger" loading={busy} onConfirm={cancelPaymentLink} onCancel={() => setCancelLinkDialog(false)} formatError={apiErrorMessage} />}
     {cashDialog && order && <ConfirmDialog title="Record cash payment?" message={`Mark order ${order.orderCode} as paid in cash?${pendingPayment ? ' This will archive and supersede the pending online link.' : ''} This cannot be undone.`} confirmLabel="Record payment" cancelLabel="Cancel" tone="default" loading={busy} onConfirm={recordCashPayment} onCancel={() => setCashDialog(false)} formatError={apiErrorMessage} />}
+    {deleteDialog && order && <DeleteOrderDialog order={order} loading={actionBusy} onConfirm={deleteOrder} onCancel={() => setDeleteDialog(false)} formatError={apiErrorMessage} />}
   </>;
 }

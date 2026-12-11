@@ -79,6 +79,24 @@ public class FirebaseOrderStatusStore implements OrderStatusStore {
     }
 
     @Override
+    public void remove(String orderId) {
+        if (isBlank(orderId)) return;
+        try {
+            var removal = reference(orderId).removeValueAsync();
+            removal.addListener(() -> {
+                try {
+                    removal.get();
+                } catch (Exception exception) {
+                    log.warn("Could not remove the order status node for {}.", orderId);
+                }
+            }, Runnable::run);
+        } catch (RuntimeException exception) {
+            log.warn("Could not remove the order status node for {} ({}).", orderId,
+                    exception.getClass().getSimpleName());
+        }
+    }
+
+    @Override
     public void removeCustomerLink(List<String> orderIds) {
         if (orderIds == null || orderIds.isEmpty()) return;
         try {

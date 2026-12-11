@@ -18,7 +18,23 @@ export function normalizeOrderDetailResponse(value) {
     history,
     priceLog: asRecords(source.priceLog),
     paymentHistory: asRecords(source.paymentHistory),
+    audit: normalizeAuditEntries(source.audit),
   };
+}
+
+export function normalizeAuditEntries(value) {
+  return asRecords(value).map((entry) => ({
+    ...entry,
+    id: asText(entry.id),
+    action: asText(entry.action) || 'EDIT',
+    changedByName: asText(entry.changedByName) || 'Staff',
+    reason: asText(entry.reason),
+    changes: asRecords(entry.changes).map((change) => ({
+      field: asText(change.field),
+      previousValue: asText(change.previousValue),
+      newValue: asText(change.newValue),
+    })),
+  }));
 }
 
 export function normalizePagedRows(value) {

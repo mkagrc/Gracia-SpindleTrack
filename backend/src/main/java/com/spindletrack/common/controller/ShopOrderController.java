@@ -6,6 +6,7 @@ import com.spindletrack.security.FirebasePrincipal;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,6 +50,22 @@ public class ShopOrderController {
     public ShopOrderService.OrderSummary create(@Valid @RequestBody ShopOrderService.CreateOrderRequest request,
             @AuthenticationPrincipal FirebasePrincipal principal) {
         return orders.create(principal, request);
+    }
+
+    @PatchMapping("/{orderId}")
+    @PreAuthorize("hasRole('STAFF')")
+    public ShopOrderService.OrderSummary update(@PathVariable String orderId,
+            @Valid @RequestBody ShopOrderService.UpdateOrderRequest request,
+            @AuthenticationPrincipal FirebasePrincipal principal) {
+        return orders.updateOrder(principal, orderId, request);
+    }
+
+    @DeleteMapping("/{orderId}")
+    @PreAuthorize("hasRole('STAFF')")
+    public ShopOrderService.OrderSummary delete(@PathVariable String orderId,
+            @RequestBody(required = false) ShopOrderService.DeleteOrderRequest request,
+            @AuthenticationPrincipal FirebasePrincipal principal) {
+        return orders.deleteOrder(principal, orderId, request);
     }
 
     @PatchMapping("/{orderId}/price")
