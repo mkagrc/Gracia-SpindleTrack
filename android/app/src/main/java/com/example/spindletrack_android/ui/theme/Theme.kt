@@ -8,7 +8,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
@@ -19,6 +18,8 @@ private val DarkColorScheme = darkColorScheme(
     onPrimaryContainer = BrandBlueLight,
     secondary = BrandTeal,
     onSecondary = BrandNavyDark,
+    tertiary = BrandAccent,
+    onTertiary = BrandNavyDark,
     background = DarkBlueBackground,
     onBackground = Color(0xFFF1F5F9),
     surface = DarkBlueSurface,
@@ -40,7 +41,7 @@ private val LightColorScheme = lightColorScheme(
     onSecondary = Color.White,
     secondaryContainer = BrandTealTint,
     onSecondaryContainer = BrandNavy,
-    tertiary = BrandTeal,
+    tertiary = BrandAccent,
     onTertiary = Color.White,
     background = IceBlueBackground,
     onBackground = BrandNavy,
@@ -48,7 +49,7 @@ private val LightColorScheme = lightColorScheme(
     onSurface = BrandNavy,
     surfaceVariant = BrandTealTint,
     onSurfaceVariant = SlateMuted,
-    outline = SlateBorder,
+    outline = CardBorder,
     error = ErrorRed,
     onError = Color.White,
     errorContainer = ErrorContainerLight,
@@ -65,8 +66,9 @@ fun SpindleTrackAndroidTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.statusBarColor = BrandNavy.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !darkTheme
+            controller.isAppearanceLightNavigationBars = !darkTheme
         }
     }
 

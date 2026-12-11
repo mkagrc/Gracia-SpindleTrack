@@ -5,6 +5,8 @@ import com.example.spindletrack_android.auth.UserRole
 object AppRoute {
     const val CHECKING = "checking"
     const val LOGIN = "login"
+    const val CREATE_ACCOUNT = "create-account"
+    const val FORGOT_PASSWORD = "forgot-password"
     const val CUSTOMER_HOME = "home/customer"
     const val STAFF_HOME = "home/staff"
     const val OWNER_HOME = "home/owner"

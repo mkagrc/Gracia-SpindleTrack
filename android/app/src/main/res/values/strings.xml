@@ -1,3 +1,78 @@
 <resources>
     <string name="app_name">SpindleTrack</string>
+    <string name="brand_spindle">Spindle</string>
+    <string name="brand_track">Track</string>
+    <string name="brand_tagline">Laundry operations</string>
+    <string name="emblem_content_description">SpindleTrack logo</string>
+
+    <!-- Common -->
+    <string name="navigate_back">Back</string>
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+    <string name="cancel_button">Cancel</string>
+    <string name="retry_button">Retry</string>
+    <string name="not_set">Not set</string>
+
+    <!-- Sign in -->
+    <string name="sign_in_subtitle">Sign in to your account</string>
+    <string name="email_label">Email</string>
+    <string name="email_placeholder">you@example.com</string>
+    <string name="password_label">Password</string>
+    <string name="forgot_password_link">Forgot password?</string>
+    <string name="sign_in_button">Sign in</string>
+    <string name="new_to_spindletrack">New to SpindleTrack?</string>
+    <string name="create_account_link">Create account</string>
+    <string name="verification_needed_hint">Please verify your email first.</string>
+    <string name="resend_verification_button">Resend verification email</string>
+    <string name="resend_verification_cooldown">Resend verification email (%1$ds)</string>
+    <string name="verification_sent_for_email">Verification email sent to %1$s. Verify, then sign in.</string>
+
+    <!-- Create account -->
+    <string name="create_account_title">Create account</string>
+    <string name="create_account_subtitle">New accounts start as customers. Verify your email before signing in.</string>
+    <string name="section_personal_details">Personal details</string>
+    <string name="full_name_label">Full name</string>
+    <string name="full_name_placeholder">e.g. Maria Santos</string>
+    <string name="mobile_label">Mobile number</string>
+    <string name="mobile_placeholder">09171234567</string>
+    <string name="section_address">Address</string>
+    <string name="street_label">Street / Barangay</string>
+    <string name="street_placeholder">e.g. 12 Mabini St, Brgy. Poblacion</string>
+    <string name="municipality_label">Municipality / City</string>
+    <string name="municipality_placeholder">e.g. Consolacion</string>
+    <string name="province_label">Province</string>
+    <string name="province_placeholder">e.g. Cebu</string>
+    <string name="section_security">Security</string>
+    <string name="confirm_password_label">Confirm password</string>
+    <string name="create_account_button">Create account</string>
+    <string name="already_have_account">Already have an account?</string>
+    <string name="sign_in_link">Sign in</string>
+
+    <!-- Forgot password -->
+    <string name="forgot_password_title">Forgot password</string>
+    <string name="forgot_password_heading">Reset your password</string>
+    <string name="forgot_password_subtitle">Enter your email address and we will send a password reset link.</string>
+    <string name="send_reset_link">Send reset link</string>
+    <string name="send_reset_link_cooldown">Send reset link (%1$ds)</string>
+    <string name="reset_link_sent_message">If an account exists, a reset link was sent</string>
+    <string name="back_to_sign_in">Back to sign in</string>
+
+    <!-- Customer shell -->
+    <string name="tab_orders">Orders</string>
+    <string name="tab_shops">Shops</string>
+    <string name="tab_profile">Profile</string>
+    <string name="orders_empty_title">Orders will appear here</string>
+    <string name="orders_empty_subtitle">Your active and past laundry orders will show up here once you place one.</string>
+    <string name="shops_empty_title">Shop directory coming soon</string>
+    <string name="shops_empty_subtitle">Soon you can browse nearby laundry shops and services right from this tab.</string>
+
+    <!-- Customer profile -->
+    <string name="profile_loading">Loading your profile…</string>
+    <string name="profile_error_title">Could not load your profile</string>
+    <string name="profile_email_label">Email</string>
+    <string name="profile_mobile_label">Mobile number</string>
+    <string name="profile_address_label">Address</string>
+    <string name="sign_out_button">Sign out</string>
+    <string name="sign_out_dialog_title">Sign out?</string>
+    <string name="sign_out_dialog_message">You will need to sign in again to access your SpindleTrack account.</string>
 </resources>

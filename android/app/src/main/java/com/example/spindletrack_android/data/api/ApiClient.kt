@@ -10,7 +10,7 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.util.concurrent.TimeUnit
 
 object ApiClient {
-    fun createAuthApi(firebaseAuth: FirebaseAuth): AuthApi {
+    fun createRetrofit(firebaseAuth: FirebaseAuth): Retrofit {
         val logging = HttpLoggingInterceptor().apply {
             level = if (BuildConfig.DEBUG) {
                 HttpLoggingInterceptor.Level.BASIC
@@ -27,12 +27,16 @@ object ApiClient {
             .writeTimeout(20, TimeUnit.SECONDS)
             .build()
 
-        val retrofit = Retrofit.Builder()
+        return Retrofit.Builder()
             .baseUrl(ApiConfig.baseUrl)
             .client(client)
             .addConverterFactory(SessionJson.json.asConverterFactory("application/json".toMediaType()))
             .build()
-
-        return retrofit.create(AuthApi::class.java)
     }
+
+    fun createAuthApi(firebaseAuth: FirebaseAuth): AuthApi =
+        createRetrofit(firebaseAuth).create(AuthApi::class.java)
+
+    fun createProfileApi(firebaseAuth: FirebaseAuth): ProfileApi =
+        createRetrofit(firebaseAuth).create(ProfileApi::class.java)
 }
