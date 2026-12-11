@@ -175,6 +175,23 @@
     <string name="track_order_auto_refresh_hint">Status refreshes automatically every 10 seconds while this screen is open.</string>
     <string name="track_another_order">Track another order</string>
 
+    <!-- Checkout draft -->
+    <string name="checkout_request_eyebrow">Checkout request</string>
+    <string name="checkout_prepared_by">Prepared by %1$s</string>
+    <string name="checkout_staff_fallback">shop staff</string>
+    <string name="checkout_total">Total</string>
+    <string name="checkout_notes">Note from shop: %1$s</string>
+    <string name="checkout_pay_by">Pay by %1$s — ask the shop for a new checkout if it expires.</string>
+    <string name="checkout_service_line">%1$s · × %2$s</string>
+    <string name="checkout_decline">Decline</string>
+    <string name="checkout_go_to_orders">Go to My orders</string>
+    <string name="checkout_status_awaiting_title">Waiting for your payment</string>
+    <string name="checkout_status_awaiting_detail">The shop prepared this checkout. Review the order and pay with PayPal to confirm it.</string>
+    <string name="checkout_status_pending_title">PayPal payment in progress</string>
+    <string name="checkout_status_pending_detail">Complete the approval in PayPal. If you already paid, refresh the status with the button below.</string>
+    <string name="checkout_status_paid_title">Payment received</string>
+    <string name="checkout_status_paid_detail">The shop will create your order shortly. We will open it automatically as soon as it exists.</string>
+
     <!-- Customer profile -->
     <string name="profile_loading">Loading your profile…</string>
     <string name="profile_error_title">Could not load your profile</string>

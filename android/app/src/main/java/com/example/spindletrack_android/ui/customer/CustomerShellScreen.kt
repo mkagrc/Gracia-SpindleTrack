@@ -38,34 +38,45 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.spindletrack_android.R
 import com.example.spindletrack_android.auth.AuthRepository
 import com.example.spindletrack_android.data.api.ProfileResponse
+import com.example.spindletrack_android.ui.checkout.CheckoutDraftSheet
+import com.example.spindletrack_android.ui.checkout.CheckoutDraftViewModel
 import com.example.spindletrack_android.ui.components.SpindleTrackCard
 import com.example.spindletrack_android.ui.components.SpindleTrackTopBarBrand
 import com.example.spindletrack_android.ui.components.StatusPill
 import com.example.spindletrack_android.ui.orders.CustomerOrdersTab
 import com.example.spindletrack_android.ui.orders.CustomerOrdersViewModel
+import com.example.spindletrack_android.ui.orders.PayPalCheckoutDialog
 import com.example.spindletrack_android.ui.theme.BrandBlue
 import com.example.spindletrack_android.ui.theme.BrandBlueLight
 import com.example.spindletrack_android.ui.theme.BrandNavy
@@ -99,6 +110,7 @@ fun CustomerShellScreen(
     customerFullName: String,
     repository: AuthRepository,
     firebaseDatabase: FirebaseDatabase,
+    customerUid: String?,
     onOrderClick: (orderId: String) -> Unit,
     onTrackOrderClick: () -> Unit,
     onSignOut: () -> Unit,
@@ -115,15 +127,56 @@ fun CustomerShellScreen(
             repository = repository,
             onUnauthorized = onSessionExpired
         )
+    ),
+    checkoutDraftViewModel: CheckoutDraftViewModel = viewModel(
+        factory = CheckoutDraftViewModel.provideFactory(
+            repository = repository,
+            firebaseDatabase = firebaseDatabase,
+            customerUid = customerUid,
+            onUnauthorized = onSessionExpired
+        )
     )
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(CustomerTab.ORDERS) }
     val saveableStateHolder = rememberSaveableStateHolder()
     val profileUiState by profileViewModel.uiState.collectAsState()
+    val checkoutState by checkoutDraftViewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, checkoutDraftViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                checkoutDraftViewModel.onForeground()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(checkoutState.notice) {
+        val notice = checkoutState.notice ?: return@LaunchedEffect
+        checkoutDraftViewModel.consumeNotice()
+        snackbarHostState.showSnackbar(notice)
+    }
+
+    LaunchedEffect(checkoutState.orderToOpen) {
+        val orderId = checkoutState.orderToOpen ?: return@LaunchedEffect
+        checkoutDraftViewModel.consumeOrderToOpen()
+        selectedTab = CustomerTab.ORDERS
+        onOrderClick(orderId)
+    }
+
+    LaunchedEffect(checkoutState.ordersRefreshSignal) {
+        if (checkoutState.ordersRefreshSignal > 0) {
+            ordersViewModel.refresh()
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Column {
                 TopAppBar(
@@ -203,6 +256,28 @@ fun CustomerShellScreen(
                 }
             }
         }
+    }
+
+    if (checkoutState.sheetVisible && checkoutState.draft != null && checkoutState.paypalCheckoutUrl == null) {
+        CheckoutDraftSheet(
+            state = checkoutState,
+            onPay = checkoutDraftViewModel::startPayPal,
+            onSync = checkoutDraftViewModel::syncPayment,
+            onDecline = checkoutDraftViewModel::decline,
+            onGoToOrders = {
+                checkoutDraftViewModel.closeSheet()
+                selectedTab = CustomerTab.ORDERS
+            },
+            onDismiss = checkoutDraftViewModel::closeSheet
+        )
+    }
+
+    checkoutState.paypalCheckoutUrl?.let { checkoutUrl ->
+        PayPalCheckoutDialog(
+            url = checkoutUrl,
+            onRedirect = checkoutDraftViewModel::handlePayPalRedirect,
+            onDismiss = checkoutDraftViewModel::onPayPalDialogClosed
+        )
     }
 }
 

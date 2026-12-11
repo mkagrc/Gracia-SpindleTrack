@@ -13,6 +13,7 @@ class ApiServices(
     val authApi: AuthApi,
     val profileApi: ProfileApi,
     val customerOrdersApi: CustomerOrdersApi,
+    val checkoutDraftsApi: CheckoutDraftsApi,
     val publicOrdersApi: PublicOrdersApi,
     private val tokenInterceptor: AuthTokenInterceptor,
     private val okHttpClient: OkHttpClient
@@ -52,6 +53,7 @@ object ApiClient {
             authApi = retrofit.create(AuthApi::class.java),
             profileApi = retrofit.create(ProfileApi::class.java),
             customerOrdersApi = retrofit.create(CustomerOrdersApi::class.java),
+            checkoutDraftsApi = retrofit.create(CheckoutDraftsApi::class.java),
             publicOrdersApi = retrofit.create(PublicOrdersApi::class.java),
             tokenInterceptor = tokenInterceptor,
             okHttpClient = client

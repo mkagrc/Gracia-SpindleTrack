@@ -311,6 +311,7 @@ class AuthViewModel(
                     authApi = services.authApi,
                     profileApi = services.profileApi,
                     customerOrdersApi = services.customerOrdersApi,
+                    checkoutDraftsApi = services.checkoutDraftsApi,
                     pendingProfileApplier = applier,
                     firebaseDatabase = firebaseDatabase,
                     onClearNetworkAuth = services::clearAuthState
