@@ -105,6 +105,11 @@ class ShopOrderBillingTypeTest {
             when(storedRef.collection("priceLog")).thenReturn(priceLogCol);
             when(priceLogCol.get()).thenReturn(ApiFutures.immediateFuture(priceLogSnap));
             when(priceLogSnap.getDocuments()).thenReturn(List.of());
+            CollectionReference auditCol = mock(CollectionReference.class);
+            QuerySnapshot auditSnap = mock(QuerySnapshot.class);
+            when(storedRef.collection("auditLog")).thenReturn(auditCol);
+            when(auditCol.get()).thenReturn(ApiFutures.immediateFuture(auditSnap));
+            when(auditSnap.getDocuments()).thenReturn(List.of());
             stubHistoryAndPayments(f, "shop-A", "order-id-new");
 
             ShopOrderService.OrderDetail staffDetail = service.get(f.staff(), "order-id-new");

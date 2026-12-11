@@ -57,6 +57,7 @@ public class ShopOrderService {
     private static final String COUNTERS = "orderCounters";
     private static final String HISTORY = "orderStageHistory";
     private static final String PRICE_LOG = "priceLog";
+    private static final String AUDIT_LOG = "auditLog";
     private static final String PAYMENTS = "payments";
     private static final int PAGE_SIZE = 20;
     private static final int HISTORY_ROW_LIMIT = 50;
@@ -112,6 +113,18 @@ public class ShopOrderService {
         }
     }
     public record PriceChangeRequest(@NotNull(message = "Total price is required.") @DecimalMin(value = "0.0", message = "Total price cannot be negative.") @Digits(integer = 6, fraction = 2, message = "Total price must be no more than 999999.99 with at most 2 decimal places.") BigDecimal totalPrice) {}
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record UpdateOrderRequest(@NotBlank(message = "Customer name is required.") @Size(max = 120, message = "Customer name must be 120 characters or fewer.") String customerName,
+            @NotBlank(message = "Customer mobile number is required.") @Size(max = 32, message = "Customer mobile number is too long.") String mobile,
+            @NotBlank(message = "Choose a service.") String serviceId,
+            @JsonAlias("kilos") @NotNull(message = "Quantity is required.") @DecimalMin(value = "0.0", inclusive = false, message = "Quantity must be greater than zero.") @Digits(integer = 3, fraction = 2, message = "Quantity must be no more than 999.99 with at most 2 decimal places.") BigDecimal quantity,
+            @DecimalMin(value = "0.0", inclusive = false, message = "Actual weight must be greater than zero.") @Digits(integer = 3, fraction = 2, message = "Actual weight must be no more than 999.99 with at most 2 decimal places.") BigDecimal actualWeightKg,
+            @Size(max = 20, message = "An order can contain at most 20 add-on rows.") List<@Valid AddOnSelection> addOns,
+            @Size(max = 1000, message = "Notes must be 1000 characters or fewer.") String notes) {}
+    public record DeleteOrderRequest(@Size(max = 300, message = "The deletion reason must be 300 characters or fewer.") String reason) {}
+    public record OrderAuditChange(String field, String previousValue, String newValue) {}
+    public record OrderAuditEntry(String id, String action, String changedByUid, String changedByName,
+            Instant changedAt, String reason, List<OrderAuditChange> changes) {}
     public record ExpectedStageRequest(@NotBlank(message = "The current stage is required.") String expectedStage,
             @NotBlank(message = "A client request UUID is required.") String clientRequestId) {}
     public record PaymentLinkRequest(@NotBlank(message = "A client request UUID is required.") String clientRequestId) {}
@@ -182,9 +195,13 @@ public class ShopOrderService {
             BigDecimal actualWeightKg, BigDecimal billedWeightKg, List<OrderAddOnLine> addOns, BigDecimal serviceSubtotal,
             BigDecimal addOnsSubtotal, BigDecimal total, String paymentMethod, String paymentTiming,
             String paymentStatus, Instant paidAt) {}
-    public record OrderDetail(OrderSummary order, List<StageHistory> history, List<PriceHistory> priceLog, Invoice invoice) {
+    public record OrderDetail(OrderSummary order, List<StageHistory> history, List<PriceHistory> priceLog,
+            List<OrderAuditEntry> audit, Invoice invoice) {
+        public OrderDetail(OrderSummary order, List<StageHistory> history, List<PriceHistory> priceLog, Invoice invoice) {
+            this(order, history, priceLog, List.of(), invoice);
+        }
         public OrderDetail(OrderSummary order, List<StageHistory> history, List<PriceHistory> priceLog) {
-            this(order, history, priceLog, null);
+            this(order, history, priceLog, List.of(), null);
         }
     }
     public record OrdersPage(List<OrderSummary> content, int number, int size, long totalElements, int totalPages) {}
@@ -242,7 +259,9 @@ public class ShopOrderService {
         Firestore db = firebase.firestore();
         QuerySnapshot rows = FirestoreSupport.await(db.collection(ORDERS).whereEqualTo("customerUserId", userId).get());
         List<CustomerOrderSummary> matches = new ArrayList<>();
-        for (DocumentSnapshot row : rows.getDocuments()) matches.add(customerSummary(db, row));
+        for (DocumentSnapshot row : rows.getDocuments()) {
+            if (!isDeleted(row)) matches.add(customerSummary(db, row));
+        }
         matches.sort(Comparator.comparing(CustomerOrderSummary::createdAt, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(CustomerOrderSummary::id));
         int from = (int) Math.min((long) page * PAGE_SIZE, matches.size());
@@ -257,7 +276,7 @@ public class ShopOrderService {
         String id = requireId(orderId);
         Firestore db = firebase.firestore();
         DocumentSnapshot order = FirestoreSupport.await(db.collection(ORDERS).document(id).get());
-        if (!order.exists() || !userId.equals(order.getString("customerUserId")))
+        if (!order.exists() || isDeleted(order) || !userId.equals(order.getString("customerUserId")))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found.");
         String shopId = order.getString("shopId");
         DocumentSnapshot shop = shopId == null || shopId.isBlank() ? null
@@ -298,6 +317,7 @@ public class ShopOrderService {
         String needle = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         List<OrderSummary> matches = new ArrayList<>();
         for (DocumentSnapshot snapshot : query.getDocuments()) {
+            if (isDeleted(snapshot)) continue;
             OrderSummary order = mapOrder(snapshot);
             if (stage != null && order.stage() != stage) continue;
             if (!needle.isEmpty() && !order.orderCode().toLowerCase(Locale.ROOT).contains(needle)
@@ -320,7 +340,7 @@ public class ShopOrderService {
         requireActiveShop(FirestoreSupport.await(db.collection(SHOPS).document(shopId).get()));
         DocumentReference orderRef = db.collection(ORDERS).document(id);
         DocumentSnapshot snapshot = FirestoreSupport.await(orderRef.get());
-        requireOwned(snapshot, shopId);
+        requireVisible(snapshot, shopId);
         QuerySnapshot historyRows = FirestoreSupport.await(db.collection(HISTORY)
                 .whereEqualTo("shopId", shopId).whereEqualTo("orderId", id)
                 .orderBy("changedAt", Query.Direction.DESCENDING).limit(HISTORY_ROW_LIMIT).get());
@@ -333,11 +353,17 @@ public class ShopOrderService {
         for (DocumentSnapshot row : priceRows.getDocuments()) prices.add(mapPriceHistory(row));
         prices.sort(Comparator.comparing(PriceHistory::changedAt, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(PriceHistory::id));
+        QuerySnapshot auditRows = FirestoreSupport.await(orderRef.collection(AUDIT_LOG).get());
+        List<OrderAuditEntry> audits = new ArrayList<>();
+        for (DocumentSnapshot row : auditRows.getDocuments()) audits.add(mapAudit(row));
+        audits.sort(Comparator.comparing(OrderAuditEntry::changedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(OrderAuditEntry::id, Comparator.reverseOrder()));
         DocumentSnapshot shopSnapshot = FirestoreSupport.await(db.collection(SHOPS).document(shopId).get());
         requireActiveShop(shopSnapshot);
         OrderSummary order = mapOrder(snapshot);
         ensureOrderStatus(order);
-        return new OrderDetail(order, List.copyOf(history), List.copyOf(prices), invoice(snapshot, shopSnapshot));
+        return new OrderDetail(order, List.copyOf(history), List.copyOf(prices), List.copyOf(audits),
+                invoice(snapshot, shopSnapshot));
     }
 
     public OrderSummary create(FirebasePrincipal principal, CreateOrderRequest request) {
@@ -554,7 +580,7 @@ public class ShopOrderService {
             DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop));
             DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
             requireActiveShop(shopSnapshot);
-            requireOwned(current, shopId);
+            requireVisible(current, shopId);
             if (isPaymentLocked(current)) throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Cancel the pending payment link or record its payment before changing the price.");
             BigDecimal previousPrice = orderPrice(current);
@@ -566,6 +592,199 @@ public class ShopOrderService {
         });
         mirrorOrderStatus(updated);
         return updated;
+    }
+
+    public OrderSummary updateOrder(FirebasePrincipal principal, String orderId, UpdateOrderRequest request) {
+        requireRole(principal, "STAFF");
+        String shopId = requireShop(principal.shopId());
+        String id = requireId(orderId);
+        if (request == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Order details are required.");
+        String customerName = request.customerName() == null ? "" : request.customerName().trim();
+        if (customerName.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Customer name is required.");
+        String mobile = normalizeMobile(request.mobile());
+        if (mobile.length() < 7 || mobile.length() > 15)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid mobile number with 7 to 15 digits.");
+        String serviceId = requireId(request.serviceId());
+        BigDecimal quantity = validateKilos(request.quantity());
+        BigDecimal actualWeightKg = validateActualWeight(request.actualWeightKg());
+        List<AddOnSelection> requestedAddOns = request.addOns() == null ? List.of() : new ArrayList<>(request.addOns());
+        validateAddOnSelections(requestedAddOns);
+        String notes = request.notes() == null ? "" : request.notes().trim();
+        Firestore db = firebase.firestore();
+        DocumentReference shop = db.collection(SHOPS).document(shopId);
+        DocumentReference order = db.collection(ORDERS).document(id);
+        DocumentReference service = db.collection(SERVICES).document(serviceId);
+        DocumentReference priceHistory = order.collection(PRICE_LOG).document();
+        DocumentReference audit = order.collection(AUDIT_LOG).document();
+        String changedByUid = principal.uid();
+        String changedByName = displayName(principal);
+        OrderSummary updated = FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop));
+            DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
+            requireActiveShop(shopSnapshot);
+            requireVisible(current, shopId);
+            requireOrderMutable(current);
+            DocumentSnapshot serviceSnapshot = FirestoreSupport.await(tx.get(service));
+            requireActiveService(serviceSnapshot, shopId);
+            if ((serviceSnapshot.getString("billingType") == null || serviceSnapshot.getString("billingType").isBlank())
+                    && (serviceSnapshot.getString("unit") == null || serviceSnapshot.getString("unit").isBlank()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The selected service has no billing unit. Update the service before saving the order.");
+            String billingType = OrderPricing.billingType(serviceSnapshot.getString("billingType"), serviceSnapshot.getString("unit"));
+            if (!List.of("PER_KG", "PER_LOAD", "PER_PIECE", "FLAT").contains(billingType))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The selected service has an unsupported billing type.");
+            OrderPricing.validateQuantity(billingType, quantity);
+            if (actualWeightKg != null && !"PER_LOAD".equals(billingType))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Actual weight is only available for per-load services.");
+            BigDecimal serviceUnitPrice = requireCatalogPrice(serviceSnapshot.get("pricePerUnit"), "Service");
+            BigDecimal capacityKg = OrderPricing.decimal(serviceSnapshot.get("capacityKg"));
+            BigDecimal minimumKg = OrderPricing.decimal(serviceSnapshot.get("minimumKg"));
+            if (capacityKg != null && (capacityKg.compareTo(BigDecimal.ZERO) <= 0 || capacityKg.compareTo(MAX_KILOS) > 0 || capacityKg.scale() > 2))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The selected service has an invalid load capacity.");
+            if (minimumKg != null && (minimumKg.compareTo(BigDecimal.ZERO) <= 0 || minimumKg.compareTo(MAX_KILOS) > 0 || minimumKg.scale() > 2))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The selected service has an invalid minimum weight.");
+            if (!"PER_KG".equals(billingType)) minimumKg = null;
+            if (actualWeightKg != null && capacityKg != null
+                    && actualWeightKg.compareTo(capacityKg.multiply(quantity)) > 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Actual weight exceeds the selected service's combined load capacity.");
+            String unit = OrderPricing.unit(billingType);
+            BigDecimal serviceSubtotal = OrderPricing.serviceSubtotal(billingType, serviceUnitPrice, quantity, minimumKg);
+            Map<String, Integer> previousAddOns = addOnCounts(current.get("addOns"));
+            Map<String, Integer> requestedCounts = new HashMap<>();
+            for (AddOnSelection selection : requestedAddOns) requestedCounts.merge(selection.addOnId(), selection.quantity(), Integer::sum);
+            java.util.Set<String> addOnIds = new java.util.LinkedHashSet<>(previousAddOns.keySet());
+            addOnIds.addAll(requestedCounts.keySet());
+            Map<String, DocumentReference> addOnReferences = new HashMap<>();
+            Map<String, DocumentSnapshot> addOnSnapshots = new HashMap<>();
+            for (String addOnId : addOnIds) {
+                DocumentReference addOnRef = db.collection("addOns").document(addOnId);
+                addOnReferences.put(addOnId, addOnRef);
+                addOnSnapshots.put(addOnId, FirestoreSupport.await(tx.get(addOnRef)));
+            }
+            List<OrderAddOnLine> addOnLines = new ArrayList<>();
+            List<Map<String, Object>> addOnValues = new ArrayList<>();
+            BigDecimal addOnsSubtotal = BigDecimal.ZERO.setScale(2);
+            for (AddOnSelection selected : requestedAddOns) {
+                DocumentSnapshot addOnSnapshot = addOnSnapshots.get(selected.addOnId());
+                requireActiveAddOn(addOnSnapshot, shopId);
+                ShopAddOnCatalog.AddOn addOn = ShopAddOnCatalog.map(addOnSnapshot);
+                BigDecimal addOnPrice = OrderPricing.money(addOn.addOnPrice());
+                BigDecimal lineTotal = OrderPricing.lineTotal(addOnPrice, BigDecimal.valueOf(selected.quantity()));
+                addOnLines.add(new OrderAddOnLine(addOn.id(), addOn.itemName(), addOn.unit(), addOnPrice,
+                        selected.quantity(), lineTotal));
+                Map<String, Object> line = new HashMap<>();
+                line.put("id", addOn.id()); line.put("name", addOn.itemName()); line.put("unit", addOn.unit());
+                line.put("unitPrice", addOnPrice.doubleValue()); line.put("quantity", selected.quantity());
+                line.put("lineTotal", lineTotal.doubleValue());
+                line.put("trackStock", addOn.trackStock()); line.put("stockDeductionPerUnit", addOn.stockDeductionPerUnit());
+                addOnValues.add(line);
+                addOnsSubtotal = addOnsSubtotal.add(lineTotal).setScale(2, RoundingMode.HALF_UP);
+            }
+            Map<String, Integer> stockUpdates = new HashMap<>();
+            for (String addOnId : addOnIds) {
+                DocumentSnapshot addOnSnapshot = addOnSnapshots.get(addOnId);
+                if (addOnSnapshot == null || !addOnSnapshot.exists()) continue;
+                ShopAddOnCatalog.AddOn addOn = ShopAddOnCatalog.map(addOnSnapshot);
+                if (!addOn.trackStock()) continue;
+                if (addOn.stockOnHand() == null || addOn.stockOnHand() < 0) {
+                    if (requestedCounts.containsKey(addOnId))
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Stock tracking is enabled but stock is unavailable for " + addOn.itemName() + ".");
+                    continue;
+                }
+                long previousDeduction = (long) addOn.stockDeductionPerUnit() * previousAddOns.getOrDefault(addOnId, 0);
+                long nextDeduction = (long) addOn.stockDeductionPerUnit() * requestedCounts.getOrDefault(addOnId, 0);
+                long available = addOn.stockOnHand() + previousDeduction - nextDeduction;
+                if (available < 0)
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Insufficient stock for " + addOn.itemName()
+                            + ". Available: " + (addOn.stockOnHand() + previousDeduction) + ".");
+                if (previousDeduction != nextDeduction) stockUpdates.put(addOnId, Math.toIntExact(available));
+            }
+            BigDecimal total = serviceSubtotal.add(addOnsSubtotal).setScale(2, RoundingMode.HALF_UP);
+            if (total.compareTo(MAX_PRICE) > 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Computed order total exceeds PHP 999999.99.");
+            OrderSummary previous = mapOrder(current);
+            BigDecimal previousTotal = previous.totalPrice();
+            String serviceName = serviceSnapshot.getString("name");
+            Map<String, Object> serviceValues = new HashMap<>();
+            serviceValues.put("id", serviceId); serviceValues.put("name", serviceName);
+            serviceValues.put("category", first(serviceSnapshot.getString("category"), "Other"));
+            serviceValues.put("billingType", billingType); serviceValues.put("unitPrice", serviceUnitPrice.doubleValue());
+            serviceValues.put("capacityKg", capacityKg == null ? null : capacityKg.doubleValue());
+            serviceValues.put("minimumKg", minimumKg == null ? null : minimumKg.doubleValue());
+            serviceValues.put("notes", first(serviceSnapshot.getString("notes"), ""));
+            Map<String, Object> changes = new HashMap<>();
+            changes.put("customerName", customerName);
+            changes.put("mobile", mobile);
+            changes.put("serviceId", serviceId);
+            changes.put("serviceName", serviceName);
+            changes.put("service", serviceValues);
+            changes.put("quantity", quantity.doubleValue());
+            changes.put("quantityUnit", unit);
+            changes.put("unit", unit);
+            changes.put("kilos", "PER_KG".equals(billingType)
+                    ? quantity.doubleValue() : com.google.cloud.firestore.FieldValue.delete());
+            changes.put("actualWeightKg", actualWeightKg == null
+                    ? com.google.cloud.firestore.FieldValue.delete() : actualWeightKg.doubleValue());
+            changes.put("billedWeightKg", "PER_KG".equals(billingType) && minimumKg != null && minimumKg.compareTo(quantity) > 0
+                    ? minimumKg.doubleValue() : com.google.cloud.firestore.FieldValue.delete());
+            changes.put("addOns", List.copyOf(addOnValues));
+            changes.put("serviceSubtotal", serviceSubtotal.doubleValue());
+            changes.put("addOnsSubtotal", addOnsSubtotal.doubleValue());
+            changes.put("total", total.doubleValue());
+            changes.put("totalPriceCentavos", Money.toCentavos(total));
+            changes.put("totalPrice", com.google.cloud.firestore.FieldValue.delete());
+            changes.put("notes", notes);
+            changes.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            for (Map.Entry<String, Integer> stock : stockUpdates.entrySet())
+                tx.update(addOnReferences.get(stock.getKey()), Map.of("stockOnHand", stock.getValue(),
+                        "updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp()));
+            tx.update(order, changes);
+            if (previousTotal == null || previousTotal.compareTo(total) != 0)
+                tx.create(priceHistory, priceHistoryValues(previousTotal, total, changedByUid, changedByName));
+            tx.create(audit, auditValues("EDIT", changedByUid, changedByName, "",
+                    auditChanges(previous, customerName, mobile, serviceId, serviceName, unit, quantity,
+                            actualWeightKg, addOnSummary(current.get("addOns")), addOnSummary(addOnValues), notes, total)));
+            return new OrderSummary(previous.id(), previous.shopId(), previous.orderCode(), customerName, mobile,
+                    previous.customerUserId(), serviceId, serviceName, quantity, total, notes, previous.stage(),
+                    previous.createdAt(), previous.createdBy(), previous.paymentStatus(), previous.paymentMethod(),
+                    previous.paidAt(), previous.paidByUid(), previous.paidByName(), previous.paymentLinkId(),
+                    previous.paymentLinkUrl(), previous.paymentAmountCentavos(), previous.paymentOrderIdReference(),
+                    unit, previous.paymentMethodPreference(), previous.paymentTiming(), billingType, actualWeightKg);
+        });
+        mirrorOrderStatus(updated);
+        return updated;
+    }
+
+    public OrderSummary deleteOrder(FirebasePrincipal principal, String orderId, DeleteOrderRequest request) {
+        requireRole(principal, "STAFF");
+        String shopId = requireShop(principal.shopId());
+        String id = requireId(orderId);
+        String reason = request == null || request.reason() == null ? "" : request.reason().trim();
+        if (reason.length() > 300)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The deletion reason must be 300 characters or fewer.");
+        Firestore db = firebase.firestore();
+        DocumentReference shop = db.collection(SHOPS).document(shopId);
+        DocumentReference order = db.collection(ORDERS).document(id);
+        DocumentReference audit = order.collection(AUDIT_LOG).document();
+        String changedByUid = principal.uid();
+        String changedByName = displayName(principal);
+        OrderSummary deleted = FirestoreSupport.transact(db, tx -> {
+            DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop));
+            DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
+            requireActiveShop(shopSnapshot);
+            requireVisible(current, shopId);
+            requireOrderMutable(current);
+            Map<String, Object> values = new HashMap<>();
+            values.put("deletedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            values.put("deletedBy", changedByUid);
+            values.put("deletedByName", changedByName);
+            values.put("deletionReason", reason);
+            values.put("updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+            tx.update(order, values);
+            tx.create(audit, auditValues("DELETE", changedByUid, changedByName, reason, List.of()));
+            return mapOrder(current);
+        });
+        removeOrderStatus(id);
+        return deleted;
     }
 
     public OrderSummary recordCashPayment(FirebasePrincipal principal, String orderId) {
@@ -580,7 +799,7 @@ public class ShopOrderService {
         String paidByName = displayName(principal);
         Instant paidAt = Instant.now();
         DocumentSnapshot before = FirestoreSupport.await(order.get());
-        requireOwned(before, shopId);
+        requireVisible(before, shopId);
         requireActiveShop(FirestoreSupport.await(shop.get()));
         if (isPaid(before)) {
             if ("CASH".equals(before.getString("paymentMethod"))) return mapOrder(before);
@@ -595,7 +814,7 @@ public class ShopOrderService {
             DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
             DocumentSnapshot existingCashPayment = FirestoreSupport.await(tx.get(paymentRef));
             requireActiveShop(shopSnapshot);
-            requireOwned(current, shopId);
+            requireVisible(current, shopId);
             if (isPaid(current)) {
                 if ("CASH".equals(current.getString("paymentMethod"))) return mapOrder(current);
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This order is already paid.");
@@ -1073,14 +1292,13 @@ public class ShopOrderService {
 
     private static void verifyOrderAccess(
             DocumentSnapshot order, PayPalCallerScope scope, String expectedShopId, String expectedCustomerUserId) {
+        if (!order.exists() || isDeleted(order)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found.");
         if (scope == PayPalCallerScope.STAFF) {
             requireOwned(order, expectedShopId);
         } else if (scope == PayPalCallerScope.CUSTOMER) {
-            if (!order.exists() || !expectedCustomerUserId.equals(order.getString("customerUserId"))) {
+            if (!expectedCustomerUserId.equals(order.getString("customerUserId"))) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found.");
             }
-        } else if (!order.exists()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found.");
         }
     }
 
@@ -1100,13 +1318,13 @@ public class ShopOrderService {
         String shopId = requireShop(principal.shopId()); String id = requireId(orderId);
         Firestore db = firebase.firestore(); DocumentReference shop = db.collection(SHOPS).document(shopId);
         DocumentReference order = db.collection(ORDERS).document(id);
-        DocumentSnapshot before = FirestoreSupport.await(order.get()); requireOwned(before, shopId);
+        DocumentSnapshot before = FirestoreSupport.await(order.get()); requireVisible(before, shopId);
         if (!"PENDING".equals(paymentStatus(before))) throw new ResponseStatusException(HttpStatus.CONFLICT, "This order has no pending online payment to cancel.");
         String linkId = firstNonBlank(before.getString("paypalOrderId"), before.getString("paymentLinkId"));
         String recordId = before.getString("paymentRecordId");
         OrderSummary cancelled = FirestoreSupport.transact(db, tx -> {
             DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop)); DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
-            requireActiveShop(shopSnapshot); requireOwned(current, shopId);
+            requireActiveShop(shopSnapshot); requireVisible(current, shopId);
             String currentLinkId = firstNonBlank(current.getString("paypalOrderId"), current.getString("paymentLinkId"));
             if (!"PENDING".equals(paymentStatus(current)) || !java.util.Objects.equals(linkId, currentLinkId))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The pending online payment changed before cancellation. Refresh the order.");
@@ -1140,7 +1358,7 @@ public class ShopOrderService {
             DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
             DocumentSnapshot requestSnapshot = requestKey == null ? null : FirestoreSupport.await(tx.get(requestKey));
             requireActiveShop(shopSnapshot);
-            requireOwned(current, shopId);
+            requireVisible(current, shopId);
             if (requestSnapshot != null && requestSnapshot.exists()) {
                 if (!expected.name().equals(requestSnapshot.getString("expectedStage")))
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "This client request UUID was already used for a different stage transition.");
@@ -1188,7 +1406,7 @@ public class ShopOrderService {
         requireRole(principal, "STAFF");
         String shopId = requireShop(principal.shopId());
         DocumentSnapshot current = FirestoreSupport.await(firebase.firestore().collection(ORDERS).document(requireId(orderId)).get());
-        requireOwned(current, shopId);
+        requireVisible(current, shopId);
         LaundryStage currentStage = parseStage(current.getString("stage"));
         if (currentStage == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "The order has an invalid stage and cannot be advanced.");
         return advance(principal, orderId, new ExpectedStageRequest(currentStage.name(), UUID.randomUUID().toString()));
@@ -1367,6 +1585,79 @@ public class ShopOrderService {
         return new PriceHistory(snapshot.getId(), Money.fromPriceLog(unit, snapshot.get("previousPrice")),
                 Money.fromPriceLog(unit, snapshot.get("newPrice")),
                 snapshot.getString("changedByUid"), snapshot.getString("changedByName"), instant(snapshot.get("changedAt")));
+    }
+    private static OrderAuditEntry mapAudit(DocumentSnapshot snapshot) {
+        List<OrderAuditChange> changes = new ArrayList<>();
+        Object raw = snapshot.get("changes");
+        if (raw instanceof List<?> rows) for (Object item : rows) {
+            if (!(item instanceof Map<?, ?> row)) continue;
+            changes.add(new OrderAuditChange(string(row.get("field")), string(row.get("previousValue")),
+                    string(row.get("newValue"))));
+        }
+        return new OrderAuditEntry(snapshot.getId(), snapshot.getString("action"), snapshot.getString("changedByUid"),
+                snapshot.getString("changedByName"), instant(snapshot.get("changedAt")), snapshot.getString("reason"),
+                List.copyOf(changes));
+    }
+    private static Map<String, Object> auditValues(String action, String uid, String name, String reason,
+            List<OrderAuditChange> changes) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (OrderAuditChange change : changes) {
+            Map<String, Object> row = new HashMap<>();
+            row.put("field", change.field()); row.put("previousValue", change.previousValue()); row.put("newValue", change.newValue());
+            rows.add(row);
+        }
+        Map<String, Object> values = new HashMap<>();
+        values.put("action", action); values.put("changedByUid", uid); values.put("changedByName", name);
+        values.put("changedAt", com.google.cloud.firestore.FieldValue.serverTimestamp());
+        values.put("reason", reason == null ? "" : reason); values.put("changes", rows);
+        return values;
+    }
+    private static List<OrderAuditChange> auditChanges(OrderSummary previous, String customerName, String mobile,
+            String serviceId, String serviceName, String unit, BigDecimal quantity, BigDecimal actualWeightKg,
+            String previousAddOns, String newAddOns, String notes, BigDecimal total) {
+        List<OrderAuditChange> changes = new ArrayList<>();
+        addAuditChange(changes, "customerName", previous.customerName(), customerName);
+        addAuditChange(changes, "mobile", previous.mobile(), mobile);
+        addAuditChange(changes, "service", previous.serviceId() + " (" + previous.serviceName() + ")",
+                serviceId + " (" + serviceName + ")");
+        addAuditChange(changes, "quantity", plain(previous.kilos()), plain(quantity));
+        addAuditChange(changes, "unit", previous.unit(), unit);
+        addAuditChange(changes, "actualWeightKg", plain(previous.actualWeightKg()), plain(actualWeightKg));
+        addAuditChange(changes, "addOns", previousAddOns, newAddOns);
+        addAuditChange(changes, "notes", previous.notes(), notes);
+        addAuditChange(changes, "totalPrice", plain(previous.totalPrice()), plain(total));
+        return List.copyOf(changes);
+    }
+    private static void addAuditChange(List<OrderAuditChange> changes, String field, String previousValue, String newValue) {
+        String before = previousValue == null ? "" : previousValue;
+        String after = newValue == null ? "" : newValue;
+        if (!before.equals(after)) changes.add(new OrderAuditChange(field, before, after));
+    }
+    private static String plain(BigDecimal value) { return value == null ? "" : value.toPlainString(); }
+    private static Map<String, Integer> addOnCounts(Object raw) {
+        Map<String, Integer> counts = new HashMap<>();
+        if (raw instanceof List<?> rows) for (Object item : rows) {
+            if (!(item instanceof Map<?, ?> row)) continue;
+            String id = string(row.get("id"));
+            Object rawQuantity = row.get("quantity");
+            int quantity = rawQuantity instanceof Number number ? number.intValue() : 0;
+            if (id != null && !id.isBlank() && quantity > 0) counts.merge(id, quantity, Integer::sum);
+        }
+        return counts;
+    }
+    private static String addOnSummary(Object raw) {
+        if (!(raw instanceof List<?> rows)) return "";
+        StringBuilder summary = new StringBuilder();
+        for (Object item : rows) {
+            if (!(item instanceof Map<?, ?> row)) continue;
+            String name = firstNonBlank(string(row.get("name")), string(row.get("id")));
+            Object rawQuantity = row.get("quantity");
+            int quantity = rawQuantity instanceof Number number ? number.intValue() : 0;
+            if (name.isBlank() || quantity <= 0) continue;
+            if (summary.length() > 0) summary.append(", ");
+            summary.append(name).append(" x").append(quantity);
+        }
+        return summary.toString();
     }
     private static OrderSummary replaceStage(OrderSummary order, LaundryStage stage) {
         return new OrderSummary(order.id(), order.shopId(), order.orderCode(), order.customerName(), order.mobile(), order.customerUserId(),
@@ -1634,6 +1925,31 @@ public class ShopOrderService {
     }
     private static void requireOwned(DocumentSnapshot order, String shopId) {
         if (!order.exists() || !shopId.equals(order.getString("shopId"))) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found in this shop.");
+    }
+    private static boolean isDeleted(DocumentSnapshot order) {
+        return order != null && order.get("deletedAt") != null;
+    }
+    private static void requireVisible(DocumentSnapshot order, String shopId) {
+        requireOwned(order, shopId);
+        if (isDeleted(order)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found in this shop.");
+    }
+    private static void requireOrderMutable(DocumentSnapshot order) {
+        if (LaundryStage.CLAIMED.name().equals(order.getString("stage")))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Claimed orders cannot be edited or deleted.");
+        String status = paymentStatus(order);
+        if ("PENDING".equals(status))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This order has a PayPal payment in progress. Cancel the payment link before changing or deleting the order.");
+        if ("PAID".equals(status))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Paid orders cannot be edited or deleted.");
+    }
+    private void removeOrderStatus(String orderId) {
+        if (orderStatusStore == null) return;
+        try {
+            orderStatusStore.remove(orderId);
+        } catch (RuntimeException exception) {
+            log.warn("Could not remove the live status node for order {}; the order was still deleted.", orderId, exception);
+        }
     }
     private static void requireActiveShop(DocumentSnapshot shop) {
         if (!shop.exists()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shop was not found.");

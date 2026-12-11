@@ -449,6 +449,11 @@ class ShopOrderPricingServiceTest {
         QuerySnapshot emptyPriceQs = mock(QuerySnapshot.class);
         when(f.priceLogCollection.get()).thenReturn(ApiFutures.immediateFuture(emptyPriceQs));
         when(emptyPriceQs.getDocuments()).thenReturn(List.of());
+        CollectionReference auditCollection = mock(CollectionReference.class);
+        QuerySnapshot emptyAuditQs = mock(QuerySnapshot.class);
+        when(f.order.collection("auditLog")).thenReturn(auditCollection);
+        when(auditCollection.get()).thenReturn(ApiFutures.immediateFuture(emptyAuditQs));
+        when(emptyAuditQs.getDocuments()).thenReturn(List.of());
 
         ShopOrderService.OrderDetail detail = new ShopOrderService(f.firebase).get(f.staff(), "order-A");
         assertEquals("PAYMONGO", detail.order().paymentMethod());

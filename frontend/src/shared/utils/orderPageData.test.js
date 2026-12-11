@@ -43,9 +43,21 @@ test('customer order detail accepts history and stageHistory payload variants wh
   assert.equal(detail.paymentHistory[0].method, 'CASH');
 });
 
+test('detail normalization keeps audit entries and their field changes for the edit history', () => {
+  const detail = normalizeOrderDetailResponse({
+    order: ORDER,
+    audit: [{ id: 'a1', action: 'EDIT', changedByName: '', reason: null, changes: [{ field: 'totalPrice', previousValue: '30.00', newValue: '45.00' }, null] }],
+  });
+  assert.equal(detail.audit.length, 1);
+  assert.equal(detail.audit[0].action, 'EDIT');
+  assert.equal(detail.audit[0].changedByName, 'Staff');
+  assert.equal(detail.audit[0].reason, '');
+  assert.deepEqual(detail.audit[0].changes, [{ field: 'totalPrice', previousValue: '30.00', newValue: '45.00' }]);
+});
+
 test('detail and page payloads tolerate missing or malformed arrays without exposing null rows to maps', () => {
   assert.deepEqual(normalizeOrderDetailResponse({ order: null, history: {}, priceLog: [null], paymentHistory: 'bad' }), {
-    order: null, history: [], priceLog: [], paymentHistory: [],
+    order: null, history: [], priceLog: [], paymentHistory: [], audit: [],
   });
   assert.deepEqual(normalizePagedRows({ content: [null, ORDER], totalElements: 1, totalPages: 1 }).content, [ORDER]);
   assert.deepEqual(normalizePagedRows({ content: {}, totalElements: {} }).content, []);
