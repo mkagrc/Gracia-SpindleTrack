@@ -67,14 +67,20 @@ public class ShopOrderService {
     private final FirebaseAdminTokenVerifier firebase;
     private final PayPalGateway payPal;
     private final UserAccountRepository userAccounts;
+    private final com.spindletrack.common.repository.OrderStatusStore orderStatusStore;
 
-    public ShopOrderService(FirebaseAdminTokenVerifier firebase) { this(firebase, null, null); }
-    public ShopOrderService(FirebaseAdminTokenVerifier firebase, PayPalGateway payPal) { this(firebase, payPal, null); }
-    @Autowired
+    public ShopOrderService(FirebaseAdminTokenVerifier firebase) { this(firebase, null, null, null); }
+    public ShopOrderService(FirebaseAdminTokenVerifier firebase, PayPalGateway payPal) { this(firebase, payPal, null, null); }
     public ShopOrderService(FirebaseAdminTokenVerifier firebase, PayPalGateway payPal, UserAccountRepository userAccounts) {
+        this(firebase, payPal, userAccounts, null);
+    }
+    @Autowired
+    public ShopOrderService(FirebaseAdminTokenVerifier firebase, PayPalGateway payPal, UserAccountRepository userAccounts,
+            com.spindletrack.common.repository.OrderStatusStore orderStatusStore) {
         this.firebase = firebase;
         this.payPal = payPal;
         this.userAccounts = userAccounts;
+        this.orderStatusStore = orderStatusStore;
     }
 
     public record AddOnSelection(@NotBlank(message = "Choose an add-on.") String addOnId,
@@ -275,7 +281,10 @@ public class ShopOrderService {
         payments.sort(Comparator.comparing(CustomerPaymentEvent::occurredAt, Comparator.nullsLast(Comparator.naturalOrder())));
         boolean isPaidOrder = "PAID".equals(order.getString("paymentStatus"));
         Invoice customerInvoice = isPaidOrder ? invoice(order, shop) : null;
-        return new CustomerOrderDetail(customerSummary(db, order), List.copyOf(history), List.copyOf(payments), customerInvoice);
+        CustomerOrderSummary summary = customerSummary(db, order);
+        ensureOrderStatus(id, shopId, order.getString("customerUserId"), order.getString("stage"),
+                order.getString("paymentStatus"));
+        return new CustomerOrderDetail(summary, List.copyOf(history), List.copyOf(payments), customerInvoice);
     }
 
     public OrdersPage list(FirebasePrincipal principal, String stageValue, String search, int page) {
@@ -326,7 +335,9 @@ public class ShopOrderService {
                 .thenComparing(PriceHistory::id));
         DocumentSnapshot shopSnapshot = FirestoreSupport.await(db.collection(SHOPS).document(shopId).get());
         requireActiveShop(shopSnapshot);
-        return new OrderDetail(mapOrder(snapshot), List.copyOf(history), List.copyOf(prices), invoice(snapshot, shopSnapshot));
+        OrderSummary order = mapOrder(snapshot);
+        ensureOrderStatus(order);
+        return new OrderDetail(order, List.copyOf(history), List.copyOf(prices), invoice(snapshot, shopSnapshot));
     }
 
     public OrderSummary create(FirebasePrincipal principal, CreateOrderRequest request) {
@@ -375,7 +386,7 @@ public class ShopOrderService {
         String changedByName = displayName(principal);
         Instant createdAt = Instant.now();
 
-        return FirestoreSupport.transact(db, tx -> {
+        OrderSummary created = FirestoreSupport.transact(db, tx -> {
             DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop));
             requireActiveShop(shopSnapshot);
             DocumentSnapshot requestSnapshot = requestKey == null ? null : FirestoreSupport.await(tx.get(requestKey));
@@ -524,6 +535,8 @@ public class ShopOrderService {
                     quantity, total, notes, LaundryStage.RECEIVED, createdAt, changedBy, "UNPAID", null, null, null, null,
                     null, null, null, null, unit, paymentMethodPreference, paymentTiming, billingType, actualWeightKg);
         });
+        mirrorOrderStatus(created);
+        return created;
     }
 
     public OrderSummary changePrice(FirebasePrincipal principal, String orderId, PriceChangeRequest request) {
@@ -537,7 +550,7 @@ public class ShopOrderService {
         DocumentReference log = order.collection(PRICE_LOG).document();
         String changedByUid = principal.uid();
         String changedByName = displayName(principal);
-        return FirestoreSupport.transact(db, tx -> {
+        OrderSummary updated = FirestoreSupport.transact(db, tx -> {
             DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop));
             DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
             requireActiveShop(shopSnapshot);
@@ -551,6 +564,8 @@ public class ShopOrderService {
             tx.create(log, priceHistoryValues(previousPrice, newPrice, changedByUid, changedByName));
             return replacePrice(mapOrder(current), newPrice);
         });
+        mirrorOrderStatus(updated);
+        return updated;
     }
 
     public OrderSummary recordCashPayment(FirebasePrincipal principal, String orderId) {
@@ -606,6 +621,7 @@ public class ShopOrderService {
             tx.create(paymentRef, paymentRecord(shopId, id, orderPrice(current), "CASH", "PAID", paidByUid, paidByName, null));
             return withPayment(mapOrder(current), "PAID", "CASH", paidAt, paidByUid, paidByName);
         });
+        mirrorOrderStatus(result);
         return result;
     }
 
@@ -740,6 +756,7 @@ public class ShopOrderService {
                 tx.create(payment, paymentDoc);
                 return withPayPalOrder(mapOrder(current), created.id(), created.approvalUrl(), amountCentavos, id);
             });
+            mirrorOrderStatus(updated);
             return new PayPalOrderResult(updated, created.id(), created.approvalUrl());
         } catch (RuntimeException exception) {
             releasePaymentRequestLock(requestKey);
@@ -991,7 +1008,7 @@ public class ShopOrderService {
     private OrderSummary commitPayPalCapture(Firestore db, DocumentReference shop, DocumentReference order,
             PayPalCallerScope scope, String resolvedShopId, String expectedCustomerUserId,
             String storedPaypalId, PayPalGateway.CapturedOrder captured, String paymentRecordId, Instant paidAt) {
-        return FirestoreSupport.transact(db, tx -> {
+        OrderSummary capturedOrder = FirestoreSupport.transact(db, tx -> {
             DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop));
             DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
             requireActiveShop(shopSnapshot);
@@ -1038,6 +1055,8 @@ public class ShopOrderService {
             }
             return withPayment(mapOrder(current), "PAID", "PAYPAL", paidAt, "PAYPAL", "PayPal Sandbox");
         });
+        mirrorOrderStatus(capturedOrder);
+        return capturedOrder;
     }
 
     private String verifyOrderAccessAndActiveShop(
@@ -1085,7 +1104,7 @@ public class ShopOrderService {
         if (!"PENDING".equals(paymentStatus(before))) throw new ResponseStatusException(HttpStatus.CONFLICT, "This order has no pending online payment to cancel.");
         String linkId = firstNonBlank(before.getString("paypalOrderId"), before.getString("paymentLinkId"));
         String recordId = before.getString("paymentRecordId");
-        return FirestoreSupport.transact(db, tx -> {
+        OrderSummary cancelled = FirestoreSupport.transact(db, tx -> {
             DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop)); DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
             requireActiveShop(shopSnapshot); requireOwned(current, shopId);
             String currentLinkId = firstNonBlank(current.getString("paypalOrderId"), current.getString("paymentLinkId"));
@@ -1096,6 +1115,8 @@ public class ShopOrderService {
             if (recordId != null) tx.update(db.collection(PAYMENTS).document(recordId), Map.of("status", "CANCELLED", "updatedAt", com.google.cloud.firestore.FieldValue.serverTimestamp()));
             return mapOrderAfterPaymentReset(current);
         });
+        mirrorOrderStatus(cancelled);
+        return cancelled;
     }
 
     public OrderSummary advance(FirebasePrincipal principal, String orderId, ExpectedStageRequest request) {
@@ -1114,7 +1135,7 @@ public class ShopOrderService {
         String changedBy = userId(principal);
         String changedByName = displayName(principal);
         String notificationCorrelationId = UUID.randomUUID().toString();
-        return FirestoreSupport.transact(db, tx -> {
+        OrderSummary advanced = FirestoreSupport.transact(db, tx -> {
             DocumentSnapshot shopSnapshot = FirestoreSupport.await(tx.get(shop));
             DocumentSnapshot current = FirestoreSupport.await(tx.get(order));
             DocumentSnapshot requestSnapshot = requestKey == null ? null : FirestoreSupport.await(tx.get(requestKey));
@@ -1158,6 +1179,8 @@ public class ShopOrderService {
             }
             return replaceStage(mapOrder(current), next);
         });
+        mirrorOrderStatus(advanced);
+        return advanced;
     }
 
     /** Compatibility entry point for older in-process callers; HTTP callers must provide expectedStage. */
@@ -1351,6 +1374,35 @@ public class ShopOrderService {
                 order.paymentStatus(), order.paymentMethod(), order.paidAt(), order.paidByUid(), order.paidByName(), order.paymentLinkId(),
                 order.paymentLinkUrl(), order.paymentAmountCentavos(), order.paymentOrderIdReference(), order.unit(),
                 order.paymentMethodPreference(), order.paymentTiming(), order.billingType(), order.actualWeightKg());
+    }
+
+    private void mirrorOrderStatus(OrderSummary order) {
+        if (orderStatusStore == null || order == null || order.stage() == null) return;
+        try {
+            orderStatusStore.publish(order.id(), order.shopId(), order.customerUserId(), order.stage().name(),
+                    order.paymentStatus());
+        } catch (RuntimeException exception) {
+            log.warn("Live status mirror failed for order {}; the order change was kept.", order.id(), exception);
+        }
+    }
+
+    private void ensureOrderStatus(OrderSummary order) {
+        if (orderStatusStore == null || order == null || order.stage() == null) return;
+        try {
+            orderStatusStore.ensure(order.id(), order.shopId(), order.customerUserId(), order.stage().name(),
+                    order.paymentStatus());
+        } catch (RuntimeException exception) {
+            log.warn("Lazy live status creation failed for order {}; the API status still applies.", order.id(), exception);
+        }
+    }
+
+    private void ensureOrderStatus(String orderId, String shopId, String customerId, String stage, String status) {
+        if (orderStatusStore == null || stage == null || parseStage(stage) == null) return;
+        try {
+            orderStatusStore.ensure(orderId, shopId, customerId, stage, status);
+        } catch (RuntimeException exception) {
+            log.warn("Lazy live status creation failed for order {}; the API status still applies.", orderId, exception);
+        }
     }
     private static OrderSummary replacePrice(OrderSummary order, BigDecimal price) {
         return new OrderSummary(order.id(), order.shopId(), order.orderCode(), order.customerName(), order.mobile(), order.customerUserId(),

@@ -140,7 +140,7 @@ public class AccountRequestRepository {
         });
     }
 
-    public int anonymizeOrders(String userId) {
+    public List<String> anonymizeOrders(String userId) {
         Firestore db = firebase.firestore();
         QuerySnapshot rows = FirestoreSupport.await(db.collection(ORDERS)
                 .whereEqualTo("customerUserId", userId).get());
@@ -156,7 +156,7 @@ public class AccountRequestRepository {
             }
             FirestoreSupport.await(batch.commit());
         }
-        return references.size();
+        return references.stream().map(DocumentReference::getId).toList();
     }
 
     /** Deletes the account document, notifications, invitations, and the admin marker if it pointed here. */

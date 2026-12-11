@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,6 +28,7 @@ import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.QuerySnapshot;
 import com.google.cloud.firestore.Transaction;
 import com.spindletrack.common.model.LaundryStage;
+import com.spindletrack.common.repository.OrderStatusStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -251,6 +253,63 @@ class ShopOrderServiceTest {
         assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
                 () -> service.advance(f.owner(), "order-id-X",
                         new ShopOrderService.ExpectedStageRequest("RECEIVED", "00000000-0000-4000-8000-000000000007"))).getStatusCode());
+    }
+
+    @Test
+    void advanceMirrorsTheNewStageAndPaymentStatusAfterTheFirestoreTransaction() throws Exception {
+        Fixture f = new Fixture();
+        f.stubOwnedOrder("order-id-X", "shop-string-A", "RECEIVED");
+        when(f.orderSnapshot.getString("customerUserId")).thenReturn("customer-1");
+        when(f.orderSnapshot.getString("paymentStatus")).thenReturn("UNPAID");
+        f.runTransaction();
+        OrderStatusStore statuses = mock(OrderStatusStore.class);
+
+        new ShopOrderService(f.firebase, null, null, statuses).advance(f.staff(), "order-id-X",
+                new ShopOrderService.ExpectedStageRequest("RECEIVED", "00000000-0000-4000-8000-000000000010"));
+
+        verify(statuses).publish("order-id-X", "shop-string-A", "customer-1", "WASHING", "UNPAID");
+    }
+
+    @Test
+    void aFailedMirrorWriteDoesNotBreakTheStaffAction() throws Exception {
+        Fixture f = new Fixture();
+        f.stubOwnedOrder("order-id-X", "shop-string-A", "RECEIVED");
+        f.runTransaction();
+        OrderStatusStore statuses = mock(OrderStatusStore.class);
+        doThrow(new IllegalStateException("Realtime Database down"))
+                .when(statuses).publish(any(), any(), any(), any(), any());
+
+        ShopOrderService.OrderSummary moved = new ShopOrderService(f.firebase, null, null, statuses)
+                .advance(f.staff(), "order-id-X",
+                        new ShopOrderService.ExpectedStageRequest("RECEIVED", "00000000-0000-4000-8000-000000000011"));
+
+        assertEquals(LaundryStage.WASHING, moved.stage());
+    }
+
+    @Test
+    void openingAnOldOrderDetailCreatesTheStatusNodeLazily() throws Exception {
+        Fixture f = new Fixture();
+        f.stubOwnedOrder("order-id-X", "shop-string-A", "WASHING");
+        when(f.orderSnapshot.getString("customerUserId")).thenReturn("customer-1");
+        when(f.orderSnapshot.getString("paymentStatus")).thenReturn("UNPAID");
+        when(f.orderRef.get()).thenReturn(ApiFutures.immediateFuture(f.orderSnapshot));
+        Query historyQuery = mock(Query.class);
+        QuerySnapshot historyRows = mock(QuerySnapshot.class);
+        when(f.history.whereEqualTo("shopId", "shop-string-A")).thenReturn(historyQuery);
+        when(historyQuery.whereEqualTo("orderId", "order-id-X")).thenReturn(historyQuery);
+        when(historyQuery.orderBy("changedAt", Query.Direction.DESCENDING)).thenReturn(historyQuery);
+        when(historyQuery.limit(50)).thenReturn(historyQuery);
+        when(historyQuery.get()).thenReturn(ApiFutures.immediateFuture(historyRows));
+        when(historyRows.getDocuments()).thenReturn(List.of());
+        QuerySnapshot priceRows = mock(QuerySnapshot.class);
+        when(f.priceLogCollection.get()).thenReturn(ApiFutures.immediateFuture(priceRows));
+        when(priceRows.getDocuments()).thenReturn(List.of());
+        when(f.shopSnapshot.getString("name")).thenReturn("Sample Shop");
+        OrderStatusStore statuses = mock(OrderStatusStore.class);
+
+        new ShopOrderService(f.firebase, null, null, statuses).get(f.staff(), "order-id-X");
+
+        verify(statuses).ensure("order-id-X", "shop-string-A", "customer-1", "WASHING", "UNPAID");
     }
 
     private static final class Fixture {

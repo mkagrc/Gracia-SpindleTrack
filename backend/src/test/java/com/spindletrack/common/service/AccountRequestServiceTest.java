@@ -5,6 +5,7 @@ import com.spindletrack.common.dto.AccountRequestView;
 import com.spindletrack.common.model.UserAccount;
 import com.spindletrack.common.repository.AccountRequestRepository;
 import com.spindletrack.common.repository.AccountRequestRepository.AccountRequestRecord;
+import com.spindletrack.common.repository.OrderStatusStore;
 import com.spindletrack.common.repository.UserAccountRepository;
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
 import com.spindletrack.security.FirebasePrincipal;
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -33,7 +35,8 @@ class AccountRequestServiceTest {
     private final UserAccountRepository users = mock(UserAccountRepository.class);
     private final FirebaseAdminTokenVerifier firebase = mock(FirebaseAdminTokenVerifier.class);
     private final SessionAccountCache cache = mock(SessionAccountCache.class);
-    private final AccountRequestService service = new AccountRequestService(requests, users, firebase, cache);
+    private final OrderStatusStore orderStatuses = mock(OrderStatusStore.class);
+    private final AccountRequestService service = new AccountRequestService(requests, users, firebase, cache, orderStatuses);
 
     @Test
     void customerCanSubmitARequestAndReadItBack() {
@@ -76,16 +79,18 @@ class AccountRequestServiceTest {
         when(users.findById("user-1")).thenReturn(Optional.of(staff));
         when(requests.ownerHasActiveShop(staff)).thenReturn(false);
         when(requests.releaseStaff("user-1")).thenReturn("uid-1");
+        when(requests.anonymizeOrders("user-1")).thenReturn(List.of("order-1", "order-2"));
         when(requests.markDeletionComplete("user-1", "admin-user", null))
                 .thenReturn(request("user-1", "DELETE", "APPROVED", "uid-1", "deleted@example.com"));
 
         AccountRequestView decided = service.approve("user-1", adminPrincipal());
 
         assertEquals("APPROVED", decided.status());
-        InOrder order = inOrder(requests, firebase, users, cache);
+        InOrder order = inOrder(requests, firebase, users, cache, orderStatuses);
         order.verify(requests).releaseStaff("user-1");
         order.verify(firebase).setSessionClaims("uid-1", "CUSTOMER", null);
         order.verify(requests).anonymizeOrders("user-1");
+        order.verify(orderStatuses).removeCustomerLink(List.of("order-1", "order-2"));
         order.verify(firebase).deleteAuthUser("uid-1");
         order.verify(users).deleteIdentityLookups("uid-1", "deleted@example.com");
         order.verify(requests).purgeAccountRecords("user-1", "uid-1", "deleted@example.com");

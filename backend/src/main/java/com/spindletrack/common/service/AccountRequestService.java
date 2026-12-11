@@ -5,6 +5,7 @@ import com.spindletrack.common.dto.AccountRequestView;
 import com.spindletrack.common.model.UserAccount;
 import com.spindletrack.common.repository.AccountRequestRepository;
 import com.spindletrack.common.repository.AccountRequestRepository.AccountRequestRecord;
+import com.spindletrack.common.repository.OrderStatusStore;
 import com.spindletrack.common.repository.UserAccountRepository;
 import com.spindletrack.security.FirebaseAdminTokenVerifier;
 import com.spindletrack.security.FirebasePrincipal;
@@ -22,13 +23,15 @@ public class AccountRequestService {
     private final UserAccountRepository users;
     private final FirebaseAdminTokenVerifier firebase;
     private final SessionAccountCache sessionCache;
+    private final OrderStatusStore orderStatusStore;
 
     public AccountRequestService(AccountRequestRepository requests, UserAccountRepository users,
-            FirebaseAdminTokenVerifier firebase, SessionAccountCache sessionCache) {
+            FirebaseAdminTokenVerifier firebase, SessionAccountCache sessionCache, OrderStatusStore orderStatusStore) {
         this.requests = requests;
         this.users = users;
         this.firebase = firebase;
         this.sessionCache = sessionCache;
+        this.orderStatusStore = orderStatusStore;
     }
 
     public AccountRequestView submit(FirebasePrincipal principal, AccountRequestCreateRequest request) {
@@ -85,7 +88,12 @@ public class AccountRequestService {
                 String staffUid = requests.releaseStaff(targetUserId);
                 if (staffUid != null) firebase.setSessionClaims(staffUid, "CUSTOMER", null);
             }
-            requests.anonymizeOrders(targetUserId);
+            java.util.List<String> anonymizedOrderIds = requests.anonymizeOrders(targetUserId);
+            try {
+                orderStatusStore.removeCustomerLink(anonymizedOrderIds);
+            } catch (RuntimeException exception) {
+                warnings.add("order status nodes");
+            }
             if (uid != null && !uid.isBlank()) firebase.deleteAuthUser(uid);
             users.deleteIdentityLookups(uid, request.email());
             requests.purgeAccountRecords(targetUserId, uid, UserAccountRepository.normalizeEmail(request.email()));

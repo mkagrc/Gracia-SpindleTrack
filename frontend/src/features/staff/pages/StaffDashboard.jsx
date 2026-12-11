@@ -22,6 +22,8 @@ import { Card, CountUp, EmptyState, FilterChips, HeroCard, ListRow, PageHeader, 
 import { stageDisplayLabel } from '@shared/OrderStepper/OrderStatusTracker.jsx';
 import OrderQuantityBadge from '@shared/components/OrderQuantityBadge.jsx';
 import ShopAvatar from '@shared/components/ShopAvatar.jsx';
+import useLiveOrderStatus from '@shared/hooks/useLiveOrderStatus.js';
+import { applyLiveStages } from '@shared/services/orderStatusRealtime.js';
 
 function StatusPill({ status }) {
   const kind =
@@ -178,8 +180,14 @@ export default function StaffDashboard({ initialPanel: initialPanelProp }) {
   const shopName = shop?.name || 'Your shop';
   const shopStatus = shop?.status || session?.shopStatus;
   const firstName = session?.fullName?.trim().split(/\s+/)[0] || 'there';
+  const recentOrders = overview?.recentOrders || [];
+  const liveStages = useLiveOrderStatus(recentOrders.map((order) => order.id), {
+    enabled: recentOrders.length > 0,
+    onChange: refreshDashboard,
+  });
+  const displayRecentOrders = applyLiveStages(recentOrders, liveStages);
   const stageCounts = overview
-    ? STAGE_ORDER.map((stage) => ({ stage, label: stageDisplayLabel(stage), count: overview.recentOrders.filter((order) => order.stage === stage).length })).filter((item) => item.count > 0)
+    ? STAGE_ORDER.map((stage) => ({ stage, label: stageDisplayLabel(stage), count: displayRecentOrders.filter((order) => order.stage === stage).length })).filter((item) => item.count > 0)
     : [];
   const recentTotal = stageCounts.reduce((sum, item) => sum + item.count, 0);
 
@@ -219,11 +227,11 @@ export default function StaffDashboard({ initialPanel: initialPanelProp }) {
           className="bento-col-4"
           action={<Link to="/staff/orders" className="inline-flex items-center gap-1 text-xs font-semibold text-brand">View all <ArrowRight size={13} /></Link>}
         >
-          {!overview ? <Loading label="Loading recent orders\u2026" /> : !overview.recentOrders.length ? (
+          {!overview ? <Loading label="Loading recent orders\u2026" /> : !displayRecentOrders.length ? (
             <EmptyState icon={ClipboardList} title="No orders yet">New shop orders will appear here.</EmptyState>
           ) : (
             <div className="divide-y divide-line/70">
-              {overview.recentOrders.map((order) => (
+              {displayRecentOrders.map((order) => (
                 <ListRow
                   key={order.id}
                   to={`/staff/orders/${encodeURIComponent(order.id)}`}
@@ -237,7 +245,7 @@ export default function StaffDashboard({ initialPanel: initialPanelProp }) {
             </div>
           )}
         </Card>
-        <Card title="Recent stages" className="bento-col-4" action={<span className="text-xs text-slate-500">Based on the {overview?.recentOrders.length || 0} most recent orders</span>}>
+        <Card title="Recent stages" className="bento-col-4" action={<span className="text-xs text-slate-500">Based on the {displayRecentOrders.length} most recent orders</span>}>
           {!overview ? <Loading label="Loading stage mix\u2026" /> : !stageCounts.length ? (
             <EmptyState icon={PackageCheck} title="No stage activity yet">Stage progress from recent orders will appear here.</EmptyState>
           ) : (

@@ -8,6 +8,8 @@ import { savePendingPayPalOrder } from '@features/payment/paypal/paypalSession.j
 import Toast from '@shared/components/Toast.jsx';
 import usePaymentSync from '@features/payment/services/usePaymentSync.js';
 import { stageDisplayLabel } from '@shared/OrderStepper/OrderStatusTracker.jsx';
+import useLiveOrderStatus from '@shared/hooks/useLiveOrderStatus.js';
+import { liveStageOrApi } from '@shared/services/orderStatusRealtime.js';
 import OrderStepper from '@shared/OrderStepper/OrderStepper.jsx';
 import OrderQuantityBadge from '@shared/components/OrderQuantityBadge.jsx';
 import InvoiceSection from '@shared/components/InvoiceSection.jsx';
@@ -178,33 +180,33 @@ export default function CustomerOrderDetailPage() {
   const [reload, setReload] = useState(0);
   const [toast, setToast] = useState(null);
   const requestIdRef = useRef('');
-  const pollingStoppedRef = useRef(false);
+  const refreshRef = useRef(() => {});
 
   useEffect(() => {
     let active = true;
-    pollingStoppedRef.current = false;
     const fetchOrder = (showLoading) => {
-      if (pollingStoppedRef.current) return Promise.resolve();
       if (showLoading) setLoading(true);
       setError('');
       return api.get(`/api/me/orders/${encodeURIComponent(orderId)}`)
         .then(({ data }) => {
           if (!active) return;
-          const nextDetail = normalizeOrderDetailResponse(data);
-          setDetail(nextDetail);
-          if (nextDetail.order?.stage === 'CLAIMED' || nextDetail.order?.stage === 'CANCELLED') pollingStoppedRef.current = true;
+          setDetail(normalizeOrderDetailResponse(data));
         })
         .catch((reason) => { if (active) setError(apiErrorMessage(reason)); })
         .finally(() => { if (active && showLoading) setLoading(false); });
     };
+    refreshRef.current = () => fetchOrder(false);
     void fetchOrder(true);
-    const refreshVisible = () => { if (typeof document === 'undefined' || document.visibilityState !== 'visible') return; void fetchOrder(false); };
-    const timer = window.setInterval(refreshVisible, 30_000);
-    document.addEventListener('visibilitychange', refreshVisible);
-    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshVisible); };
+    return () => { active = false; refreshRef.current = () => {}; };
   }, [orderId, reload]);
 
-  const order = detail?.order;
+  const apiOrder = detail?.order;
+  const liveStages = useLiveOrderStatus(apiOrder ? [apiOrder.id] : [], {
+    enabled: Boolean(apiOrder && apiOrder.stage !== 'CLAIMED' && apiOrder.stage !== 'CANCELLED'),
+    onChange: () => { void refreshRef.current(); },
+  });
+  const liveStage = liveStageOrApi(apiOrder, liveStages);
+  const order = liveStage && apiOrder && liveStage !== apiOrder.stage ? { ...apiOrder, stage: liveStage } : apiOrder;
   const paid = order?.paymentStatus === 'PAID';
   const savedMethod = formatSavedPaymentMethod(order?.paymentMethod
     || (order?.paymentMethodPreference === 'CASH' ? 'CASH' : order?.paymentMethodPreference === 'ONLINE' ? 'PAYPAL' : null));

@@ -15,6 +15,9 @@ import LatestOrderCard, { LatestOrderEmpty, LatestOrderSkeleton } from '@feature
 import InlineAlert from '@shared/components/InlineAlert.jsx';
 import ShopAvatar from '@shared/components/ShopAvatar.jsx';
 import useCustomerDashboard from '@features/customer/hooks/useCustomerDashboard.js';
+import useLiveOrderStatus from '@shared/hooks/useLiveOrderStatus.js';
+import { applyLiveStages } from '@shared/services/orderStatusRealtime.js';
+import { normalizeOrderStatus } from '@shared/utils/orderStatus.js';
 
 function Loading({ label = 'Loading orders\u2026' }) {
   return <div role="status" className="flex min-h-56 items-center justify-center gap-3 text-sm text-slate-500"><LoaderCircle size={20} className="animate-spin text-brand" />{label}</div>;
@@ -28,8 +31,19 @@ export function CustomerOrdersPage({ customerName = '' }) {
   const [toast, setToast] = useState(null);
   const payRequestIds = useRef(new Map());
 
-  const rows = dashboard?.orders || [];
-  const latest = dashboard?.latestOrder || null;
+  const apiRows = dashboard?.orders || [];
+  const liveStages = useLiveOrderStatus(apiRows.map((row) => row?.id).filter(Boolean), {
+    enabled: apiRows.length > 0,
+    onChange: () => { void refetch(); },
+  });
+  const rows = applyLiveStages(apiRows, liveStages);
+  const latestStage = dashboard?.latestOrder ? liveStages[dashboard.latestOrder.id] : null;
+  const latest = dashboard?.latestOrder
+    ? {
+      ...dashboard.latestOrder,
+      status: latestStage ? normalizeOrderStatus(latestStage) : dashboard.latestOrder.status,
+    }
+    : null;
   const counts = { active: dashboard?.activeCount || 0, ready: dashboard?.readyCount || 0 };
   const statsLoading = loading && !dashboard;
   const firstName = customerName.trim().split(/\s+/)[0] || 'there';
