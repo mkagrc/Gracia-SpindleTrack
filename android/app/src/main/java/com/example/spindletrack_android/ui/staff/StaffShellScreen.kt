@@ -1,14 +1,11 @@
 package com.example.spindletrack_android.ui.staff
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Dashboard
@@ -47,21 +44,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.spindletrack_android.R
 import com.example.spindletrack_android.auth.AuthRepository
-import com.example.spindletrack_android.ui.components.SpindleTrackCard
 import com.example.spindletrack_android.ui.components.SpindleTrackTopBarBrand
-import com.example.spindletrack_android.ui.components.StatusPill
-import com.example.spindletrack_android.ui.theme.BrandBlueLight
-import com.example.spindletrack_android.ui.theme.BrandNavy
 import com.google.firebase.database.FirebaseDatabase
 
 enum class StaffTab(
@@ -128,6 +119,18 @@ fun StaffShellScreen(
             shopId = shopId,
             onUnauthorized = onSessionExpired
         )
+    ),
+    queueViewModel: StaffQueueViewModel = viewModel(
+        factory = StaffQueueViewModel.provideFactory(
+            repository = repository,
+            onUnauthorized = onSessionExpired
+        )
+    ),
+    servicesViewModel: StaffServicesViewModel = viewModel(
+        factory = StaffServicesViewModel.provideFactory(
+            repository = repository,
+            onUnauthorized = onSessionExpired
+        )
     )
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(StaffTab.DASHBOARD) }
@@ -152,6 +155,7 @@ fun StaffShellScreen(
         if (refreshSignal > 0) {
             dashboardViewModel.refresh()
             ordersViewModel.refresh()
+            queueViewModel.refresh()
         }
     }
 
@@ -314,16 +318,13 @@ fun StaffShellScreen(
                         onOrderCreated = onOrderCreated
                     )
 
-                    StaffTab.QUEUE -> StaffComingNextPlaceholder(
-                        titleRes = R.string.staff_queue_placeholder_title,
-                        bodyRes = R.string.staff_queue_placeholder_body,
-                        onGoDashboard = { selectedTab = StaffTab.DASHBOARD }
+                    StaffTab.QUEUE -> StaffQueueTab(
+                        viewModel = queueViewModel,
+                        onOrderClick = onOrderClick
                     )
 
-                    StaffTab.SERVICES -> StaffComingNextPlaceholder(
-                        titleRes = R.string.staff_services_placeholder_title,
-                        bodyRes = R.string.staff_services_placeholder_body,
-                        onGoDashboard = { selectedTab = StaffTab.DASHBOARD }
+                    StaffTab.SERVICES -> StaffServicesTab(
+                        viewModel = servicesViewModel
                     )
                 }
             }
@@ -331,47 +332,3 @@ fun StaffShellScreen(
     }
 }
 
-@Composable
-private fun StaffComingNextPlaceholder(
-    titleRes: Int,
-    bodyRes: Int,
-    onGoDashboard: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        SpindleTrackCard(contentPadding = 24.dp) {
-            StatusPill(
-                text = stringResource(R.string.staff_coming_next),
-                backgroundColor = BrandBlueLight,
-                contentColor = BrandNavy
-            )
-            Text(
-                text = stringResource(titleRes),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(bodyRes),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(
-                onClick = onGoDashboard,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(24.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.staff_placeholder_go_dashboard),
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
-}
