@@ -27,20 +27,6 @@ import com.example.spindletrack_android.ui.components.SpindleTrackCard
 import com.example.spindletrack_android.ui.components.StatusPill
 
 @Composable
-fun StaffHomeScreen(
-    fullName: String,
-    onSignOut: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    RoleHomePlaceholder(
-        role = UserRole.STAFF,
-        fullName = fullName,
-        onSignOut = onSignOut,
-        modifier = modifier
-    )
-}
-
-@Composable
 fun OwnerHomeScreen(
     fullName: String,
     onSignOut: () -> Unit,

@@ -21,6 +21,18 @@ import com.example.spindletrack_android.data.api.ProfileResponse
 import com.example.spindletrack_android.data.api.PublicShopDetailDto
 import com.example.spindletrack_android.data.api.PublicShopSummaryDto
 import com.example.spindletrack_android.data.api.PublicShopsApi
+import com.example.spindletrack_android.data.api.AdvanceStageRequest
+import com.example.spindletrack_android.data.api.CreateShopOrderRequest
+import com.example.spindletrack_android.data.api.CustomerMatchResponse
+import com.example.spindletrack_android.data.api.DeleteShopOrderRequest
+import com.example.spindletrack_android.data.api.ReadyOrdersResponse
+import com.example.spindletrack_android.data.api.ShopAddOnDto
+import com.example.spindletrack_android.data.api.ShopOperationsApi
+import com.example.spindletrack_android.data.api.ShopServiceDto
+import com.example.spindletrack_android.data.api.StaffOrderDetailResponse
+import com.example.spindletrack_android.data.api.StaffOrderSummaryDto
+import com.example.spindletrack_android.data.api.StaffOrdersPageResponse
+import com.example.spindletrack_android.data.api.UpdateShopOrderRequest
 import com.example.spindletrack_android.data.api.NearbyResultDto
 import com.example.spindletrack_android.data.api.ReverseGeocodeDto
 import com.example.spindletrack_android.data.api.ShopRatingSummaryDto
@@ -47,6 +59,7 @@ class AuthRepository(
     private val customerOrdersApi: CustomerOrdersApi,
     private val checkoutDraftsApi: CheckoutDraftsApi,
     private val publicShopsApi: PublicShopsApi,
+    private val shopOperationsApi: ShopOperationsApi,
     private val pendingProfileApplier: PendingProfileApplier,
     @Suppress("unused") private val firebaseDatabase: FirebaseDatabase,
     private val onClearNetworkAuth: () -> Unit = {},
@@ -194,6 +207,69 @@ class AuthRepository(
 
     suspend fun getPublicShopRatings(shopId: String): ShopRatingSummaryDto =
         publicShopsApi.getShopRatings(shopId)
+
+    suspend fun listShopServices(): List<ShopServiceDto> =
+        shopOperationsApi.listServices()
+
+    suspend fun listShopAddOns(): List<ShopAddOnDto> =
+        shopOperationsApi.listAddOns()
+
+    suspend fun listShopOrders(
+        stage: String?,
+        search: String?,
+        page: Int
+    ): StaffOrdersPageResponse =
+        shopOperationsApi.listOrders(
+            stage = stage?.takeIf { it.isNotBlank() },
+            search = search?.takeIf { it.isNotBlank() },
+            page = page
+        )
+
+    suspend fun getShopOrder(orderId: String): StaffOrderDetailResponse =
+        shopOperationsApi.getOrder(orderId)
+
+    suspend fun listReadyOrders(): ReadyOrdersResponse =
+        shopOperationsApi.listReadyOrders()
+
+    suspend fun advanceShopOrder(
+        orderId: String,
+        expectedStage: String,
+        clientRequestId: String
+    ): StaffOrderSummaryDto =
+        shopOperationsApi.advanceStage(orderId, AdvanceStageRequest(expectedStage, clientRequestId))
+
+    suspend fun recordShopCashPayment(orderId: String): StaffOrderSummaryDto =
+        shopOperationsApi.recordCashPayment(orderId)
+
+    suspend fun updateShopOrder(
+        orderId: String,
+        request: UpdateShopOrderRequest
+    ): StaffOrderSummaryDto =
+        shopOperationsApi.updateOrder(orderId, request)
+
+    suspend fun deleteShopOrder(
+        orderId: String,
+        reason: String?
+    ): StaffOrderSummaryDto =
+        shopOperationsApi.deleteOrder(orderId, DeleteShopOrderRequest(reason))
+
+    suspend fun findStaffCustomerMatch(email: String): CustomerMatchResponse =
+        shopOperationsApi.customerMatch(email.trim())
+
+    suspend fun createShopOrder(request: CreateShopOrderRequest): StaffOrderSummaryDto =
+        shopOperationsApi.createOrder(request)
+
+    suspend fun createStaffCheckoutDraft(request: CreateShopOrderRequest): CheckoutDraftDto =
+        shopOperationsApi.createCheckoutDraft(request)
+
+    suspend fun getStaffCheckoutDraft(draftId: String): CheckoutDraftDto =
+        shopOperationsApi.getCheckoutDraft(draftId)
+
+    suspend fun cancelStaffCheckoutDraft(draftId: String): CheckoutDraftDto =
+        shopOperationsApi.cancelCheckoutDraft(draftId)
+
+    suspend fun createOrderFromStaffCheckoutDraft(draftId: String): StaffOrderSummaryDto =
+        shopOperationsApi.createOrderFromCheckoutDraft(draftId)
 
     suspend fun restoreSession(): AuthSessionResponse? {
         val user = firebaseAuth.currentUser ?: return null
