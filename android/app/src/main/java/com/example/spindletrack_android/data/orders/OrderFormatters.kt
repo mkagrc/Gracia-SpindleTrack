@@ -151,6 +151,8 @@ object OrderFormatters {
     private val manilaZone: ZoneId = ZoneId.of("Asia/Manila")
     private val dateTimeFormatter: DateTimeFormatter =
         DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm a", Locale.US).withZone(manilaZone)
+    private val dateTimeSecondsFormatter: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm:ss a", Locale.US).withZone(manilaZone)
     private val dateFormatter: DateTimeFormatter =
         DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).withZone(manilaZone)
 
@@ -163,6 +165,35 @@ object OrderFormatters {
     fun formatPhp(amount: Double?): String {
         val safe = if (amount != null && amount.isFinite()) amount else 0.0
         return "PHP ${phpDecimalFormat().format(safe)}"
+    }
+
+    /** Matches the website's Intl en-PH PHP currency formatting. */
+    fun formatPeso(amount: Double?): String {
+        val safe = if (amount != null && amount.isFinite()) amount else 0.0
+        return "₱${phpDecimalFormat().format(safe)}"
+    }
+
+    /** Payment timestamps show date, time and seconds in Asia/Manila. */
+    fun formatPaidAt(iso: String?): String {
+        if (iso.isNullOrBlank()) return "Not yet paid"
+        return runCatching { dateTimeSecondsFormatter.format(Instant.parse(iso)) }.getOrDefault("Not yet paid")
+    }
+
+    /** Website formatOrderQuantity: "Weight: 8.00 kg", "Loads: 2 loads", "Pieces: 1 piece". */
+    fun formatOrderQuantity(
+        quantity: Double?,
+        unit: String?,
+        billingType: String?
+    ): String {
+        val type = normalizeBillingType(billingType, unit)
+        if (type == "FLAT") return "Flat rate"
+        if (quantity == null || !quantity.isFinite() || quantity <= 0.0) return "N/A"
+        val amount = plainDecimalFormat().format(quantity)
+        return when (type) {
+            "PER_LOAD" -> "Loads: $amount ${if (quantity == 1.0) "load" else "loads"}"
+            "PER_PIECE" -> "Pieces: $amount ${if (quantity == 1.0) "piece" else "pieces"}"
+            else -> "Weight: $amount kg"
+        }
     }
 
     fun formatQuantity(
@@ -325,7 +356,11 @@ object OrderFormatters {
         )
     }
 
-    fun buildShareInvoiceText(invoice: OrderInvoice, fallbackOrderCode: String? = null): String {
+    fun buildShareInvoiceText(
+        invoice: OrderInvoice,
+        fallbackOrderCode: String? = null,
+        formatAmount: (Double?) -> String = { formatPhp(it) }
+    ): String {
         val code = invoice.orderCode ?: fallbackOrderCode ?: "Order"
         val shop = invoice.shopName ?: "SpindleTrack Laundry Shop"
         val serviceName = invoice.service?.name ?: "Laundry service"
@@ -341,18 +376,18 @@ object OrderFormatters {
         lines += "Items:"
         val unitPrice = invoice.service?.unitPrice
         lines += "- $serviceName ($qtyText)" +
-            (unitPrice?.let { " @ ${formatPhp(it)}" } ?: "") +
-            ": ${formatPhp(invoice.serviceSubtotal)}"
+            (unitPrice?.let { " @ ${formatAmount(it)}" } ?: "") +
+            ": ${formatAmount(invoice.serviceSubtotal)}"
         invoice.addOns.forEach { addOn ->
             val name = addOn.name ?: "Add-on"
             val unitText = addOn.unit?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""
-            val priceText = addOn.unitPrice?.let { " @ ${formatPhp(it)}" } ?: ""
-            lines += "- $name (x${addOn.quantity}$unitText)$priceText: ${formatPhp(addOn.lineTotal)}"
+            val priceText = addOn.unitPrice?.let { " @ ${formatAmount(it)}" } ?: ""
+            lines += "- $name (x${addOn.quantity}$unitText)$priceText: ${formatAmount(addOn.lineTotal)}"
         }
         lines += ""
-        lines += "Service subtotal: ${formatPhp(invoice.serviceSubtotal)}"
-        lines += "Add-ons subtotal: ${formatPhp(invoice.addOnsSubtotal)}"
-        lines += "Total: ${formatPhp(invoice.total)}"
+        lines += "Service subtotal: ${formatAmount(invoice.serviceSubtotal)}"
+        lines += "Add-ons subtotal: ${formatAmount(invoice.addOnsSubtotal)}"
+        lines += "Total: ${formatAmount(invoice.total)}"
         lines += "Payment: ${formatPaymentStatus(invoice.paymentStatus)} via ${formatPaymentMethod(invoice.paymentMethod)}"
         if (!invoice.paidAt.isNullOrBlank()) {
             lines += "Paid at: ${formatDateTime(invoice.paidAt)}"

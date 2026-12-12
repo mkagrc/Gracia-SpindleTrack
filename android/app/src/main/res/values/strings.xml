@@ -282,4 +282,155 @@
     <string name="shop_detail_location_unknown_body">Directions are unavailable until the shop adds an address or pin.</string>
     <string name="shop_detail_price_unit_addon">per %1$s</string>
     <string name="shop_detail_shop_photo">%1$s shop photo</string>
+
+    <!-- Staff shell -->
+    <string name="staff_tab_dashboard">Dashboard</string>
+    <string name="staff_tab_orders">Orders</string>
+    <string name="staff_tab_new_order">New order</string>
+    <string name="staff_tab_queue">Queue</string>
+    <string name="staff_tab_services">Services</string>
+    <string name="staff_workspace_eyebrow">Staff workspace</string>
+    <string name="staff_welcome">Welcome, %1$s</string>
+    <string name="staff_welcome_plain">Welcome</string>
+    <string name="staff_dashboard_subtitle">Create orders, track progress, and manage the shop\u2019s pickup queue.</string>
+    <string name="staff_shop_active_note">Your shop is active. Start a new order or jump into the pickup queue.</string>
+    <string name="staff_shop_ready_note">Your shop workspace is ready for daily laundry operations.</string>
+    <string name="staff_new_order">New order</string>
+    <string name="staff_open_queue">Open queue</string>
+    <string name="staff_view_all">View all</string>
+    <string name="staff_refresh">Refresh</string>
+
+    <!-- Staff dashboard -->
+    <string name="staff_stat_services">Services</string>
+    <string name="staff_stat_addons">Add-ons</string>
+    <string name="staff_stat_orders">Orders</string>
+    <string name="staff_stat_pickup_queue">Pickup Queue</string>
+    <string name="staff_stat_active_services">Active services</string>
+    <string name="staff_stat_active_addons">Active add-ons</string>
+    <string name="staff_stat_shop_orders">Shop orders</string>
+    <string name="staff_stat_awaiting_pickup">Awaiting customer pickup</string>
+    <string name="staff_stat_awaiting_short">Awaiting pickup</string>
+    <string name="staff_stat_overdue">Overdue 3+ days</string>
+    <string name="staff_stat_value_in_queue">Value in queue</string>
+    <string name="staff_stat_claimed">Claimed orders</string>
+    <string name="staff_recent_orders_title">Recent orders</string>
+    <string name="staff_recent_orders_empty_title">No orders yet</string>
+    <string name="staff_recent_orders_empty_body">New shop orders will appear here.</string>
+    <string name="staff_pickup_queue_title">Pickup queue</string>
+    <string name="staff_pickup_queue_empty_title">No orders waiting</string>
+    <string name="staff_pickup_queue_empty_body">Orders appear here once they are ready and waiting for customer pickup.</string>
+    <string name="staff_ready_since">Ready since %1$s</string>
+    <string name="staff_overdue_badge">Overdue 3+ days</string>
+    <string name="staff_loading_dashboard">Loading dashboard…</string>
+    <string name="staff_dashboard_error_title">Could not load the dashboard</string>
+
+    <!-- Staff orders list -->
+    <string name="staff_orders_subtitle">Create and track orders for your shop.</string>
+    <string name="staff_orders_search_placeholder">Search order code or customer</string>
+    <string name="staff_orders_search_label">Search by order code or customer name</string>
+    <string name="staff_orders_clear_search">Clear search</string>
+    <string name="staff_orders_count">%1$d orders · Newest first</string>
+    <string name="staff_orders_loaded">%1$d loaded</string>
+    <string name="staff_orders_empty_title">No orders found</string>
+    <string name="staff_orders_empty_filters">Try another search or stage filter.</string>
+    <string name="staff_orders_empty_body">Orders created for this shop will appear here.</string>
+    <string name="staff_clear_filters">Clear filters</string>
+    <string name="staff_loading_orders">Loading orders…</string>
+    <string name="staff_loading_more_orders">Loading more orders…</string>
+    <string name="staff_scroll_for_more">Scroll for more</string>
+    <string name="staff_end_of_list">End of list</string>
+    <string name="staff_more_orders_error">More orders could not be loaded.</string>
+
+    <!-- Staff order detail -->
+    <string name="staff_order_details_title">Order details</string>
+    <string name="staff_order_details_subtitle">Review order preferences, payment status, and laundry progress.</string>
+    <string name="staff_back_to_orders">Orders</string>
+    <string name="staff_order_eyebrow">Order</string>
+    <string name="staff_linked_account">Linked customer account</string>
+    <string name="staff_order_created">Created %1$s</string>
+    <string name="staff_order_not_found">Order not found</string>
+    <string name="staff_order_status_title">Order status</string>
+    <string name="staff_current_stage">Current stage: %1$s</string>
+    <string name="staff_claimed_final">This order has reached the final stage: Claimed.</string>
+    <string name="staff_advance_move">Move to %1$s</string>
+    <string name="staff_advance_saving">Saving…</string>
+    <string name="staff_advance_payment_required">Payment required before claim</string>
+    <string name="staff_advance_success">Order %1$s moved to %2$s.</string>
+    <string name="staff_advance_conflict">The order stage changed. Refresh before advancing it.</string>
+    <string name="staff_amount_due">Amount due</string>
+    <string name="staff_amount_paid">Amount paid</string>
+    <string name="staff_paid_by">Recorded by %1$s</string>
+    <string name="staff_record_cash">Record cash payment</string>
+    <string name="staff_record_cash_instead">Record cash payment instead</string>
+    <string name="staff_cash_dialog_title">Record cash payment?</string>
+    <string name="staff_cash_dialog_confirm">Record payment</string>
+    <string name="staff_cash_recorded">Cash payment recorded for %1$s.</string>
+    <string name="staff_edit_order">Edit order</string>
+    <string name="staff_delete_order">Delete order</string>
+    <string name="staff_more_actions">More order actions</string>
+    <string name="staff_edit_history">Edit history</string>
+    <string name="staff_order_edited">Order edited</string>
+    <string name="staff_order_deleted">Order deleted</string>
+    <string name="staff_staff_fallback">Staff</string>
+    <string name="staff_reason_prefix">Reason: %1$s</string>
+    <string name="staff_price_log">Price log</string>
+    <string name="staff_loading_order">Loading order details…</string>
+    <string name="staff_order_error_title">Could not load this order</string>
+    <string name="staff_payment_pending_note">Online payment pending · waiting for the customer</string>
+
+    <!-- Staff edit order -->
+    <string name="staff_edit_title">Edit order %1$s</string>
+    <string name="staff_customer_name_label">Customer name</string>
+    <string name="staff_mobile_label">Mobile number</string>
+    <string name="staff_service_label">Service</string>
+    <string name="staff_select_service">Select service</string>
+    <string name="staff_service_option">%1$s — %2$s / %3$s</string>
+    <string name="staff_service_inactive_suffix"> (inactive)</string>
+    <string name="staff_flat_rate_quantity">Flat rate quantity</string>
+    <string name="staff_fixed_at_one">Fixed at 1</string>
+    <string name="staff_actual_weight_label">Actual weight (kg)</string>
+    <string name="staff_optional">(optional)</string>
+    <string name="staff_addons_title">Add-ons</string>
+    <string name="staff_add_item">Add item</string>
+    <string name="staff_no_addons">No add-ons on this order.</string>
+    <string name="staff_addon_label">Add-on</string>
+    <string name="staff_select_addon">Select item</string>
+    <string name="staff_addon_option">%1$s — %2$s / %3$s</string>
+    <string name="staff_addon_quantity_label">Quantity</string>
+    <string name="staff_remove_addon">Remove add-on row %1$d</string>
+    <string name="staff_notes_label">Notes</string>
+    <string name="staff_recalculated_total">Recalculated total</string>
+    <string name="staff_recalculated_note">The server recalculates from current catalog prices.</string>
+    <string name="staff_minimum_note"> Minimum %1$s kg applies.</string>
+    <string name="staff_loading_catalog">Loading catalog…</string>
+    <string name="staff_catalog_error">Catalogs could not be loaded.</string>
+    <string name="staff_save_changes">Save changes</string>
+    <string name="staff_saving">Saving…</string>
+    <string name="staff_addon_qty_short">Qty</string>
+    <string name="staff_save_error">The order could not be saved.</string>
+    <string name="staff_discard_title">Discard changes?</string>
+    <string name="staff_discard_message">Your unsaved order changes will be lost if you close this form.</string>
+    <string name="staff_discard_confirm">Discard</string>
+    <string name="staff_keep_editing">Keep editing</string>
+    <string name="staff_order_updated">Order %1$s was updated.</string>
+
+    <!-- Staff delete order -->
+    <string name="staff_delete_title">Delete %1$s?</string>
+    <string name="staff_delete_keep">Keep order</string>
+    <string name="staff_delete_confirm">Delete order</string>
+    <string name="staff_deleting">Deleting…</string>
+    <string name="staff_delete_reason_label">Reason</string>
+    <string name="staff_delete_reason_placeholder">Why is this order being deleted?</string>
+    <string name="staff_delete_reason_counter">%1$d/300</string>
+    <string name="staff_delete_error">The order could not be deleted.</string>
+
+    <!-- Staff placeholders -->
+    <string name="staff_coming_next">Coming next</string>
+    <string name="staff_new_order_placeholder_title">New order is coming next</string>
+    <string name="staff_new_order_placeholder_body">This update covers the Dashboard, Orders, and Order details. Creating orders from the app will be added in the next update.</string>
+    <string name="staff_queue_placeholder_title">Pickup queue is coming next</string>
+    <string name="staff_queue_placeholder_body">You can review ready and claimed orders from the Dashboard for now. The full queue screen will arrive in the next update.</string>
+    <string name="staff_services_placeholder_title">Services are coming next</string>
+    <string name="staff_services_placeholder_body">The owner manages your shop\u2019s services and add-ons on the website. A mobile catalog view will arrive in the next update.</string>
+    <string name="staff_placeholder_go_dashboard">Go to Dashboard</string>
 </resources>

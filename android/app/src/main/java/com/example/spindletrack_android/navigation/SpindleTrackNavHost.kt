@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -19,12 +22,13 @@ import com.example.spindletrack_android.ui.auth.ForgotPasswordScreen
 import com.example.spindletrack_android.ui.customer.CustomerShellScreen
 import com.example.spindletrack_android.ui.home.OwnerHomeScreen
 import com.example.spindletrack_android.ui.home.PlatformAdminHomeScreen
-import com.example.spindletrack_android.ui.home.StaffHomeScreen
 import com.example.spindletrack_android.ui.login.LoginScreen
 import com.example.spindletrack_android.ui.login.SessionCheckingScreen
 import com.example.spindletrack_android.ui.orders.OrderDetailScreen
 import com.example.spindletrack_android.ui.orders.PublicTrackOrderScreen
 import com.example.spindletrack_android.ui.shops.ShopDetailScreen
+import com.example.spindletrack_android.ui.staff.StaffOrderDetailScreen
+import com.example.spindletrack_android.ui.staff.StaffShellScreen
 import com.google.firebase.auth.FirebaseAuth
 
 @Composable
@@ -34,6 +38,7 @@ fun SpindleTrackNavHost(
 ) {
     val uiState by authViewModel.uiState.collectAsState()
     val context = LocalContext.current
+    var staffOrdersRefreshSignal by rememberSaveable { mutableIntStateOf(0) }
 
     val targetRoute = when (val state = uiState) {
         AuthUiState.CheckingSession -> AppRoute.CHECKING
@@ -184,9 +189,32 @@ fun SpindleTrackNavHost(
 
         composable(AppRoute.STAFF_HOME) {
             val session = (uiState as? AuthUiState.Authenticated)?.session ?: return@composable
-            StaffHomeScreen(
-                fullName = session.fullName,
-                onSignOut = authViewModel::signOut
+            StaffShellScreen(
+                staffFullName = session.fullName,
+                repository = authViewModel.repository,
+                onOrderClick = { orderId ->
+                    navController.navigate(AppRoute.staffOrderDetailRoute(orderId)) {
+                        launchSingleTop = true
+                    }
+                },
+                onSignOut = authViewModel::signOut,
+                onSessionExpired = authViewModel::expireSession,
+                refreshSignal = staffOrdersRefreshSignal
+            )
+        }
+
+        composable(
+            route = AppRoute.STAFF_ORDER_DETAIL,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val orderId = backStackEntry.arguments?.getString("orderId") ?: return@composable
+            StaffOrderDetailScreen(
+                orderId = orderId,
+                repository = authViewModel.repository,
+                firebaseDatabase = authViewModel.firebaseDatabase,
+                onNavigateBack = { navController.popBackStack() },
+                onSessionExpired = authViewModel::expireSession,
+                onOrderChanged = { staffOrdersRefreshSignal++ }
             )
         }
 
