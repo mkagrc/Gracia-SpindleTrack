@@ -95,6 +95,8 @@ fun StaffOrderDetailScreen(
     onNavigateBack: () -> Unit,
     onSessionExpired: () -> Unit,
     onOrderChanged: () -> Unit,
+    startNotice: String? = null,
+    onStartNoticeShown: () -> Unit = {},
     modifier: Modifier = Modifier,
     detailViewModel: StaffOrderDetailViewModel = viewModel(
         key = "staff_order_detail_$orderId",
@@ -128,6 +130,12 @@ fun StaffOrderDetailScreen(
     LaunchedEffect(state.notice) {
         val notice = state.notice ?: return@LaunchedEffect
         detailViewModel.consumeNotice()
+        snackbarHostState.showSnackbar(notice)
+    }
+
+    LaunchedEffect(startNotice) {
+        val notice = startNotice ?: return@LaunchedEffect
+        onStartNoticeShown()
         snackbarHostState.showSnackbar(notice)
     }
 

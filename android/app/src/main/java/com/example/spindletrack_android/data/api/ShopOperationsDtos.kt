@@ -199,3 +199,29 @@ data class UpdateShopOrderRequest(
 data class DeleteShopOrderRequest(
     val reason: String? = null
 )
+
+@Serializable
+data class CustomerMatchResponse(
+    val name: String = ""
+)
+
+@Serializable
+data class CreateShopOrderAddOnRequest(
+    val addOnId: String,
+    val quantity: Int
+)
+
+@Serializable
+data class CreateShopOrderRequest(
+    val customerName: String,
+    val mobile: String,
+    val serviceId: String,
+    val quantity: Double,
+    val actualWeightKg: Double? = null,
+    val addOns: List<CreateShopOrderAddOnRequest> = emptyList(),
+    val notes: String = "",
+    val customerEmail: String? = null,
+    val paymentMethodPreference: String,
+    val paymentTiming: String,
+    val clientRequestId: String
+)

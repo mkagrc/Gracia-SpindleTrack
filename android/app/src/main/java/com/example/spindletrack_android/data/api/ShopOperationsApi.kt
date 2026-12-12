@@ -30,6 +30,16 @@ interface ShopOperationsApi {
     @GET("api/shops/mine/ready-orders")
     suspend fun listReadyOrders(): ReadyOrdersResponse
 
+    @GET("api/shops/orders/customer-match")
+    suspend fun customerMatch(
+        @Query("email") email: String
+    ): CustomerMatchResponse
+
+    @POST("api/shops/orders")
+    suspend fun createOrder(
+        @Body request: CreateShopOrderRequest
+    ): StaffOrderSummaryDto
+
     @POST("api/shops/orders/{orderId}/advance")
     suspend fun advanceStage(
         @Path("orderId") orderId: String,
@@ -51,5 +61,25 @@ interface ShopOperationsApi {
     suspend fun deleteOrder(
         @Path("orderId") orderId: String,
         @Body request: DeleteShopOrderRequest
+    ): StaffOrderSummaryDto
+
+    @POST("api/shops/checkout-drafts")
+    suspend fun createCheckoutDraft(
+        @Body request: CreateShopOrderRequest
+    ): CheckoutDraftDto
+
+    @GET("api/shops/checkout-drafts/{draftId}")
+    suspend fun getCheckoutDraft(
+        @Path("draftId") draftId: String
+    ): CheckoutDraftDto
+
+    @POST("api/shops/checkout-drafts/{draftId}/cancel")
+    suspend fun cancelCheckoutDraft(
+        @Path("draftId") draftId: String
+    ): CheckoutDraftDto
+
+    @POST("api/shops/checkout-drafts/{draftId}/create-order")
+    suspend fun createOrderFromCheckoutDraft(
+        @Path("draftId") draftId: String
     ): StaffOrderSummaryDto
 }

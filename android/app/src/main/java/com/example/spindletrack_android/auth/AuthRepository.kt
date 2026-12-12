@@ -22,6 +22,8 @@ import com.example.spindletrack_android.data.api.PublicShopDetailDto
 import com.example.spindletrack_android.data.api.PublicShopSummaryDto
 import com.example.spindletrack_android.data.api.PublicShopsApi
 import com.example.spindletrack_android.data.api.AdvanceStageRequest
+import com.example.spindletrack_android.data.api.CreateShopOrderRequest
+import com.example.spindletrack_android.data.api.CustomerMatchResponse
 import com.example.spindletrack_android.data.api.DeleteShopOrderRequest
 import com.example.spindletrack_android.data.api.ReadyOrdersResponse
 import com.example.spindletrack_android.data.api.ShopAddOnDto
@@ -250,6 +252,24 @@ class AuthRepository(
         reason: String?
     ): StaffOrderSummaryDto =
         shopOperationsApi.deleteOrder(orderId, DeleteShopOrderRequest(reason))
+
+    suspend fun findStaffCustomerMatch(email: String): CustomerMatchResponse =
+        shopOperationsApi.customerMatch(email.trim())
+
+    suspend fun createShopOrder(request: CreateShopOrderRequest): StaffOrderSummaryDto =
+        shopOperationsApi.createOrder(request)
+
+    suspend fun createStaffCheckoutDraft(request: CreateShopOrderRequest): CheckoutDraftDto =
+        shopOperationsApi.createCheckoutDraft(request)
+
+    suspend fun getStaffCheckoutDraft(draftId: String): CheckoutDraftDto =
+        shopOperationsApi.getCheckoutDraft(draftId)
+
+    suspend fun cancelStaffCheckoutDraft(draftId: String): CheckoutDraftDto =
+        shopOperationsApi.cancelCheckoutDraft(draftId)
+
+    suspend fun createOrderFromStaffCheckoutDraft(draftId: String): StaffOrderSummaryDto =
+        shopOperationsApi.createOrderFromCheckoutDraft(draftId)
 
     suspend fun restoreSession(): AuthSessionResponse? {
         val user = firebaseAuth.currentUser ?: return null

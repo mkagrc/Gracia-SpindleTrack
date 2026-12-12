@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -39,6 +40,7 @@ fun SpindleTrackNavHost(
     val uiState by authViewModel.uiState.collectAsState()
     val context = LocalContext.current
     var staffOrdersRefreshSignal by rememberSaveable { mutableIntStateOf(0) }
+    var staffOrderNotice by rememberSaveable { mutableStateOf<String?>(null) }
 
     val targetRoute = when (val state = uiState) {
         AuthUiState.CheckingSession -> AppRoute.CHECKING
@@ -192,7 +194,17 @@ fun SpindleTrackNavHost(
             StaffShellScreen(
                 staffFullName = session.fullName,
                 repository = authViewModel.repository,
+                shopId = session.shopId ?: session.shop?.id,
+                firebaseDatabase = authViewModel.firebaseDatabase,
                 onOrderClick = { orderId ->
+                    staffOrderNotice = null
+                    navController.navigate(AppRoute.staffOrderDetailRoute(orderId)) {
+                        launchSingleTop = true
+                    }
+                },
+                onOrderCreated = { orderId, message ->
+                    staffOrdersRefreshSignal++
+                    staffOrderNotice = message
                     navController.navigate(AppRoute.staffOrderDetailRoute(orderId)) {
                         launchSingleTop = true
                     }
@@ -214,7 +226,9 @@ fun SpindleTrackNavHost(
                 firebaseDatabase = authViewModel.firebaseDatabase,
                 onNavigateBack = { navController.popBackStack() },
                 onSessionExpired = authViewModel::expireSession,
-                onOrderChanged = { staffOrdersRefreshSignal++ }
+                onOrderChanged = { staffOrdersRefreshSignal++ },
+                startNotice = staffOrderNotice,
+                onStartNoticeShown = { staffOrderNotice = null }
             )
         }
 

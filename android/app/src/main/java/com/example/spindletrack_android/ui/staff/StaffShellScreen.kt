@@ -40,6 +40,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ import com.example.spindletrack_android.ui.components.SpindleTrackTopBarBrand
 import com.example.spindletrack_android.ui.components.StatusPill
 import com.example.spindletrack_android.ui.theme.BrandBlueLight
 import com.example.spindletrack_android.ui.theme.BrandNavy
+import com.google.firebase.database.FirebaseDatabase
 
 enum class StaffTab(
     val labelRes: Int,
@@ -99,7 +101,10 @@ enum class StaffTab(
 fun StaffShellScreen(
     staffFullName: String,
     repository: AuthRepository,
+    shopId: String?,
+    firebaseDatabase: FirebaseDatabase,
     onOrderClick: (orderId: String) -> Unit,
+    onOrderCreated: (orderId: String, message: String) -> Unit,
     onSignOut: () -> Unit,
     onSessionExpired: () -> Unit,
     modifier: Modifier = Modifier,
@@ -115,11 +120,33 @@ fun StaffShellScreen(
             repository = repository,
             onUnauthorized = onSessionExpired
         )
+    ),
+    newOrderViewModel: StaffNewOrderViewModel = viewModel(
+        factory = StaffNewOrderViewModel.provideFactory(
+            repository = repository,
+            firebaseDatabase = firebaseDatabase,
+            shopId = shopId,
+            onUnauthorized = onSessionExpired
+        )
     )
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(StaffTab.DASHBOARD) }
     var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingTab by rememberSaveable { mutableStateOf<StaffTab?>(null) }
+    var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
     val saveableStateHolder = rememberSaveableStateHolder()
+    val newOrderState by newOrderViewModel.uiState.collectAsState()
+
+    val requestTab: (StaffTab) -> Unit = { tab ->
+        if (tab != selectedTab && selectedTab == StaffTab.NEW_ORDER &&
+            newOrderState.draft == null && newOrderState.isDirty
+        ) {
+            pendingTab = tab
+            showDiscardDialog = true
+        } else {
+            selectedTab = tab
+        }
+    }
 
     LaunchedEffect(refreshSignal) {
         if (refreshSignal > 0) {
@@ -154,6 +181,42 @@ fun StaffShellScreen(
                     modifier = Modifier.height(48.dp)
                 ) {
                     Text(stringResource(R.string.cancel_button))
+                }
+            }
+        )
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showDiscardDialog = false
+                pendingTab = null
+            },
+            title = { Text(stringResource(R.string.staff_new_order_discard_title)) },
+            text = { Text(stringResource(R.string.staff_new_order_discard_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val target = pendingTab
+                        showDiscardDialog = false
+                        pendingTab = null
+                        newOrderViewModel.discardAndClear()
+                        if (target != null) selectedTab = target
+                    },
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text(stringResource(R.string.staff_new_order_discard_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        pendingTab = null
+                    },
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text(stringResource(R.string.staff_new_order_keep_editing))
                 }
             }
         )
@@ -197,7 +260,7 @@ fun StaffShellScreen(
                         val label = stringResource(tab.labelRes)
                         NavigationBarItem(
                             selected = selected,
-                            onClick = { selectedTab = tab },
+                            onClick = { requestTab(tab) },
                             icon = {
                                 Icon(
                                     imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -235,9 +298,9 @@ fun StaffShellScreen(
                         staffFullName = staffFullName,
                         viewModel = dashboardViewModel,
                         onOrderClick = onOrderClick,
-                        onNewOrderClick = { selectedTab = StaffTab.NEW_ORDER },
-                        onOpenQueueClick = { selectedTab = StaffTab.QUEUE },
-                        onOpenOrdersClick = { selectedTab = StaffTab.ORDERS }
+                        onNewOrderClick = { requestTab(StaffTab.NEW_ORDER) },
+                        onOpenQueueClick = { requestTab(StaffTab.QUEUE) },
+                        onOpenOrdersClick = { requestTab(StaffTab.ORDERS) }
                     )
 
                     StaffTab.ORDERS -> StaffOrdersTab(
@@ -245,10 +308,10 @@ fun StaffShellScreen(
                         onOrderClick = onOrderClick
                     )
 
-                    StaffTab.NEW_ORDER -> StaffComingNextPlaceholder(
-                        titleRes = R.string.staff_new_order_placeholder_title,
-                        bodyRes = R.string.staff_new_order_placeholder_body,
-                        onGoDashboard = { selectedTab = StaffTab.DASHBOARD }
+                    StaffTab.NEW_ORDER -> StaffNewOrderTab(
+                        viewModel = newOrderViewModel,
+                        onOpenOrders = { requestTab(StaffTab.ORDERS) },
+                        onOrderCreated = onOrderCreated
                     )
 
                     StaffTab.QUEUE -> StaffComingNextPlaceholder(
