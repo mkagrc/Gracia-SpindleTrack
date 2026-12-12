@@ -3,49 +3,75 @@ package com.example.spindletrack_android.data.shops
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
+/** A customer start point for directions (saved profile pin or a fresh GPS fix). */
+data class ShopDirectionsOrigin(
+    val latitude: Double,
+    val longitude: Double
+)
+
 /**
- * Directions targets mirrored from frontend/src/shared/utils/maps.js. The app
- * prefers the Google Navigation scheme, falls back to a geo: intent, and finally
- * opens the browser Google Maps directions URL.
+ * Directions links mirrored from frontend/src/shared/utils/maps.js and
+ * directionsStartPoint.js. The saved profile pin is the preferred origin; GPS
+ * is only the fallback, and the shop address is used when the shop has no pin.
  */
 data class ShopDirectionsPlan(
-    val navigationUri: String?,
-    val geoUri: String?,
-    val browserUrl: String,
+    val directionsUrl: String,
     val viewOnMapUrl: String,
-    val approximate: Boolean
+    val approximate: Boolean,
+    val hasShopPin: Boolean
 ) {
-    val available: Boolean get() = navigationUri != null || geoUri != null || browserUrl.isNotEmpty()
+    val available: Boolean get() = directionsUrl.isNotEmpty()
 }
 
 object ShopDirections {
 
+    const val GOOGLE_MAPS_PACKAGE = "com.google.android.apps.maps"
+
+    /** Valid saved pin from POST /api/auth/session (or the profile); null when absent or invalid. */
+    fun savedOrigin(latitude: Double?, longitude: Double?): ShopDirectionsOrigin? {
+        if (!ShopRules.isValidPhCoordinate(latitude, longitude)) return null
+        return ShopDirectionsOrigin(latitude!!, longitude!!)
+    }
+
+    /** Saved pin first; GPS is only the fallback, matching directionsStartPoint.js. */
+    fun preferredOrigin(
+        savedOrigin: ShopDirectionsOrigin?,
+        gpsOrigin: ShopDirectionsOrigin? = null
+    ): ShopDirectionsOrigin? =
+        savedOrigin?.takeIf { ShopRules.isValidPhCoordinate(it.latitude, it.longitude) }
+            ?: gpsOrigin?.takeIf { ShopRules.isValidPhCoordinate(it.latitude, it.longitude) }
+
+    fun buildDirectionsUrl(
+        shopLatitude: Double?,
+        shopLongitude: Double?,
+        shopAddress: String?,
+        origin: ShopDirectionsOrigin? = null
+    ): String {
+        val destination = if (ShopRules.isValidPhCoordinate(shopLatitude, shopLongitude)) {
+            "${ShopRules.plainCoordinate(shopLatitude!!)},${ShopRules.plainCoordinate(shopLongitude!!)}"
+        } else {
+            encode(shopAddress.orEmpty().trim())
+        }
+        if (destination.isEmpty()) return ""
+        val originParam = origin
+            ?.takeIf { ShopRules.isValidPhCoordinate(it.latitude, it.longitude) }
+            ?.let { "&origin=${ShopRules.plainCoordinate(it.latitude)},${ShopRules.plainCoordinate(it.longitude)}" }
+            .orEmpty()
+        return "https://www.google.com/maps/dir/?api=1$originParam&destination=$destination&travelmode=driving"
+    }
+
     fun plan(
         latitude: Double?,
         longitude: Double?,
-        name: String?,
         address: String?
     ): ShopDirectionsPlan {
-        val exact = ShopRules.isValidPhCoordinate(latitude, longitude)
-        val label = name?.trim().orEmpty()
-        val navUri = if (exact) {
-            "google.navigation:q=${ShopRules.plainCoordinate(latitude!!)},${ShopRules.plainCoordinate(longitude!!)}&mode=d"
-        } else {
-            null
-        }
-        val geoUri = if (exact) {
-            val coordinates = "${ShopRules.plainCoordinate(latitude!!)},${ShopRules.plainCoordinate(longitude!!)}"
-            val query = if (label.isEmpty()) coordinates else "$coordinates(${encode(label)})"
-            "geo:$coordinates?q=$query"
-        } else {
-            null
-        }
-        val destination = if (exact) {
+        val hasPin = ShopRules.isValidPhCoordinate(latitude, longitude)
+        val destination = if (hasPin) {
             "${ShopRules.plainCoordinate(latitude!!)},${ShopRules.plainCoordinate(longitude!!)}"
         } else {
             encode(address.orEmpty().trim())
         }
-        val browserUrl = if (destination.isEmpty()) {
+        val directionsUrl = if (destination.isEmpty()) {
             ""
         } else {
             "https://www.google.com/maps/dir/?api=1&destination=$destination&travelmode=driving"
@@ -56,11 +82,10 @@ object ShopDirections {
             "https://www.google.com/maps/search/?api=1&query=$destination"
         }
         return ShopDirectionsPlan(
-            navigationUri = navUri,
-            geoUri = geoUri,
-            browserUrl = browserUrl,
+            directionsUrl = directionsUrl,
             viewOnMapUrl = viewUrl,
-            approximate = browserUrl.isNotEmpty() && !exact
+            approximate = directionsUrl.isNotEmpty() && !hasPin,
+            hasShopPin = hasPin
         )
     }
 

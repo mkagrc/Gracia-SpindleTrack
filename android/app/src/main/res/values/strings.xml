@@ -262,6 +262,7 @@
     <string name="shop_detail_not_provided">Not provided</string>
     <string name="shop_detail_call_shop">Call shop</string>
     <string name="shop_detail_approximate_hint">Exact map location not set by the shop; directions may be approximate.</string>
+    <string name="shop_directions_using_saved">Using your saved address</string>
     <string name="shop_detail_track_title">Already dropped off?</string>
     <string name="shop_detail_track_body">Track your laundry with your order code and mobile number.</string>
     <string name="shop_detail_track_button">Track an order</string>

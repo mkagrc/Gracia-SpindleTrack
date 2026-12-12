@@ -8,11 +8,13 @@ import com.example.spindletrack_android.data.api.SessionJson
 import com.example.spindletrack_android.data.api.ShopRatingSummaryDto
 import com.example.spindletrack_android.data.shops.ShopCatalog
 import com.example.spindletrack_android.data.shops.ShopDirections
+import com.example.spindletrack_android.data.shops.ShopDirectionsOrigin
 import com.example.spindletrack_android.data.shops.ShopHours
 import com.example.spindletrack_android.data.shops.ShopRules
 import kotlinx.serialization.builtins.ListSerializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -183,28 +185,94 @@ class ShopDirectoryTest {
     // ----- Directions -----
 
     @Test
-    fun `directions prefer navigation then geo then browser`() {
-        val plan = ShopDirections.plan(10.38, 123.96, "Clean Laundry", "12 Mabini St")
-        assertEquals("google.navigation:q=10.38,123.96&mode=d", plan.navigationUri)
-        assertEquals("geo:10.38,123.96?q=10.38,123.96(Clean%20Laundry)", plan.geoUri)
+    fun `directions include the saved pin as origin`() {
+        val origin = ShopDirections.savedOrigin(10.3157, 123.8854)
+        assertNotNull(origin)
         assertEquals(
-            "https://www.google.com/maps/dir/?api=1&destination=10.38,123.96&travelmode=driving",
-            plan.browserUrl
+            "https://www.google.com/maps/dir/?api=1&origin=10.3157,123.8854&destination=10.3772,123.9578&travelmode=driving",
+            ShopDirections.buildDirectionsUrl(
+                10.3772,
+                123.9578,
+                "Poblacion, Consolacion, Cebu",
+                origin
+            )
         )
-        assertFalse(plan.approximate)
-        assertTrue(plan.available)
     }
 
     @Test
-    fun `directions fall back to encoded address when pin is invalid`() {
-        val plan = ShopDirections.plan(0.0, 0.0, "Clean Laundry", "12 Mabini St, Consolacion")
-        assertNull(plan.navigationUri)
-        assertNull(plan.geoUri)
+    fun `directions omit origin when there is no saved pin or gps fix`() {
         assertEquals(
-            "https://www.google.com/maps/dir/?api=1&destination=12%20Mabini%20St%2C%20Consolacion&travelmode=driving",
-            plan.browserUrl
+            "https://www.google.com/maps/dir/?api=1&destination=10.3772,123.9578&travelmode=driving",
+            ShopDirections.buildDirectionsUrl(
+                10.3772,
+                123.9578,
+                "Poblacion, Consolacion, Cebu",
+                null
+            )
         )
+    }
+
+    @Test
+    fun `saved origin is preferred and invalid origins fall back to gps`() {
+        val saved = ShopDirectionsOrigin(10.3157, 123.8854)
+        val gps = ShopDirectionsOrigin(10.4, 123.9)
+        assertEquals(saved, ShopDirections.preferredOrigin(saved, gps))
+
+        val invalidSaved = ShopDirectionsOrigin(0.0, 0.0)
+        assertEquals(gps, ShopDirections.preferredOrigin(invalidSaved, gps))
+        assertNull(
+            ShopDirections.preferredOrigin(
+                invalidSaved,
+                ShopDirectionsOrigin(51.5, -0.12)
+            )
+        )
+        assertNull(ShopDirections.savedOrigin(null, 123.8854))
+        assertNull(ShopDirections.savedOrigin(0.0, 0.0))
+        assertNull(ShopDirections.savedOrigin(51.5, -0.12))
+    }
+
+    @Test
+    fun `invalid origin is ignored in the directions url`() {
+        assertEquals(
+            "https://www.google.com/maps/dir/?api=1&destination=10.3772,123.9578&travelmode=driving",
+            ShopDirections.buildDirectionsUrl(
+                10.3772,
+                123.9578,
+                "Poblacion",
+                ShopDirectionsOrigin(51.5, -0.12)
+            )
+        )
+    }
+
+    @Test
+    fun `missing shop coordinates use the address with the saved origin`() {
+        val origin = ShopDirectionsOrigin(10.3157, 123.8854)
+        assertEquals(
+            "https://www.google.com/maps/dir/?api=1&origin=10.3157,123.8854&destination=Poblacion%2C%20Consolacion%2C%20Cebu&travelmode=driving",
+            ShopDirections.buildDirectionsUrl(null, null, "Poblacion, Consolacion, Cebu", origin)
+        )
+        val plan = ShopDirections.plan(null, null, "Poblacion, Consolacion, Cebu")
+        assertTrue(plan.available)
         assertTrue(plan.approximate)
+        assertFalse(plan.hasShopPin)
+        assertEquals(
+            "https://www.google.com/maps/dir/?api=1&destination=Poblacion%2C%20Consolacion%2C%20Cebu&travelmode=driving",
+            plan.directionsUrl
+        )
+    }
+
+    @Test
+    fun `shop without pin or address has no directions link`() {
+        assertEquals(
+            "",
+            ShopDirections.buildDirectionsUrl(
+                null,
+                null,
+                null,
+                ShopDirectionsOrigin(10.3157, 123.8854)
+            )
+        )
+        assertFalse(ShopDirections.plan(null, null, "").available)
     }
 
     @Test

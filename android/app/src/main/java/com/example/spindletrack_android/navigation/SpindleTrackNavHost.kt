@@ -139,6 +139,8 @@ fun SpindleTrackNavHost(
                         launchSingleTop = true
                     }
                 },
+                savedLatitude = session.latitude,
+                savedLongitude = session.longitude,
                 onSignOut = authViewModel::signOut,
                 onSessionExpired = authViewModel::expireSession
             )
@@ -164,6 +166,7 @@ fun SpindleTrackNavHost(
             route = AppRoute.SHOP_DETAIL,
             arguments = listOf(navArgument("shopId") { type = NavType.StringType })
         ) { backStackEntry ->
+            val session = (uiState as? AuthUiState.Authenticated)?.session ?: return@composable
             val shopId = backStackEntry.arguments?.getString("shopId") ?: return@composable
             ShopDetailScreen(
                 shopId = shopId,
@@ -173,7 +176,9 @@ fun SpindleTrackNavHost(
                     navController.navigate(AppRoute.PUBLIC_TRACK_ORDER) {
                         launchSingleTop = true
                     }
-                }
+                },
+                savedLatitude = session.latitude,
+                savedLongitude = session.longitude
             )
         }
 

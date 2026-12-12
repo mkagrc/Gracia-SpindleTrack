@@ -77,6 +77,7 @@ import com.example.spindletrack_android.data.api.PublicShopDetailDto
 import com.example.spindletrack_android.data.api.PublicShopSummaryDto
 import com.example.spindletrack_android.data.shops.CebuMunicipalities
 import com.example.spindletrack_android.data.shops.ShopDirections
+import com.example.spindletrack_android.data.shops.ShopDirectionsOrigin
 import com.example.spindletrack_android.data.shops.ShopHours
 import com.example.spindletrack_android.data.shops.ShopRules
 import com.example.spindletrack_android.ui.components.StatusPill
@@ -93,10 +94,16 @@ import com.example.spindletrack_android.ui.theme.StatusReadyBg
 fun ShopsTab(
     viewModel: ShopsViewModel,
     onShopClick: (String) -> Unit,
+    savedLatitude: Double? = null,
+    savedLongitude: Double? = null,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val savedOrigin = remember(savedLatitude, savedLongitude) {
+        ShopDirections.savedOrigin(savedLatitude, savedLongitude)
+    }
+    val directionsLauncher = rememberShopDirectionsLauncher()
     val pullRefreshState = rememberPullRefreshState(
         refreshing = state.refreshing,
         onRefresh = viewModel::refresh
@@ -223,6 +230,8 @@ fun ShopsTab(
                             DirectoryShopCard(
                                 shop = shop,
                                 details = state.details[shop.shopId.orEmpty()],
+                                savedOrigin = savedOrigin,
+                                directionsLauncher = directionsLauncher,
                                 onClick = { shop.shopId?.let(onShopClick) }
                             )
                         }
@@ -235,6 +244,8 @@ fun ShopsTab(
                             DirectoryShopCard(
                                 shop = shop,
                                 details = state.details[shop.shopId.orEmpty()],
+                                savedOrigin = savedOrigin,
+                                directionsLauncher = directionsLauncher,
                                 onClick = { shop.shopId?.let(onShopClick) }
                             )
                         }
@@ -258,6 +269,8 @@ fun ShopsTab(
                         DirectoryShopCard(
                             shop = shop,
                             details = state.details[shop.shopId.orEmpty()],
+                            savedOrigin = savedOrigin,
+                            directionsLauncher = directionsLauncher,
                             onClick = { shop.shopId?.let(onShopClick) }
                         )
                     }
@@ -291,6 +304,8 @@ fun ShopsTab(
                         DirectoryShopCard(
                             shop = shop,
                             details = state.details[shop.shopId.orEmpty()],
+                            savedOrigin = savedOrigin,
+                            directionsLauncher = directionsLauncher,
                             onClick = { shop.shopId?.let(onShopClick) }
                         )
                     }
@@ -520,15 +535,15 @@ private fun GroupHeading(title: String) {
 private fun DirectoryShopCard(
     shop: PublicShopSummaryDto,
     details: PublicShopDetailDto?,
+    savedOrigin: ShopDirectionsOrigin?,
+    directionsLauncher: ShopDirectionsLauncher,
     onClick: () -> Unit
 ) {
-    val context = LocalContext.current
     val shape = RoundedCornerShape(20.dp)
-    val plan = remember(shop, details) {
+    val plan = remember(shop) {
         ShopDirections.plan(
             latitude = shop.latitude,
             longitude = shop.longitude,
-            name = shop.name,
             address = ShopRules.fullShopAddress(shop)
         )
     }
@@ -691,7 +706,16 @@ private fun DirectoryShopCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(
-                            onClick = { openShopDirections(context, plan) },
+                            onClick = {
+                                directionsLauncher.open(
+                                    ShopDirectionsRequest(
+                                        latitude = shop.latitude,
+                                        longitude = shop.longitude,
+                                        address = ShopRules.fullShopAddress(shop),
+                                        savedOrigin = savedOrigin
+                                    )
+                                )
+                            },
                             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)
                         ) {
                             Icon(
@@ -703,12 +727,21 @@ private fun DirectoryShopCard(
                             Text(stringResource(R.string.shops_get_directions))
                         }
                         Spacer(modifier = Modifier.weight(1f))
-                        if (plan.approximate) {
-                            Text(
-                                text = stringResource(R.string.shops_approximate_location),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFB45309)
-                            )
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (savedOrigin != null) {
+                                Text(
+                                    text = stringResource(R.string.shop_directions_using_saved),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BrandBlue
+                                )
+                            }
+                            if (plan.approximate) {
+                                Text(
+                                    text = stringResource(R.string.shops_approximate_location),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFB45309)
+                                )
+                            }
                         }
                     }
                 }

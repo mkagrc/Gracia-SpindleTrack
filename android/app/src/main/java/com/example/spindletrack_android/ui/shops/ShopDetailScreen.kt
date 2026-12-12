@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +68,7 @@ import com.example.spindletrack_android.data.api.PublicShopServiceDto
 import com.example.spindletrack_android.data.api.ShopReviewDto
 import com.example.spindletrack_android.data.shops.ShopCatalog
 import com.example.spindletrack_android.data.shops.ShopDirections
+import com.example.spindletrack_android.data.shops.ShopDirectionsOrigin
 import com.example.spindletrack_android.data.shops.ShopHours
 import com.example.spindletrack_android.data.shops.ShopRules
 import com.example.spindletrack_android.ui.theme.BrandBlue
@@ -87,6 +89,8 @@ fun ShopDetailScreen(
     repository: AuthRepository,
     onNavigateBack: () -> Unit,
     onTrackOrder: () -> Unit,
+    savedLatitude: Double? = null,
+    savedLongitude: Double? = null,
     modifier: Modifier = Modifier,
     viewModel: ShopDetailViewModel = viewModel(
         factory = ShopDetailViewModel.provideFactory(repository, shopId)
@@ -95,6 +99,10 @@ fun ShopDetailScreen(
     val detailState by viewModel.detail.collectAsState()
     val reviewsState by viewModel.reviews.collectAsState()
     val context = LocalContext.current
+    val savedOrigin = remember(savedLatitude, savedLongitude) {
+        ShopDirections.savedOrigin(savedLatitude, savedLongitude)
+    }
+    val directionsLauncher = rememberShopDirectionsLauncher()
     var selectedTab by rememberSaveable { mutableStateOf(ShopDetailTab.SERVICES) }
 
     LaunchedEffect(selectedTab) {
@@ -158,14 +166,16 @@ fun ShopDetailScreen(
                     onTabSelected = { selectedTab = it },
                     reviewsState = reviewsState,
                     onRetryReviews = { viewModel.loadReviews(force = true) },
+                    savedOrigin = savedOrigin,
                     onDirections = {
-                        val plan = ShopDirections.plan(
-                            latitude = state.shop.latitude,
-                            longitude = state.shop.longitude,
-                            name = state.shop.name,
-                            address = ShopRules.fullShopAddress(state.shop)
+                        directionsLauncher.open(
+                            ShopDirectionsRequest(
+                                latitude = state.shop.latitude,
+                                longitude = state.shop.longitude,
+                                address = ShopRules.fullShopAddress(state.shop),
+                                savedOrigin = savedOrigin
+                            )
                         )
-                        if (plan.available) openShopDirections(context, plan)
                     },
                     onCall = { openShopDialer(context, state.shop.contactNumber) },
                     onTrackOrder = onTrackOrder
@@ -182,6 +192,7 @@ private fun DetailContent(
     onTabSelected: (ShopDetailTab) -> Unit,
     reviewsState: ShopReviewsUiState,
     onRetryReviews: () -> Unit,
+    savedOrigin: ShopDirectionsOrigin?,
     onDirections: () -> Unit,
     onCall: () -> Unit,
     onTrackOrder: () -> Unit
@@ -190,7 +201,6 @@ private fun DetailContent(
     val plan = ShopDirections.plan(
         latitude = shop.latitude,
         longitude = shop.longitude,
-        name = shop.name,
         address = ShopRules.fullShopAddress(shop)
     )
     val telUri = ShopDirections.telUri(shop.contactNumber)
@@ -256,6 +266,13 @@ private fun DetailContent(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(stringResource(R.string.shop_detail_call_shop))
             }
+        }
+        if (savedOrigin != null) {
+            Text(
+                text = stringResource(R.string.shop_directions_using_saved),
+                style = MaterialTheme.typography.bodySmall,
+                color = BrandBlue
+            )
         }
         if (plan.approximate) {
             Text(

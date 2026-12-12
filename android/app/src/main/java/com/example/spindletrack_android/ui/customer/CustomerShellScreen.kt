@@ -115,6 +115,8 @@ fun CustomerShellScreen(
     onOrderClick: (orderId: String) -> Unit,
     onShopClick: (shopId: String) -> Unit,
     onTrackOrderClick: () -> Unit,
+    savedLatitude: Double? = null,
+    savedLongitude: Double? = null,
     onSignOut: () -> Unit,
     onSessionExpired: () -> Unit,
     modifier: Modifier = Modifier,
@@ -249,7 +251,9 @@ fun CustomerShellScreen(
 
                     CustomerTab.SHOPS -> ShopsTab(
                         viewModel = shopsViewModel,
-                        onShopClick = onShopClick
+                        onShopClick = onShopClick,
+                        savedLatitude = savedLatitude,
+                        savedLongitude = savedLongitude
                     )
 
                     CustomerTab.PROFILE -> CustomerProfileTab(
