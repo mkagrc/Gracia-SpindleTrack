@@ -563,4 +563,103 @@
     <string name="staff_new_order_discard_confirm">Discard</string>
     <string name="staff_new_order_keep_editing">Keep editing</string>
 
+    <!-- Owner shell -->
+    <string name="owner_tab_dashboard">Dashboard</string>
+    <string name="owner_tab_orders">Orders</string>
+    <string name="owner_tab_queue">Queue</string>
+    <string name="owner_tab_more">More</string>
+
+    <!-- Owner dashboard -->
+    <string name="owner_dashboard_title">Shop dashboard</string>
+    <string name="owner_dashboard_subtitle">Manage your active shop’s operations from one focused workspace.</string>
+    <string name="owner_loading_dashboard">Loading your shop dashboard…</string>
+    <string name="owner_no_registration_title">No shop registration found</string>
+    <string name="owner_no_registration_body">Ask the platform administrator to check the shop linked to your account.</string>
+    <string name="owner_status_active">Active</string>
+    <string name="owner_status_pending">Pending</string>
+    <string name="owner_status_rejected">Rejected</string>
+    <string name="owner_status_deactivated">Suspended</string>
+    <string name="owner_status_unknown">Unknown</string>
+    <string name="owner_status_pending_title">Waiting for approval</string>
+    <string name="owner_status_pending_body">Your registration has been received. Shop operations become available after platform review.</string>
+    <string name="owner_status_rejected_title">Changes requested</string>
+    <string name="owner_status_rejected_fallback">Review the administrator’s note, update your details or documents, and resubmit.</string>
+    <string name="owner_status_deactivated_title">Shop suspended</string>
+    <string name="owner_status_deactivated_body">Your shop is suspended. Shop operations are blocked; contact the platform administrator for assistance.</string>
+    <string name="owner_status_active_title">Shop is active</string>
+    <string name="owner_status_active_body">Your shop profile is ready. Manage services, staff, and shop orders from the dashboard.</string>
+    <string name="owner_status_fallback_title">Shop status</string>
+    <string name="owner_status_fallback_body">Your current shop status is shown below.</string>
+    <string name="owner_metrics_error">Shop metrics could not be loaded.</string>
+    <string name="owner_not_visible_title">Your shop is approved but not visible yet</string>
+    <string name="owner_not_visible_body">Add at least one service with a price so your shop appears in Find a Shop, the map, and the Welcome page.</string>
+    <string name="owner_add_service_cta">Add a service</string>
+    <string name="owner_income_today">Income today</string>
+    <string name="owner_income_loading">Loading today’s income…</string>
+    <string name="owner_this_month">This month</string>
+    <string name="owner_income_source_note">Based on recorded PAID payments.</string>
+    <string name="owner_no_paid_income">No paid income yet in the last 7 days.</string>
+    <string name="owner_chart_loading">Loading paid income…</string>
+    <string name="owner_stat_orders">Orders</string>
+    <string name="owner_stat_orders_caption">Shop orders</string>
+    <string name="owner_stat_services">Services and Add-ons</string>
+    <string name="owner_stat_services_caption">%1$d services · %2$d add-ons</string>
+    <string name="owner_stat_staff">Staff</string>
+    <string name="owner_stat_staff_caption">Assigned to your shop</string>
+    <string name="owner_stat_pickup">Pickup Queue</string>
+    <string name="owner_stat_pickup_caption">Awaiting customer pickup</string>
+    <string name="owner_stats_error">Some dashboard numbers could not be loaded.</string>
+    <string name="owner_getting_started">Getting started</string>
+    <string name="owner_onboarding_all_set">All set</string>
+    <string name="owner_onboarding_required_progress">%1$d of %2$d required</string>
+    <string name="owner_optional">Optional</string>
+    <string name="owner_step_location">Set shop location pin</string>
+    <string name="owner_step_location_done">Your registration pin is already in use.</string>
+    <string name="owner_step_location_todo">Customers use the map pin to find your shop.</string>
+    <string name="owner_step_location_action">Set location</string>
+    <string name="owner_step_hours">Set open hours</string>
+    <string name="owner_step_hours_detail">Weekly hours are shown on your public shop page.</string>
+    <string name="owner_step_hours_action">Set hours</string>
+    <string name="owner_step_service">Add at least one active service with a price</string>
+    <string name="owner_step_service_detail">Required before your shop appears in Find a Shop.</string>
+    <string name="owner_step_service_action">Add service</string>
+    <string name="owner_step_image">Upload a shop image</string>
+    <string name="owner_step_image_detail">A storefront photo helps customers recognize your shop.</string>
+    <string name="owner_step_image_action">Upload image</string>
+    <string name="owner_step_staff">Add staff</string>
+    <string name="owner_step_staff_detail">Staff can create orders and update their status.</string>
+    <string name="owner_step_staff_action">Manage staff</string>
+    <string name="owner_profile_error">Shop profile could not be loaded.</string>
+    <string name="owner_recent_orders">Recent orders</string>
+    <string name="owner_recent_orders_error">Recent orders could not be loaded.</string>
+    <string name="owner_no_orders_title">No orders yet</string>
+    <string name="owner_no_orders_body">New shop orders will appear here.</string>
+    <string name="owner_customer_fallback">Customer</string>
+    <string name="owner_service_fallback">Laundry service</string>
+    <string name="owner_view_all">View all</string>
+    <string name="owner_staff_title">Your staff</string>
+    <string name="owner_staff_loading">Loading staff presence…</string>
+    <string name="owner_staff_empty_title">No staff accounts yet</string>
+    <string name="owner_staff_empty_body">Staff presence will appear here after staff accounts are assigned to your shop.</string>
+    <string name="owner_staff_member_fallback">Staff member</string>
+    <string name="owner_last_seen">Last seen: %1$s</string>
+    <string name="owner_online">Online</string>
+    <string name="owner_offline">Offline</string>
+
+    <!-- Owner order detail -->
+    <string name="owner_order_read_only">Owner order access is read-only.</string>
+
+    <!-- Owner more tab -->
+    <string name="owner_more_title">More</string>
+    <string name="owner_more_subtitle">These owner tools are rolling out to Android in a later phase.</string>
+    <string name="owner_more_services_title">Services and add-ons</string>
+    <string name="owner_more_services_body">Manage your laundry services, prices, and add-ons.</string>
+    <string name="owner_more_staff_title">Staff</string>
+    <string name="owner_more_staff_body">Invite staff and review their accounts.</string>
+    <string name="owner_more_reports_title">Reports</string>
+    <string name="owner_more_reports_body">Review sales, payment methods, and daily performance.</string>
+    <string name="owner_more_profile_title">Shop profile</string>
+    <string name="owner_more_profile_body">Update your shop details, open hours, and location pin.</string>
+    <string name="owner_more_coming_next">Coming next</string>
+
 </resources>

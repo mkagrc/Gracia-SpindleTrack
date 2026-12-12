@@ -30,6 +30,26 @@ interface ShopOperationsApi {
     @GET("api/shops/mine/ready-orders")
     suspend fun listReadyOrders(): ReadyOrdersResponse
 
+    @GET("api/shops/mine/registration")
+    suspend fun getShopRegistration(): ShopRegistrationStatusDto
+
+    @GET("api/shops/mine")
+    suspend fun getShopProfile(): ShopProfileDto
+
+    @GET("api/shops/mine/staff")
+    suspend fun listShopStaff(): List<StaffMemberDto>
+
+    @GET("api/shops/mine/staff-presence")
+    suspend fun listStaffPresence(): List<StaffPresenceDto>
+
+    @GET("api/shops/mine/reports")
+    suspend fun getOwnerReport(
+        @Query("from") from: String?,
+        @Query("to") to: String?,
+        @Query("year") year: Int,
+        @Query("timezone") timezone: String
+    ): OwnerReportDto
+
     @GET("api/shops/orders/customer-match")
     suspend fun customerMatch(
         @Query("email") email: String

@@ -25,13 +25,18 @@ import com.example.spindletrack_android.data.api.AdvanceStageRequest
 import com.example.spindletrack_android.data.api.CreateShopOrderRequest
 import com.example.spindletrack_android.data.api.CustomerMatchResponse
 import com.example.spindletrack_android.data.api.DeleteShopOrderRequest
+import com.example.spindletrack_android.data.api.OwnerReportDto
 import com.example.spindletrack_android.data.api.ReadyOrdersResponse
 import com.example.spindletrack_android.data.api.ShopAddOnDto
 import com.example.spindletrack_android.data.api.ShopOperationsApi
+import com.example.spindletrack_android.data.api.ShopProfileDto
+import com.example.spindletrack_android.data.api.ShopRegistrationStatusDto
 import com.example.spindletrack_android.data.api.ShopServiceDto
+import com.example.spindletrack_android.data.api.StaffMemberDto
 import com.example.spindletrack_android.data.api.StaffOrderDetailResponse
 import com.example.spindletrack_android.data.api.StaffOrderSummaryDto
 import com.example.spindletrack_android.data.api.StaffOrdersPageResponse
+import com.example.spindletrack_android.data.api.StaffPresenceDto
 import com.example.spindletrack_android.data.api.UpdateShopOrderRequest
 import com.example.spindletrack_android.data.api.NearbyResultDto
 import com.example.spindletrack_android.data.api.ReverseGeocodeDto
@@ -230,6 +235,26 @@ class AuthRepository(
 
     suspend fun listReadyOrders(): ReadyOrdersResponse =
         shopOperationsApi.listReadyOrders()
+
+    suspend fun getShopRegistration(): ShopRegistrationStatusDto =
+        shopOperationsApi.getShopRegistration()
+
+    suspend fun getShopProfile(): ShopProfileDto =
+        shopOperationsApi.getShopProfile()
+
+    suspend fun listShopStaff(): List<StaffMemberDto> =
+        shopOperationsApi.listShopStaff()
+
+    suspend fun listStaffPresence(): List<StaffPresenceDto> =
+        shopOperationsApi.listStaffPresence()
+
+    suspend fun getOwnerReport(
+        from: String?,
+        to: String?,
+        year: Int,
+        timezone: String
+    ): OwnerReportDto =
+        shopOperationsApi.getOwnerReport(from, to, year, timezone)
 
     suspend fun advanceShopOrder(
         orderId: String,
