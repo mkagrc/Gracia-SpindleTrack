@@ -62,8 +62,6 @@
     <string name="tab_orders">Orders</string>
     <string name="tab_shops">Shops</string>
     <string name="tab_profile">Profile</string>
-    <string name="shops_empty_title">Shop directory coming soon</string>
-    <string name="shops_empty_subtitle">Soon you can browse nearby laundry shops and services right from this tab.</string>
 
     <!-- Customer orders -->
     <string name="greeting_hi">Hi, %1$s</string>
@@ -201,4 +199,87 @@
     <string name="sign_out_button">Sign out</string>
     <string name="sign_out_dialog_title">Sign out?</string>
     <string name="sign_out_dialog_message">You will need to sign in again to access your SpindleTrack account.</string>
+
+    <!-- Shops directory -->
+    <string name="shops_title">Find a laundry shop</string>
+    <string name="shops_subtitle">Only active, platform-verified shops are listed. Search by name or address, or use your location to find the closest shops.</string>
+    <string name="shops_search_placeholder">Search shop name, municipality, or city…</string>
+    <string name="shops_search_button">Find a shop</string>
+    <string name="shops_near_me">Near me</string>
+    <string name="shops_clear_near_me">Clear near me</string>
+    <string name="shops_municipality_label">Municipality / City:</string>
+    <string name="shops_municipality_placeholder">Select municipality…</string>
+    <string name="shops_loading">Finding shops…</string>
+    <string name="shops_active_heading">Active shops</string>
+    <string name="shops_count">%1$d shops</string>
+    <string name="shops_empty_title">No shops found</string>
+    <string name="shops_empty_search">No active shops match \"%1$s\". Try a different search or use Near me.</string>
+    <string name="shops_empty_listed">No active shops are listed yet. Try a different search or use Near me.</string>
+    <string name="shops_empty_page_filter">No shops on this page match \"%1$s\".</string>
+    <string name="shops_nearby_empty_search">No nearby shops match this search. Try another municipality or clear the search.</string>
+    <string name="shops_previous">Previous</string>
+    <string name="shops_next">Next</string>
+    <string name="shops_page">Page %1$d</string>
+    <string name="shops_open_now">Open now</string>
+    <string name="shops_closed">Closed</string>
+    <string name="shops_hours_not_set">Hours not set</string>
+    <string name="shops_location_not_set">Location not set</string>
+    <string name="shops_no_ratings">No ratings yet</string>
+    <string name="shops_starting_at">Starting at %1$s</string>
+    <string name="shops_view_shop">View shop</string>
+    <string name="shops_get_directions">Get directions</string>
+    <string name="shops_approximate_location">Approximate location</string>
+    <string name="shops_pin_not_set">Pin not set by the owner</string>
+    <string name="shops_contact_value">Contact: %1$s</string>
+    <string name="shops_near_me_heading">Shops near me (%1$s)</string>
+    <string name="shops_near_you_heading">Shops near your location</string>
+    <string name="shops_in_municipality">Shops in %1$s</string>
+    <string name="shops_try_again">Try again</string>
+    <string name="shops_back">Back to shops</string>
+
+    <!-- Shop detail -->
+    <string name="shop_detail_title">Shop details</string>
+    <string name="shop_detail_loading">Loading shop details…</string>
+    <string name="shop_detail_error_title">Shop unavailable</string>
+    <string name="shop_detail_not_found">This shop was not found or is not currently active.</string>
+    <string name="shop_detail_active">Active shop</string>
+    <string name="shop_detail_hours_title">Open hours</string>
+    <string name="shop_detail_full_week">Full week</string>
+    <string name="shop_detail_location_title">Location</string>
+    <string name="shop_detail_municipality_not_set">Municipality not set</string>
+    <string name="shop_detail_address_label">Address</string>
+    <string name="shop_detail_contact_label">Contact</string>
+    <string name="shop_detail_view_on_map">View on map</string>
+    <string name="shop_detail_weekly_hours">Weekly hours</string>
+    <string name="shop_detail_tab_services">Services</string>
+    <string name="shop_detail_tab_addons">Add-ons</string>
+    <string name="shop_detail_tab_location">Location</string>
+    <string name="shop_detail_tab_reviews">Reviews</string>
+    <string name="shop_detail_no_services">This shop has not published any services yet</string>
+    <string name="shop_detail_no_addons">No add-ons published</string>
+    <string name="shop_detail_available">Available at this shop</string>
+    <string name="shop_detail_address_not_provided">Address not provided</string>
+    <string name="shop_detail_not_provided">Not provided</string>
+    <string name="shop_detail_call_shop">Call shop</string>
+    <string name="shop_detail_approximate_hint">Exact map location not set by the shop; directions may be approximate.</string>
+    <string name="shop_directions_using_saved">Using your saved address</string>
+    <string name="shop_detail_track_title">Already dropped off?</string>
+    <string name="shop_detail_track_body">Track your laundry with your order code and mobile number.</string>
+    <string name="shop_detail_track_button">Track an order</string>
+    <string name="shop_detail_reviews_loading">Loading reviews…</string>
+    <string name="shop_detail_reviews_error">Could not load reviews.</string>
+    <string name="shop_detail_reviews_breakdown">Breakdown of the recent reviews shown below.</string>
+    <string name="shop_detail_reviews_empty_title">No ratings yet</string>
+    <string name="shop_detail_reviews_empty_body">Reviews appear here after customers claim their orders and rate the shop.</string>
+    <string name="shop_detail_rating_count">%1$d ratings</string>
+    <string name="shop_detail_rating_count_single">%1$d rating</string>
+    <string name="shop_detail_customer">Customer</string>
+    <string name="shop_detail_stars_description">%1$d out of 5 stars</string>
+    <string name="shop_detail_review_star">%1$d★</string>
+    <string name="shop_detail_location_unavailable_title">Pin not set by the owner</string>
+    <string name="shop_detail_location_unknown_title">Location not set for this shop yet</string>
+    <string name="shop_detail_location_unavailable_body">Directions use the saved address and may be approximate.</string>
+    <string name="shop_detail_location_unknown_body">Directions are unavailable until the shop adds an address or pin.</string>
+    <string name="shop_detail_price_unit_addon">per %1$s</string>
+    <string name="shop_detail_shop_photo">%1$s shop photo</string>
 </resources>

@@ -11,12 +11,16 @@ object AppRoute {
     const val PUBLIC_TRACK_ORDER = "track-order"
     const val CUSTOMER_HOME = "home/customer"
     const val ORDER_DETAIL = "order-detail/{orderId}"
+    const val SHOP_DETAIL = "shop-detail/{shopId}"
     const val STAFF_HOME = "home/staff"
     const val OWNER_HOME = "home/owner"
     const val PLATFORM_ADMIN_HOME = "home/admin"
 
     fun orderDetailRoute(orderId: String): String =
         "order-detail/${Uri.encode(orderId)}"
+
+    fun shopDetailRoute(shopId: String): String =
+        "shop-detail/${Uri.encode(shopId)}"
 
     fun routeFor(role: UserRole): String = when (role) {
         UserRole.CUSTOMER -> CUSTOMER_HOME

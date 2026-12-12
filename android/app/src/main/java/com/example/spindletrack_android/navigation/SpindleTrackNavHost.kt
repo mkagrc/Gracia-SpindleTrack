@@ -24,6 +24,7 @@ import com.example.spindletrack_android.ui.login.LoginScreen
 import com.example.spindletrack_android.ui.login.SessionCheckingScreen
 import com.example.spindletrack_android.ui.orders.OrderDetailScreen
 import com.example.spindletrack_android.ui.orders.PublicTrackOrderScreen
+import com.example.spindletrack_android.ui.shops.ShopDetailScreen
 import com.google.firebase.auth.FirebaseAuth
 
 @Composable
@@ -128,11 +129,18 @@ fun SpindleTrackNavHost(
                         launchSingleTop = true
                     }
                 },
+                onShopClick = { shopId ->
+                    navController.navigate(AppRoute.shopDetailRoute(shopId)) {
+                        launchSingleTop = true
+                    }
+                },
                 onTrackOrderClick = {
                     navController.navigate(AppRoute.PUBLIC_TRACK_ORDER) {
                         launchSingleTop = true
                     }
                 },
+                savedLatitude = session.latitude,
+                savedLongitude = session.longitude,
                 onSignOut = authViewModel::signOut,
                 onSessionExpired = authViewModel::expireSession
             )
@@ -151,6 +159,26 @@ fun SpindleTrackNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 onSessionExpired = authViewModel::expireSession,
                 customerFullName = session.fullName
+            )
+        }
+
+        composable(
+            route = AppRoute.SHOP_DETAIL,
+            arguments = listOf(navArgument("shopId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val session = (uiState as? AuthUiState.Authenticated)?.session ?: return@composable
+            val shopId = backStackEntry.arguments?.getString("shopId") ?: return@composable
+            ShopDetailScreen(
+                shopId = shopId,
+                repository = authViewModel.repository,
+                onNavigateBack = { navController.popBackStack() },
+                onTrackOrder = {
+                    navController.navigate(AppRoute.PUBLIC_TRACK_ORDER) {
+                        launchSingleTop = true
+                    }
+                },
+                savedLatitude = session.latitude,
+                savedLongitude = session.longitude
             )
         }
 
