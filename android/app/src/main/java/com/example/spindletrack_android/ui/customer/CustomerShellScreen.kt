@@ -61,7 +61,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -77,6 +76,8 @@ import com.example.spindletrack_android.ui.components.StatusPill
 import com.example.spindletrack_android.ui.orders.CustomerOrdersTab
 import com.example.spindletrack_android.ui.orders.CustomerOrdersViewModel
 import com.example.spindletrack_android.ui.orders.PayPalCheckoutDialog
+import com.example.spindletrack_android.ui.shops.ShopsTab
+import com.example.spindletrack_android.ui.shops.ShopsViewModel
 import com.example.spindletrack_android.ui.theme.BrandBlue
 import com.example.spindletrack_android.ui.theme.BrandBlueLight
 import com.example.spindletrack_android.ui.theme.BrandNavy
@@ -112,6 +113,7 @@ fun CustomerShellScreen(
     firebaseDatabase: FirebaseDatabase,
     customerUid: String?,
     onOrderClick: (orderId: String) -> Unit,
+    onShopClick: (shopId: String) -> Unit,
     onTrackOrderClick: () -> Unit,
     onSignOut: () -> Unit,
     onSessionExpired: () -> Unit,
@@ -135,6 +137,9 @@ fun CustomerShellScreen(
             customerUid = customerUid,
             onUnauthorized = onSessionExpired
         )
+    ),
+    shopsViewModel: ShopsViewModel = viewModel(
+        factory = ShopsViewModel.provideFactory(repository = repository)
     )
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(CustomerTab.ORDERS) }
@@ -242,10 +247,9 @@ fun CustomerShellScreen(
                         onTrackOrderClick = onTrackOrderClick
                     )
 
-                    CustomerTab.SHOPS -> CustomerEmptyStateTab(
-                        icon = Icons.Outlined.Storefront,
-                        title = stringResource(R.string.shops_empty_title),
-                        subtitle = stringResource(R.string.shops_empty_subtitle)
+                    CustomerTab.SHOPS -> ShopsTab(
+                        viewModel = shopsViewModel,
+                        onShopClick = onShopClick
                     )
 
                     CustomerTab.PROFILE -> CustomerProfileTab(
@@ -278,56 +282,6 @@ fun CustomerShellScreen(
             onRedirect = checkoutDraftViewModel::handlePayPalRedirect,
             onDismiss = checkoutDraftViewModel::onPayPalDialogClosed
         )
-    }
-}
-
-@Composable
-private fun CustomerEmptyStateTab(
-    icon: ImageVector,
-    title: String,
-    subtitle: String
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        SpindleTrackCard(contentPadding = 28.dp) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    modifier = Modifier.size(64.dp),
-                    shape = CircleShape,
-                    color = BrandBlueLight
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = BrandBlue,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
     }
 }
 

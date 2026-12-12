@@ -18,6 +18,12 @@ import com.example.spindletrack_android.data.api.PayPalOrderRequest
 import com.example.spindletrack_android.data.api.PayPalOrderResponse
 import com.example.spindletrack_android.data.api.ProfileApi
 import com.example.spindletrack_android.data.api.ProfileResponse
+import com.example.spindletrack_android.data.api.PublicShopDetailDto
+import com.example.spindletrack_android.data.api.PublicShopSummaryDto
+import com.example.spindletrack_android.data.api.PublicShopsApi
+import com.example.spindletrack_android.data.api.NearbyResultDto
+import com.example.spindletrack_android.data.api.ReverseGeocodeDto
+import com.example.spindletrack_android.data.api.ShopRatingSummaryDto
 import com.example.spindletrack_android.data.profile.PendingProfileApplier
 import com.example.spindletrack_android.data.profile.PendingProfileDraft
 import com.google.firebase.auth.FirebaseAuth
@@ -40,6 +46,7 @@ class AuthRepository(
     private val profileApi: ProfileApi,
     private val customerOrdersApi: CustomerOrdersApi,
     private val checkoutDraftsApi: CheckoutDraftsApi,
+    private val publicShopsApi: PublicShopsApi,
     private val pendingProfileApplier: PendingProfileApplier,
     @Suppress("unused") private val firebaseDatabase: FirebaseDatabase,
     private val onClearNetworkAuth: () -> Unit = {},
@@ -163,6 +170,30 @@ class AuthRepository(
 
     suspend fun declineCheckoutDraft(draftId: String): CheckoutDraftDto =
         checkoutDraftsApi.declineDraft(draftId)
+
+    suspend fun searchPublicShops(
+        search: String,
+        lat: Double?,
+        lng: Double?,
+        page: Int
+    ): List<PublicShopSummaryDto> =
+        publicShopsApi.searchShops(search = search, lat = lat, lng = lng, page = page)
+
+    suspend fun getNearbyShops(
+        lat: Double?,
+        lng: Double?,
+        municipality: String
+    ): NearbyResultDto =
+        publicShopsApi.nearbyShops(lat = lat, lng = lng, municipality = municipality)
+
+    suspend fun reverseGeocode(lat: Double, lng: Double): ReverseGeocodeDto =
+        publicShopsApi.reverseGeocode(lat = lat, lng = lng)
+
+    suspend fun getPublicShop(shopId: String): PublicShopDetailDto =
+        publicShopsApi.getShopDetail(shopId)
+
+    suspend fun getPublicShopRatings(shopId: String): ShopRatingSummaryDto =
+        publicShopsApi.getShopRatings(shopId)
 
     suspend fun restoreSession(): AuthSessionResponse? {
         val user = firebaseAuth.currentUser ?: return null
