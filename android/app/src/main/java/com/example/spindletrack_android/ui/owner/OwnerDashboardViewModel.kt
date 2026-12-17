@@ -148,6 +148,16 @@ class OwnerDashboardViewModel(
         }
     }
 
+    /** Catalog mutations refresh dashboard service/add-on counts and onboarding state. */
+    fun refreshCatalog() {
+        viewModelScope.launch {
+            coroutineScope {
+                launch { loadServices() }
+                launch { loadAddOns() }
+            }
+        }
+    }
+
     private fun launchLoad(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
     }

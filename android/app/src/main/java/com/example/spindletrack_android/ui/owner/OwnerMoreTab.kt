@@ -1,6 +1,7 @@
 package com.example.spindletrack_android.ui.owner
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Wash
 import androidx.compose.material3.Icon
@@ -35,18 +37,27 @@ import com.example.spindletrack_android.ui.theme.SlateMuted
 private data class OwnerMoreEntry(
     val icon: ImageVector,
     val titleRes: Int,
-    val bodyRes: Int
+    val bodyRes: Int,
+    val available: Boolean = false
 )
 
 private val ownerMoreEntries = listOf(
-    OwnerMoreEntry(Icons.Filled.Wash, R.string.owner_more_services_title, R.string.owner_more_services_body),
+    OwnerMoreEntry(
+        Icons.Filled.Wash,
+        R.string.owner_more_services_title,
+        R.string.owner_more_services_body,
+        available = true
+    ),
     OwnerMoreEntry(Icons.Filled.Badge, R.string.owner_more_staff_title, R.string.owner_more_staff_body),
     OwnerMoreEntry(Icons.Filled.Assessment, R.string.owner_more_reports_title, R.string.owner_more_reports_body),
     OwnerMoreEntry(Icons.Filled.Storefront, R.string.owner_more_profile_title, R.string.owner_more_profile_body)
 )
 
 @Composable
-fun OwnerMoreTab(modifier: Modifier = Modifier) {
+fun OwnerMoreTab(
+    onOpenCatalog: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
@@ -77,7 +88,16 @@ fun OwnerMoreTab(modifier: Modifier = Modifier) {
                 shadowElevation = 2.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (entry.available) {
+                                Modifier.clickable(onClick = onOpenCatalog)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -110,17 +130,26 @@ fun OwnerMoreTab(modifier: Modifier = Modifier) {
                             color = SlateMuted
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Text(
-                            text = stringResource(R.string.owner_more_coming_next),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    if (entry.available) {
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = null,
+                            tint = SlateMuted,
+                            modifier = Modifier.size(24.dp)
                         )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Text(
+                                text = stringResource(R.string.owner_more_coming_next),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

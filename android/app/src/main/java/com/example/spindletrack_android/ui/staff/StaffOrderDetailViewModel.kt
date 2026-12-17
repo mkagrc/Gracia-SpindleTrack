@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 
 data class StaffOrderDetailUiState(
@@ -57,7 +56,8 @@ data class StaffOrderDetailUiState(
     val actionSuccessVersion: Int = 0
 ) {
     val order: StaffOrderSummaryDto? get() = detail?.order
-    val effectiveStage: String? get() = liveStageOverride ?: detail?.order?.stage
+    val effectiveStage: String get() =
+        StaffOrderRules.effectiveStage(detail?.order, liveStageOverride)
 }
 
 class StaffOrderDetailViewModel(
@@ -132,9 +132,7 @@ class StaffOrderDetailViewModel(
         val state = _uiState.value
         if (state.isAdvancing || state.advanceCooldown) return
         val order = state.order ?: return
-        val expectedStage = StaffOrderRules.stageValue(order).ifBlank {
-            order.stage?.trim()?.uppercase(Locale.ROOT).orEmpty()
-        }
+        val expectedStage = StaffOrderRules.effectiveStage(order, state.liveStageOverride)
         if (expectedStage.isBlank()) return
         val next = StaffOrderRules.nextStage(expectedStage) ?: return
         val key = "$orderId:$expectedStage"

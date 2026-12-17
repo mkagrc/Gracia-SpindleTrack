@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.spindletrack_android.R
 import com.example.spindletrack_android.auth.AuthRepository
+import com.example.spindletrack_android.data.owner.OwnerCatalogKind
 import com.example.spindletrack_android.ui.components.SpindleTrackTopBarBrand
 import com.example.spindletrack_android.ui.staff.StaffOrdersTab
 import com.example.spindletrack_android.ui.staff.StaffOrdersViewModel
@@ -81,6 +82,11 @@ enum class OwnerTab(
     )
 }
 
+private enum class OwnerMoreDestination {
+    HOME,
+    CATALOG
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OwnerShellScreen(
@@ -107,14 +113,28 @@ fun OwnerShellScreen(
             repository = repository,
             onUnauthorized = onSessionExpired
         )
+    ),
+    catalogViewModel: OwnerCatalogViewModel = viewModel(
+        factory = OwnerCatalogViewModel.provideFactory(
+            repository = repository,
+            onUnauthorized = onSessionExpired,
+            onCatalogChanged = dashboardViewModel::refreshCatalog
+        )
     )
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(OwnerTab.DASHBOARD) }
+    var moreDestination by rememberSaveable {
+        mutableStateOf(OwnerMoreDestination.HOME)
+    }
     var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
     val saveableStateHolder = rememberSaveableStateHolder()
 
     BackHandler(enabled = selectedTab != OwnerTab.DASHBOARD) {
-        selectedTab = OwnerTab.DASHBOARD
+        if (selectedTab == OwnerTab.MORE && moreDestination == OwnerMoreDestination.CATALOG) {
+            moreDestination = OwnerMoreDestination.HOME
+        } else {
+            selectedTab = OwnerTab.DASHBOARD
+        }
     }
 
     if (showSignOutDialog) {
@@ -186,7 +206,10 @@ fun OwnerShellScreen(
                         val label = stringResource(tab.labelRes)
                         NavigationBarItem(
                             selected = selected,
-                            onClick = { selectedTab = tab },
+                            onClick = {
+                                selectedTab = tab
+                                moreDestination = OwnerMoreDestination.HOME
+                            },
                             icon = {
                                 Icon(
                                     imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -226,7 +249,12 @@ fun OwnerShellScreen(
                         onOrderClick = onOrderClick,
                         onOpenOrders = { selectedTab = OwnerTab.ORDERS },
                         onOpenQueue = { selectedTab = OwnerTab.QUEUE },
-                        onOpenMore = { selectedTab = OwnerTab.MORE }
+                        onOpenMore = { selectedTab = OwnerTab.MORE },
+                        onOpenServices = {
+                            catalogViewModel.openSection(OwnerCatalogKind.SERVICES)
+                            selectedTab = OwnerTab.MORE
+                            moreDestination = OwnerMoreDestination.CATALOG
+                        }
                     )
 
                     OwnerTab.ORDERS -> StaffOrdersTab(
@@ -239,7 +267,18 @@ fun OwnerShellScreen(
                         onOrderClick = onOrderClick
                     )
 
-                    OwnerTab.MORE -> OwnerMoreTab()
+                    OwnerTab.MORE -> when (moreDestination) {
+                        OwnerMoreDestination.HOME -> OwnerMoreTab(
+                            onOpenCatalog = {
+                                catalogViewModel.openSection(OwnerCatalogKind.SERVICES)
+                                moreDestination = OwnerMoreDestination.CATALOG
+                            }
+                        )
+                        OwnerMoreDestination.CATALOG -> OwnerCatalogScreen(
+                            viewModel = catalogViewModel,
+                            onBack = { moreDestination = OwnerMoreDestination.HOME }
+                        )
+                    }
                 }
             }
         }

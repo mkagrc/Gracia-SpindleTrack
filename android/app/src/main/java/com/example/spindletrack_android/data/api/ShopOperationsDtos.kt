@@ -34,6 +34,33 @@ data class ShopAddOnDto(
     val createdAt: String? = null
 )
 
+/** ShopServiceCatalog.ServiceRequest. */
+@Serializable
+data class ShopServiceRequest(
+    val name: String,
+    val category: String,
+    val billingType: String,
+    val pricePerUnit: Double,
+    val capacityKg: Double? = null,
+    val minimumKg: Double? = null,
+    val notes: String,
+    val active: Boolean
+)
+
+/** ShopAddOnCatalog.AddOnRequest. */
+@Serializable
+data class ShopAddOnRequest(
+    val itemName: String,
+    val category: String,
+    val unit: String,
+    val addOnPrice: Double,
+    val stockOnHand: Int? = null,
+    val stockDeductionPerUnit: Int,
+    val trackStock: Boolean,
+    val active: Boolean,
+    val notes: String
+)
+
 /** ShopOrderService.OrderSummary. */
 @Serializable
 data class StaffOrderSummaryDto(

@@ -116,6 +116,7 @@ fun OwnerDashboardTab(
     onOpenOrders: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenMore: () -> Unit,
+    onOpenServices: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -221,7 +222,7 @@ fun OwnerDashboardTab(
 
                 if (state.shopIsActive && !state.isLoading && counts.services == 0) {
                     item(key = "not_visible") {
-                        OwnerNotVisibleBanner(onAddService = onOpenMore)
+                        OwnerNotVisibleBanner(onAddService = onOpenServices)
                     }
                 }
 
@@ -242,6 +243,7 @@ fun OwnerDashboardTab(
                         onRetry = viewModel::retryStats,
                         onOpenOrders = onOpenOrders,
                         onOpenMore = onOpenMore,
+                        onOpenServices = onOpenServices,
                         onOpenQueue = onOpenQueue
                     )
                 }
@@ -260,7 +262,8 @@ fun OwnerDashboardTab(
                             state = onboarding,
                             profileError = state.profileError,
                             onRetryProfile = viewModel::retryProfile,
-                            onOpenMore = onOpenMore
+                            onOpenMore = onOpenMore,
+                            onOpenServices = onOpenServices
                         )
                     }
                 }
@@ -790,6 +793,7 @@ private fun OwnerStatsSection(
     onRetry: () -> Unit,
     onOpenOrders: () -> Unit,
     onOpenMore: () -> Unit,
+    onOpenServices: () -> Unit,
     onOpenQueue: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -817,7 +821,7 @@ private fun OwnerStatsSection(
                     counts.services,
                     counts.addOns
                 ),
-                onClick = onOpenMore
+                onClick = onOpenServices
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -862,7 +866,8 @@ private fun OwnerOnboardingCard(
     state: com.example.spindletrack_android.data.owner.OwnerOnboardingState,
     profileError: String?,
     onRetryProfile: () -> Unit,
-    onOpenMore: () -> Unit
+    onOpenMore: () -> Unit,
+    onOpenServices: () -> Unit
 ) {
     SpindleTrackCard {
         Row(
@@ -921,7 +926,11 @@ private fun OwnerOnboardingCard(
             }
             OnboardingStepRow(
                 step = step,
-                onAction = onOpenMore
+                onAction = if (step.step == OwnerOnboardingStep.ACTIVE_SERVICE) {
+                    onOpenServices
+                } else {
+                    onOpenMore
+                }
             )
         }
     }

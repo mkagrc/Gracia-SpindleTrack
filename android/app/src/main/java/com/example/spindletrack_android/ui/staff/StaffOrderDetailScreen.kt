@@ -702,11 +702,12 @@ private fun StaffStatusActionsCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val currentStage = state.effectiveStage ?: order.stage
+    val currentStage = state.effectiveStage
     val advance: StaffAdvanceAction? = StaffOrderRules.advanceAction(
         order = order,
         isBusy = state.isAdvancing,
-        isCooldown = state.advanceCooldown
+        isCooldown = state.advanceCooldown,
+        liveStageOverride = state.liveStageOverride
     )
     SpindleTrackCard {
         Text(
