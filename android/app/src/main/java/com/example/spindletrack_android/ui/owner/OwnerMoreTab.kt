@@ -34,11 +34,17 @@ import com.example.spindletrack_android.ui.theme.BrandBlue
 import com.example.spindletrack_android.ui.theme.BrandBlueLight
 import com.example.spindletrack_android.ui.theme.SlateMuted
 
+private enum class OwnerMoreTarget {
+    NONE,
+    CATALOG,
+    PROFILE
+}
+
 private data class OwnerMoreEntry(
     val icon: ImageVector,
     val titleRes: Int,
     val bodyRes: Int,
-    val available: Boolean = false
+    val target: OwnerMoreTarget = OwnerMoreTarget.NONE
 )
 
 private val ownerMoreEntries = listOf(
@@ -46,16 +52,22 @@ private val ownerMoreEntries = listOf(
         Icons.Filled.Wash,
         R.string.owner_more_services_title,
         R.string.owner_more_services_body,
-        available = true
+        target = OwnerMoreTarget.CATALOG
     ),
     OwnerMoreEntry(Icons.Filled.Badge, R.string.owner_more_staff_title, R.string.owner_more_staff_body),
     OwnerMoreEntry(Icons.Filled.Assessment, R.string.owner_more_reports_title, R.string.owner_more_reports_body),
-    OwnerMoreEntry(Icons.Filled.Storefront, R.string.owner_more_profile_title, R.string.owner_more_profile_body)
+    OwnerMoreEntry(
+        Icons.Filled.Storefront,
+        R.string.owner_more_profile_title,
+        R.string.owner_more_profile_body,
+        target = OwnerMoreTarget.PROFILE
+    )
 )
 
 @Composable
 fun OwnerMoreTab(
     onOpenCatalog: () -> Unit,
+    onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -91,10 +103,10 @@ fun OwnerMoreTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
-                            if (entry.available) {
-                                Modifier.clickable(onClick = onOpenCatalog)
-                            } else {
-                                Modifier
+                            when (entry.target) {
+                                OwnerMoreTarget.CATALOG -> Modifier.clickable(onClick = onOpenCatalog)
+                                OwnerMoreTarget.PROFILE -> Modifier.clickable(onClick = onOpenProfile)
+                                OwnerMoreTarget.NONE -> Modifier
                             }
                         )
                         .padding(16.dp),
@@ -130,7 +142,7 @@ fun OwnerMoreTab(
                             color = SlateMuted
                         )
                     }
-                    if (entry.available) {
+                    if (entry.target != OwnerMoreTarget.NONE) {
                         Icon(
                             imageVector = Icons.Filled.ChevronRight,
                             contentDescription = null,

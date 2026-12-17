@@ -1,11 +1,15 @@
 package com.example.spindletrack_android.data.api
 
+import okhttp3.MultipartBody
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.HTTP
+import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -78,6 +82,25 @@ interface ShopOperationsApi {
 
     @GET("api/shops/mine")
     suspend fun getShopProfile(): ShopProfileDto
+
+    @PUT("api/shops/mine")
+    suspend fun updateShopProfile(
+        @Body request: ShopProfileUpdateRequest
+    ): ShopProfileDto
+
+    @GET("api/shops/mine/geocode")
+    suspend fun geocodeShopAddress(
+        @Query("q") query: String
+    ): ShopGeocodeDto
+
+    @Multipart
+    @POST("api/shops/mine/profile-image")
+    suspend fun uploadShopProfileImage(
+        @Part image: MultipartBody.Part
+    ): ShopProfileDto
+
+    @DELETE("api/shops/mine/profile-image")
+    suspend fun deleteShopProfileImage(): ShopProfileDto
 
     @GET("api/shops/mine/staff")
     suspend fun listShopStaff(): List<StaffMemberDto>
