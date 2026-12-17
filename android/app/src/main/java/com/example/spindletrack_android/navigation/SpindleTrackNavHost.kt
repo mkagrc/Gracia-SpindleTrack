@@ -21,12 +21,12 @@ import com.example.spindletrack_android.auth.AuthViewModel
 import com.example.spindletrack_android.ui.auth.CreateAccountScreen
 import com.example.spindletrack_android.ui.auth.ForgotPasswordScreen
 import com.example.spindletrack_android.ui.customer.CustomerShellScreen
-import com.example.spindletrack_android.ui.home.OwnerHomeScreen
 import com.example.spindletrack_android.ui.home.PlatformAdminHomeScreen
 import com.example.spindletrack_android.ui.login.LoginScreen
 import com.example.spindletrack_android.ui.login.SessionCheckingScreen
 import com.example.spindletrack_android.ui.orders.OrderDetailScreen
 import com.example.spindletrack_android.ui.orders.PublicTrackOrderScreen
+import com.example.spindletrack_android.ui.owner.OwnerShellScreen
 import com.example.spindletrack_android.ui.shops.ShopDetailScreen
 import com.example.spindletrack_android.ui.staff.StaffOrderDetailScreen
 import com.example.spindletrack_android.ui.staff.StaffShellScreen
@@ -233,10 +233,32 @@ fun SpindleTrackNavHost(
         }
 
         composable(AppRoute.OWNER_HOME) {
-            val session = (uiState as? AuthUiState.Authenticated)?.session ?: return@composable
-            OwnerHomeScreen(
-                fullName = session.fullName,
-                onSignOut = authViewModel::signOut
+            OwnerShellScreen(
+                repository = authViewModel.repository,
+                firebaseDatabase = authViewModel.firebaseDatabase,
+                onOrderClick = { orderId ->
+                    navController.navigate(AppRoute.ownerOrderDetailRoute(orderId)) {
+                        launchSingleTop = true
+                    }
+                },
+                onSignOut = authViewModel::signOut,
+                onSessionExpired = authViewModel::expireSession
+            )
+        }
+
+        composable(
+            route = AppRoute.OWNER_ORDER_DETAIL,
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val orderId = backStackEntry.arguments?.getString("orderId") ?: return@composable
+            StaffOrderDetailScreen(
+                orderId = orderId,
+                repository = authViewModel.repository,
+                firebaseDatabase = authViewModel.firebaseDatabase,
+                onNavigateBack = { navController.popBackStack() },
+                onSessionExpired = authViewModel::expireSession,
+                onOrderChanged = {},
+                readOnly = true
             )
         }
 

@@ -97,6 +97,7 @@ fun StaffOrderDetailScreen(
     onOrderChanged: () -> Unit,
     startNotice: String? = null,
     onStartNoticeShown: () -> Unit = {},
+    readOnly: Boolean = false,
     modifier: Modifier = Modifier,
     detailViewModel: StaffOrderDetailViewModel = viewModel(
         key = "staff_order_detail_$orderId",
@@ -251,6 +252,7 @@ fun StaffOrderDetailScreen(
                         state = state,
                         order = order,
                         availability = availability,
+                        readOnly = readOnly,
                         onAdvance = detailViewModel::advanceStage,
                         onRecordCash = detailViewModel::showCashDialog,
                         onEdit = detailViewModel::openEditDialog,
@@ -447,6 +449,7 @@ private fun StaffOrderDetailContent(
     state: StaffOrderDetailUiState,
     order: StaffOrderSummaryDto,
     availability: com.example.spindletrack_android.data.staff.StaffActionAvailability,
+    readOnly: Boolean,
     onAdvance: () -> Unit,
     onRecordCash: () -> Unit,
     onEdit: () -> Unit,
@@ -476,6 +479,7 @@ private fun StaffOrderDetailContent(
             state = state,
             order = order,
             availability = availability,
+            readOnly = readOnly,
             onAdvance = onAdvance,
             onRecordCash = onRecordCash,
             onEdit = onEdit,
@@ -692,16 +696,18 @@ private fun StaffStatusActionsCard(
     state: StaffOrderDetailUiState,
     order: StaffOrderSummaryDto,
     availability: com.example.spindletrack_android.data.staff.StaffActionAvailability,
+    readOnly: Boolean,
     onAdvance: () -> Unit,
     onRecordCash: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val currentStage = state.effectiveStage ?: order.stage
+    val currentStage = state.effectiveStage
     val advance: StaffAdvanceAction? = StaffOrderRules.advanceAction(
         order = order,
         isBusy = state.isAdvancing,
-        isCooldown = state.advanceCooldown
+        isCooldown = state.advanceCooldown,
+        liveStageOverride = state.liveStageOverride
     )
     SpindleTrackCard {
         Text(
@@ -723,77 +729,85 @@ private fun StaffStatusActionsCard(
 
         Divider(color = CardBorder)
 
-        if (advance != null) {
-            Button(
-                onClick = onAdvance,
-                enabled = advance.enabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(999.dp)
-            ) {
-                if (state.isAdvancing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text(advance.label)
-            }
-        } else {
+        if (readOnly) {
             Text(
-                text = stringResource(R.string.staff_claimed_final),
+                text = stringResource(R.string.owner_order_read_only),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-
-        if (StaffOrderRules.mayRecordCashPayment(order)) {
-            OutlinedButton(
-                onClick = onRecordCash,
-                enabled = !state.isRecordingCash,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(999.dp)
-            ) {
-                Text(StaffOrderRules.cashActionLabel(order))
-            }
-        }
-
-        if (!availability.lockReason.isBlank()) {
-            StaffLockNote(text = availability.lockReason)
-        } else if (availability.canEdit || availability.canDelete) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (availability.canEdit) {
-                    OutlinedButton(
-                        onClick = onEdit,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(999.dp)
-                    ) {
-                        Text(stringResource(R.string.staff_edit_order))
-                    }
-                }
-                if (availability.canDelete) {
-                    OutlinedButton(
-                        onClick = onDelete,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
+        } else {
+            if (advance != null) {
+                Button(
+                    onClick = onAdvance,
+                    enabled = advance.enabled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    if (state.isAdvancing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
                         )
-                    ) {
-                        Text(stringResource(R.string.staff_delete_order))
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(advance.label)
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.staff_claimed_final),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (StaffOrderRules.mayRecordCashPayment(order)) {
+                OutlinedButton(
+                    onClick = onRecordCash,
+                    enabled = !state.isRecordingCash,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(StaffOrderRules.cashActionLabel(order))
+                }
+            }
+
+            if (!availability.lockReason.isBlank()) {
+                StaffLockNote(text = availability.lockReason)
+            } else if (availability.canEdit || availability.canDelete) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (availability.canEdit) {
+                        OutlinedButton(
+                            onClick = onEdit,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(stringResource(R.string.staff_edit_order))
+                        }
+                    }
+                    if (availability.canDelete) {
+                        OutlinedButton(
+                            onClick = onDelete,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            )
+                        ) {
+                            Text(stringResource(R.string.staff_delete_order))
+                        }
                     }
                 }
             }

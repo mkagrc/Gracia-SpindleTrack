@@ -15,6 +15,7 @@ object AppRoute {
     const val STAFF_HOME = "home/staff"
     const val STAFF_ORDER_DETAIL = "staff/order-detail/{orderId}"
     const val OWNER_HOME = "home/owner"
+    const val OWNER_ORDER_DETAIL = "owner/order-detail/{orderId}"
     const val PLATFORM_ADMIN_HOME = "home/admin"
 
     fun orderDetailRoute(orderId: String): String =
@@ -22,6 +23,9 @@ object AppRoute {
 
     fun staffOrderDetailRoute(orderId: String): String =
         "staff/order-detail/${Uri.encode(orderId)}"
+
+    fun ownerOrderDetailRoute(orderId: String): String =
+        "owner/order-detail/${Uri.encode(orderId)}"
 
     fun shopDetailRoute(shopId: String): String =
         "shop-detail/${Uri.encode(shopId)}"

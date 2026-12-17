@@ -5,6 +5,7 @@ import retrofit2.http.GET
 import retrofit2.http.HTTP
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -12,8 +13,50 @@ interface ShopOperationsApi {
     @GET("api/shops/services")
     suspend fun listServices(): List<ShopServiceDto>
 
+    @POST("api/shops/services")
+    suspend fun createService(
+        @Body request: ShopServiceRequest
+    ): ShopServiceDto
+
+    @PUT("api/shops/services/{serviceId}")
+    suspend fun updateService(
+        @Path("serviceId") serviceId: String,
+        @Body request: ShopServiceRequest
+    ): ShopServiceDto
+
+    @POST("api/shops/services/{serviceId}/activate")
+    suspend fun activateService(
+        @Path("serviceId") serviceId: String
+    ): ShopServiceDto
+
+    @POST("api/shops/services/{serviceId}/deactivate")
+    suspend fun deactivateService(
+        @Path("serviceId") serviceId: String
+    ): ShopServiceDto
+
     @GET("api/shops/add-ons")
     suspend fun listAddOns(): List<ShopAddOnDto>
+
+    @POST("api/shops/add-ons")
+    suspend fun createAddOn(
+        @Body request: ShopAddOnRequest
+    ): ShopAddOnDto
+
+    @PUT("api/shops/add-ons/{addOnId}")
+    suspend fun updateAddOn(
+        @Path("addOnId") addOnId: String,
+        @Body request: ShopAddOnRequest
+    ): ShopAddOnDto
+
+    @POST("api/shops/add-ons/{addOnId}/activate")
+    suspend fun activateAddOn(
+        @Path("addOnId") addOnId: String
+    ): ShopAddOnDto
+
+    @POST("api/shops/add-ons/{addOnId}/deactivate")
+    suspend fun deactivateAddOn(
+        @Path("addOnId") addOnId: String
+    ): ShopAddOnDto
 
     @GET("api/shops/orders")
     suspend fun listOrders(
@@ -29,6 +72,26 @@ interface ShopOperationsApi {
 
     @GET("api/shops/mine/ready-orders")
     suspend fun listReadyOrders(): ReadyOrdersResponse
+
+    @GET("api/shops/mine/registration")
+    suspend fun getShopRegistration(): ShopRegistrationStatusDto
+
+    @GET("api/shops/mine")
+    suspend fun getShopProfile(): ShopProfileDto
+
+    @GET("api/shops/mine/staff")
+    suspend fun listShopStaff(): List<StaffMemberDto>
+
+    @GET("api/shops/mine/staff-presence")
+    suspend fun listStaffPresence(): List<StaffPresenceDto>
+
+    @GET("api/shops/mine/reports")
+    suspend fun getOwnerReport(
+        @Query("from") from: String?,
+        @Query("to") to: String?,
+        @Query("year") year: Int,
+        @Query("timezone") timezone: String
+    ): OwnerReportDto
 
     @GET("api/shops/orders/customer-match")
     suspend fun customerMatch(

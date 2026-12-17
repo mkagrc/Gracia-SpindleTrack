@@ -171,6 +171,55 @@ class StaffOrderRulesTest {
     }
 
     @Test
+    fun `effective stage prefers live override when present and falls back to REST`() {
+        val restOrder = order(stage = "WASHING")
+
+        assertEquals(
+            "DRYING",
+            StaffOrderRules.effectiveStage(restOrder, "DRYING")
+        )
+        assertEquals(
+            "WASHING",
+            StaffOrderRules.effectiveStage(restOrder, null)
+        )
+        assertEquals(
+            "WASHING",
+            StaffOrderRules.effectiveStage(restOrder, "   ")
+        )
+        assertEquals(
+            "DRYING",
+            StaffOrderRules.effectiveStage(order(stage = "WASHING"), " drying ")
+        )
+        assertEquals(
+            "CLAIMED",
+            StaffOrderRules.effectiveStage(order(stage = "CLAIMED"), null)
+        )
+        assertEquals("", StaffOrderRules.effectiveStage(null, null))
+    }
+
+    @Test
+    fun `advance action uses live stage when it differs from REST`() {
+        val restWashing = order(stage = "WASHING")
+        assertEquals(
+            LaundryStage.DRYING,
+            StaffOrderRules.advanceAction(restWashing, false, false)!!.nextStage
+        )
+        assertEquals(
+            LaundryStage.FOLDING,
+            StaffOrderRules.advanceAction(restWashing, false, false, "DRYING")!!.nextStage
+        )
+        assertEquals(
+            LaundryStage.CLAIMED,
+            StaffOrderRules.advanceAction(
+                order(stage = "WASHING", paymentStatus = "PAID"),
+                false,
+                false,
+                "READY"
+            )!!.nextStage
+        )
+    }
+
+    @Test
     fun `advance label and payment requirement mirror website`() {
         val unpaidReady = order(stage = "READY", paymentStatus = "UNPAID")
         val blocked = StaffOrderRules.advanceAction(unpaidReady, isBusy = false, isCooldown = false)

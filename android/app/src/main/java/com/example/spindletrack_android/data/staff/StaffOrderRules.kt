@@ -142,12 +142,20 @@ object StaffOrderRules {
         return LaundryStage.ORDERED[index + 1]
     }
 
+    /** Website liveStageOrApi: live RTDB stage wins when present and non-blank, else REST stage. */
+    fun effectiveStage(order: StaffOrderSummaryDto?, liveStageOverride: String?): String {
+        val live = liveStageOverride?.trim()?.uppercase(Locale.ROOT).orEmpty()
+        return live.ifBlank { stageValue(order) }
+    }
+
     fun advanceAction(
         order: StaffOrderSummaryDto?,
         isBusy: Boolean,
-        isCooldown: Boolean
+        isCooldown: Boolean,
+        liveStageOverride: String? = null
     ): StaffAdvanceAction? {
-        val next = nextStage(order?.stage) ?: return null
+        val stage = effectiveStage(order, liveStageOverride)
+        val next = nextStage(stage) ?: return null
         val paymentRequired = next == LaundryStage.CLAIMED && !isPaid(order)
         val enabled = !isBusy && !isCooldown && !paymentRequired
         val label = when {
