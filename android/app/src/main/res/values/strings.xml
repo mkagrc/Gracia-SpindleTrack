@@ -162,6 +162,17 @@
     <string name="invoice_service_subtotal">Service subtotal</string>
     <string name="invoice_addons_subtotal">Add-ons subtotal</string>
     <string name="invoice_total">Total</string>
+    <string name="invoice_print_save_pdf">Print / Save as PDF</string>
+    <string name="invoice_download_pdf">Download PDF</string>
+    <string name="invoice_preparing">Preparing invoice…</string>
+    <string name="invoice_saved_message">Invoice PDF saved.</string>
+    <string name="invoice_save_failed">The invoice PDF could not be saved.</string>
+    <string name="invoice_save_unavailable">No app is available to save the invoice PDF.</string>
+    <string name="invoice_share_failed">The invoice PDF could not be shared.</string>
+    <string name="invoice_share_unavailable">No app is available to share the invoice PDF.</string>
+    <string name="invoice_print_unavailable">Printing is not available on this device.</string>
+    <string name="invoice_print_failed">The invoice could not be printed.</string>
+    <string name="invoice_generate_failed">The invoice PDF could not be generated.</string>
 
     <!-- Public track order -->
     <string name="track_order_title">Track an order</string>

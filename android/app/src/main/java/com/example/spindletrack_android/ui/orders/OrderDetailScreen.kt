@@ -1,6 +1,7 @@
 package com.example.spindletrack_android.ui.orders
 
-import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
@@ -79,6 +82,7 @@ import com.example.spindletrack_android.data.api.OrderInvoice
 import com.example.spindletrack_android.data.api.OrderRatingDto
 import com.example.spindletrack_android.data.api.ProfileResponse
 import com.example.spindletrack_android.data.orders.CustomerPayPalRules
+import com.example.spindletrack_android.data.orders.InvoicePdfRules
 import com.example.spindletrack_android.data.orders.LaundryStage
 import com.example.spindletrack_android.data.orders.OrderFormatters
 import com.example.spindletrack_android.data.orders.OrderRatingRules
@@ -127,6 +131,27 @@ fun OrderDetailScreen(
         val notice = state.ratingNotice ?: return@LaunchedEffect
         detailViewModel.consumeRatingNotice()
         snackbarHostState.showSnackbar(notice)
+    }
+
+    LaunchedEffect(state.invoiceNotice) {
+        val notice = state.invoiceNotice ?: return@LaunchedEffect
+        detailViewModel.consumeInvoiceNotice()
+        snackbarHostState.showSnackbar(notice)
+    }
+
+    val invoiceSaveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            val detail = detailViewModel.uiState.value.detail
+            val invoice = detail?.invoice
+            if (invoice != null && InvoicePdfRules.isEligible(detail.order?.paymentStatus, invoice)) {
+                detailViewModel.runInvoiceAction(context.getString(R.string.invoice_save_failed)) {
+                    InvoicePdfActions.savePdf(context.contentResolver, uri, invoice)
+                    context.getString(R.string.invoice_saved_message)
+                }
+            }
+        }
     }
 
     val realtimeListener = remember(firebaseDatabase, detailViewModel) {
@@ -268,16 +293,41 @@ fun OrderDetailScreen(
                         onRatingCommentChange = detailViewModel::onRatingCommentChange,
                         onCancelRatingEdit = detailViewModel::cancelRatingEdit,
                         onSubmitRating = detailViewModel::submitRating,
-                        onShareInvoice = { invoice ->
-                            val text = OrderFormatters.buildShareInvoiceText(invoice, order.orderCode)
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.invoice_share_subject, order.orderCode))
-                                putExtra(Intent.EXTRA_TEXT, text)
+                        onDownloadInvoice = { invoice ->
+                            try {
+                                invoiceSaveLauncher.launch(InvoicePdfRules.fileName(invoice.orderCode))
+                            } catch (error: Exception) {
+                                detailViewModel.reportInvoiceNotice(
+                                    context.getString(R.string.invoice_save_unavailable)
+                                )
                             }
-                            context.startActivity(
-                                Intent.createChooser(sendIntent, context.getString(R.string.share_invoice))
-                            )
+                        },
+                        onPrintInvoice = { invoice ->
+                            detailViewModel.runInvoiceAction(
+                                context.getString(R.string.invoice_print_failed)
+                            ) {
+                                InvoicePdfActions.printPdf(
+                                    context = context,
+                                    invoice = invoice,
+                                    unavailableMessage = context.getString(R.string.invoice_print_unavailable),
+                                    failedMessage = context.getString(R.string.invoice_print_failed)
+                                )
+                                null
+                            }
+                        },
+                        onShareInvoice = { invoice ->
+                            val code = invoice.orderCode?.takeIf { it.isNotBlank() } ?: order.orderCode
+                            detailViewModel.runInvoiceAction(
+                                context.getString(R.string.invoice_share_failed)
+                            ) {
+                                InvoicePdfActions.sharePdf(
+                                    context = context,
+                                    invoice = invoice,
+                                    subject = context.getString(R.string.invoice_share_subject, code),
+                                    unavailableMessage = context.getString(R.string.invoice_share_unavailable)
+                                )
+                                null
+                            }
                         }
                     )
                 }
@@ -318,6 +368,8 @@ private fun OrderDetailContent(
     onRatingCommentChange: (String) -> Unit,
     onCancelRatingEdit: () -> Unit,
     onSubmitRating: () -> Unit,
+    onDownloadInvoice: (OrderInvoice) -> Unit,
+    onPrintInvoice: (OrderInvoice) -> Unit,
     onShareInvoice: (OrderInvoice) -> Unit
 ) {
     Column(
@@ -386,6 +438,10 @@ private fun OrderDetailContent(
                 order = order,
                 customerName = state.profile?.fullName?.takeIf { it.isNotBlank() }
                     ?: customerFullName.takeIf { it.isNotBlank() },
+                busy = state.invoiceActionBusy,
+                actionsEnabled = InvoicePdfRules.isEligible(order.paymentStatus, invoice),
+                onDownloadPdfClick = { onDownloadInvoice(invoice) },
+                onPrintClick = { onPrintInvoice(invoice) },
                 onShareClick = { onShareInvoice(invoice) }
             )
         } else {
@@ -1229,6 +1285,10 @@ private fun InvoiceCard(
     invoice: OrderInvoice,
     order: CustomerOrderSummary,
     customerName: String?,
+    busy: Boolean,
+    actionsEnabled: Boolean,
+    onDownloadPdfClick: () -> Unit,
+    onPrintClick: () -> Unit,
     onShareClick: () -> Unit
 ) {
     val service = invoice.service
@@ -1264,27 +1324,61 @@ private fun InvoiceCard(
     val addOnUnitDefault = stringResource(R.string.invoice_unit_default)
 
     SpindleTrackCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.invoice_receipt_eyebrow).uppercase(Locale.ROOT),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp,
-                    color = BrandBlue
-                )
-                Text(
-                    text = stringResource(R.string.invoice_title),
-                    style = MaterialTheme.typography.titleLarge
-                )
-            }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(R.string.invoice_receipt_eyebrow).uppercase(Locale.ROOT),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp,
+                color = BrandBlue
+            )
+            Text(
+                text = stringResource(R.string.invoice_title),
+                style = MaterialTheme.typography.titleLarge
+            )
+        }
+
+        if (actionsEnabled) {
             FilledTonalButton(
+                onClick = onPrintClick,
+                enabled = !busy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Print,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.invoice_print_save_pdf))
+            }
+            OutlinedButton(
+                onClick = onDownloadPdfClick,
+                enabled = !busy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Download,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.invoice_download_pdf))
+            }
+            OutlinedButton(
                 onClick = onShareClick,
-                modifier = Modifier.height(48.dp),
+                enabled = !busy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
                 shape = RoundedCornerShape(14.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp)
             ) {
@@ -1295,6 +1389,22 @@ private fun InvoiceCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(stringResource(R.string.share_invoice))
+            }
+            if (busy) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Text(
+                        text = stringResource(R.string.invoice_preparing),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SlateMuted
+                    )
+                }
             }
         }
 
