@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -103,7 +104,8 @@ fun CustomerOrderCard(
     order: CustomerOrderSummary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    highlighted: Boolean = false
+    highlighted: Boolean = false,
+    showRateShopPrompt: Boolean = false
 ) {
     val borderColor = if (highlighted) BrandBlue.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline
     Surface(
@@ -180,6 +182,31 @@ fun CustomerOrderCard(
             ) {
                 StagePill(stage = order.stage)
                 PaymentPill(paymentStatus = order.paymentStatus)
+                if (showRateShopPrompt) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = StatusPendingBg
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                tint = StatusPending,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.rating_rate_shop_prompt),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = StatusPending
+                            )
+                        }
+                    }
+                }
             }
 
             Row(

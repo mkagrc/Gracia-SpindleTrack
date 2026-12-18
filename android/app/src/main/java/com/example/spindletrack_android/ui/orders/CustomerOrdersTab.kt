@@ -298,6 +298,7 @@ fun CustomerOrdersTab(
                     ) { order ->
                         CustomerOrderCard(
                             order = order,
+                            showRateShopPrompt = state.ratedOrders[order.id] == false,
                             onClick = { onOrderClick(order.id) }
                         )
                     }

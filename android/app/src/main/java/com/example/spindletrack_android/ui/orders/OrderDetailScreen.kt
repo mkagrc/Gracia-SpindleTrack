@@ -23,7 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Share
@@ -40,13 +42,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -69,11 +76,14 @@ import com.example.spindletrack_android.data.api.CustomerOrderDetailResponse
 import com.example.spindletrack_android.data.api.CustomerOrderSummary
 import com.example.spindletrack_android.data.api.CustomerPaymentEvent
 import com.example.spindletrack_android.data.api.OrderInvoice
+import com.example.spindletrack_android.data.api.OrderRatingDto
 import com.example.spindletrack_android.data.api.ProfileResponse
 import com.example.spindletrack_android.data.orders.CustomerPayPalRules
 import com.example.spindletrack_android.data.orders.LaundryStage
 import com.example.spindletrack_android.data.orders.OrderFormatters
+import com.example.spindletrack_android.data.orders.OrderRatingRules
 import com.example.spindletrack_android.data.orders.OrderStatusRealtimeListener
+import com.example.spindletrack_android.data.orders.RatingEditState
 import com.example.spindletrack_android.ui.components.SpindleTrackCard
 import com.example.spindletrack_android.ui.components.StatusPill
 import com.example.spindletrack_android.ui.theme.BrandBlue
@@ -111,6 +121,13 @@ fun OrderDetailScreen(
     val state by detailViewModel.uiState.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.ratingNotice) {
+        val notice = state.ratingNotice ?: return@LaunchedEffect
+        detailViewModel.consumeRatingNotice()
+        snackbarHostState.showSnackbar(notice)
+    }
 
     val realtimeListener = remember(firebaseDatabase, detailViewModel) {
         OrderStatusRealtimeListener(
@@ -146,6 +163,7 @@ fun OrderDetailScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Column {
                 TopAppBar(
@@ -244,6 +262,12 @@ fun OrderDetailScreen(
                         onRefreshStatus = detailViewModel::refresh,
                         onStartPayPal = detailViewModel::startPayPalPayment,
                         onSyncPayment = { detailViewModel.syncPayment(manual = true) },
+                        onStartRatingEdit = detailViewModel::startRatingEdit,
+                        onSelectRatingStars = detailViewModel::selectRatingStars,
+                        onHoverRatingStars = detailViewModel::hoverRatingStars,
+                        onRatingCommentChange = detailViewModel::onRatingCommentChange,
+                        onCancelRatingEdit = detailViewModel::cancelRatingEdit,
+                        onSubmitRating = detailViewModel::submitRating,
                         onShareInvoice = { invoice ->
                             val text = OrderFormatters.buildShareInvoiceText(invoice, order.orderCode)
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
@@ -288,6 +312,12 @@ private fun OrderDetailContent(
     onRefreshStatus: () -> Unit,
     onStartPayPal: () -> Unit,
     onSyncPayment: () -> Unit,
+    onStartRatingEdit: () -> Unit,
+    onSelectRatingStars: (Int) -> Unit,
+    onHoverRatingStars: (Int) -> Unit,
+    onRatingCommentChange: (String) -> Unit,
+    onCancelRatingEdit: () -> Unit,
+    onSubmitRating: () -> Unit,
     onShareInvoice: (OrderInvoice) -> Unit
 ) {
     Column(
@@ -336,7 +366,13 @@ private fun OrderDetailContent(
             order = order,
             state = state,
             onStartPayPal = onStartPayPal,
-            onSyncPayment = onSyncPayment
+            onSyncPayment = onSyncPayment,
+            onStartRatingEdit = onStartRatingEdit,
+            onSelectRatingStars = onSelectRatingStars,
+            onHoverRatingStars = onHoverRatingStars,
+            onRatingCommentChange = onRatingCommentChange,
+            onCancelRatingEdit = onCancelRatingEdit,
+            onSubmitRating = onSubmitRating
         )
 
         if (detail.paymentHistory.isNotEmpty()) {
@@ -534,7 +570,13 @@ private fun OrderSummaryCard(
     order: CustomerOrderSummary,
     state: OrderDetailUiState,
     onStartPayPal: () -> Unit,
-    onSyncPayment: () -> Unit
+    onSyncPayment: () -> Unit,
+    onStartRatingEdit: () -> Unit,
+    onSelectRatingStars: (Int) -> Unit,
+    onHoverRatingStars: (Int) -> Unit,
+    onRatingCommentChange: (String) -> Unit,
+    onCancelRatingEdit: () -> Unit,
+    onSubmitRating: () -> Unit
 ) {
     val quantity = OrderFormatters.quantityDisplay(order, detail.invoice)
     val total = detail.invoice?.total ?: order.totalPrice
@@ -681,6 +723,265 @@ private fun OrderSummaryCard(
             onStartPayPal = onStartPayPal,
             onSyncPayment = onSyncPayment
         )
+
+        if (state.ratingEligible && state.ratingLoaded) {
+            Divider(color = CardBorder)
+            RatingSection(
+                shopName = order.shopName,
+                rating = state.rating,
+                edit = state.ratingEdit,
+                saving = state.ratingSaving,
+                onStartEdit = onStartRatingEdit,
+                onSelectStars = onSelectRatingStars,
+                onHoverStars = onHoverRatingStars,
+                onCommentChange = onRatingCommentChange,
+                onCancelEdit = onCancelRatingEdit,
+                onSubmit = onSubmitRating
+            )
+        }
+    }
+}
+
+@Composable
+private fun RatingSection(
+    shopName: String?,
+    rating: OrderRatingDto?,
+    edit: RatingEditState,
+    saving: Boolean,
+    onStartEdit: () -> Unit,
+    onSelectStars: (Int) -> Unit,
+    onHoverStars: (Int) -> Unit,
+    onCommentChange: (String) -> Unit,
+    onCancelEdit: () -> Unit,
+    onSubmit: () -> Unit
+) {
+    val shopLabel = shopName?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.rating_this_shop)
+    val showSaved = rating != null && !edit.editing
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = stringResource(R.string.rating_eyebrow).uppercase(Locale.ROOT),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp,
+            color = BrandBlue
+        )
+        Text(
+            text = stringResource(R.string.rating_title, shopLabel),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        if (showSaved && rating != null) {
+            Text(
+                text = stringResource(R.string.rating_thanks_rated),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            RatingStarRow(stars = rating.stars ?: 0)
+            Text(
+                text = stringResource(R.string.rating_out_of_five, rating.stars ?: 0),
+                style = MaterialTheme.typography.bodySmall,
+                color = SlateMuted
+            )
+            if (!rating.comment.isNullOrBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFF8FBFD),
+                    border = BorderStroke(1.dp, CardBorder)
+                ) {
+                    Text(
+                        text = rating.comment,
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = onStartEdit,
+                modifier = Modifier.height(48.dp),
+                shape = RoundedCornerShape(24.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.rating_edit_button))
+            }
+        } else {
+            Text(
+                text = stringResource(R.string.rating_description, shopLabel),
+                style = MaterialTheme.typography.bodySmall,
+                color = SlateMuted
+            )
+            RatingStarsInput(
+                stars = edit.stars,
+                hover = edit.hover,
+                enabled = !saving,
+                onSelect = onSelectStars,
+                onHover = onHoverStars
+            )
+            val activeStars = if (edit.hover > 0) edit.hover else edit.stars
+            if (activeStars in 1..5) {
+                Text(
+                    text = OrderRatingRules.ratingWord(activeStars),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.rating_comment_label),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = stringResource(R.string.rating_comment_optional),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SlateMuted
+                )
+            }
+            OutlinedTextField(
+                value = edit.comment,
+                onValueChange = onCommentChange,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !saving,
+                minLines = 3,
+                maxLines = 6,
+                placeholder = {
+                    Text(stringResource(R.string.rating_comment_placeholder))
+                },
+                supportingText = {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = stringResource(
+                                R.string.rating_comment_counter,
+                                edit.comment.length,
+                                OrderRatingRules.MAX_COMMENT_LENGTH
+                            ),
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SlateMuted
+                        )
+                    }
+                },
+                shape = RoundedCornerShape(14.dp)
+            )
+            if (!edit.error.isNullOrBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = ErrorContainerLight
+                ) {
+                    Text(
+                        text = edit.error,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ErrorOnContainerLight
+                    )
+                }
+            }
+            Button(
+                onClick = onSubmit,
+                enabled = !saving && edit.stars in 1..5,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(24.dp)
+            ) {
+                if (saving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.rating_saving))
+                } else {
+                    Text(
+                        stringResource(
+                            if (rating != null) {
+                                R.string.rating_update_button
+                            } else {
+                                R.string.rating_submit_button
+                            }
+                        )
+                    )
+                }
+            }
+            if (rating != null && edit.editing) {
+                OutlinedButton(
+                    onClick = onCancelEdit,
+                    enabled = !saving,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    Text(stringResource(R.string.cancel_button))
+                }
+            }
+            Text(
+                text = stringResource(R.string.rating_footnote),
+                style = MaterialTheme.typography.bodySmall,
+                color = SlateMuted
+            )
+        }
+    }
+}
+
+@Composable
+private fun RatingStarRow(stars: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (index in 1..5) {
+            Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = null,
+                tint = if (index <= stars) Color(0xFFF59E0B) else CardBorder,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun RatingStarsInput(
+    stars: Int,
+    hover: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+    onHover: (Int) -> Unit
+) {
+    val active = if (hover > 0) hover else stars
+    Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+        for (index in 1..5) {
+            IconButton(
+                onClick = { onSelect(index) },
+                enabled = enabled,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = stringResource(
+                        if (index > 1) R.string.rating_star_plural else R.string.rating_star_single,
+                        index
+                    ),
+                    tint = if (index <= active) Color(0xFFF59E0B) else CardBorder,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+        }
     }
 }
 

@@ -6,12 +6,16 @@ import androidx.lifecycle.viewModelScope
 import com.example.spindletrack_android.auth.AuthErrorMapper
 import com.example.spindletrack_android.auth.AuthRepository
 import com.example.spindletrack_android.data.api.CustomerOrderDetailResponse
+import com.example.spindletrack_android.data.api.OrderRatingDto
+import com.example.spindletrack_android.data.api.OrderRatingRequest
 import com.example.spindletrack_android.data.api.ProfileResponse
 import com.example.spindletrack_android.data.orders.CustomerPayPalRules
+import com.example.spindletrack_android.data.orders.OrderRatingRules
 import com.example.spindletrack_android.data.orders.OrderStageProgression
 import com.example.spindletrack_android.data.orders.OrderStatusChangeTracker
 import com.example.spindletrack_android.data.orders.PayPalRedirectKind
 import com.example.spindletrack_android.data.orders.PayPalReturnParser
+import com.example.spindletrack_android.data.orders.RatingEditState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,10 +40,18 @@ data class OrderDetailUiState(
     val paypalCheckoutUrl: String? = null,
     val paypalOrderId: String? = null,
     val paypalMessage: String? = null,
-    val paypalMessageIsError: Boolean = false
+    val paypalMessageIsError: Boolean = false,
+    val rating: OrderRatingDto? = null,
+    val ratingLoaded: Boolean = false,
+    val ratingSaving: Boolean = false,
+    val ratingEdit: RatingEditState = RatingEditState(),
+    val ratingNotice: String? = null
 ) {
     val effectiveStage: String?
         get() = liveStageOverride ?: detail?.order?.stage
+
+    val ratingEligible: Boolean
+        get() = OrderRatingRules.isEligible(effectiveStage)
 }
 
 class OrderDetailViewModel(
@@ -52,6 +64,7 @@ class OrderDetailViewModel(
     val uiState: StateFlow<OrderDetailUiState> = _uiState.asStateFlow()
 
     private var pollingJob: Job? = null
+    private var ratingJob: Job? = null
     private var clientRequestId: String? = null
     private var lastPaymentSyncAtMs: Long = 0L
 
@@ -60,6 +73,7 @@ class OrderDetailViewModel(
         onStageChange = { id, stage ->
             if (id == orderId) {
                 _uiState.update { it.copy(liveStageOverride = stage) }
+                syncRatingForStage()
                 silentRefresh()
             }
         },
@@ -86,6 +100,95 @@ class OrderDetailViewModel(
         if (_uiState.value.isRefreshing) return
         _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
         fetchDetail(fromRefresh = true)
+        if (_uiState.value.ratingEligible) {
+            fetchRating(force = true)
+        }
+    }
+
+    fun startRatingEdit() {
+        val state = _uiState.value
+        if (!state.ratingEligible || state.rating == null) return
+        _uiState.update {
+            it.copy(ratingEdit = OrderRatingRules.beginEdit(state.rating))
+        }
+    }
+
+    fun selectRatingStars(stars: Int) {
+        _uiState.update {
+            it.copy(ratingEdit = OrderRatingRules.selectStars(it.ratingEdit, stars))
+        }
+    }
+
+    fun hoverRatingStars(stars: Int) {
+        _uiState.update {
+            it.copy(ratingEdit = OrderRatingRules.hoverStars(it.ratingEdit, stars))
+        }
+    }
+
+    fun onRatingCommentChange(value: String) {
+        _uiState.update {
+            it.copy(ratingEdit = OrderRatingRules.updateComment(it.ratingEdit, value))
+        }
+    }
+
+    fun cancelRatingEdit() {
+        _uiState.update { it.copy(ratingEdit = OrderRatingRules.cancelEdit()) }
+    }
+
+    fun submitRating() {
+        val state = _uiState.value
+        if (state.ratingSaving || !state.ratingEligible) return
+        val validation = OrderRatingRules.submitError(state.ratingEdit)
+        if (validation != null) {
+            _uiState.update {
+                it.copy(ratingEdit = it.ratingEdit.copy(error = validation))
+            }
+            return
+        }
+        val stars = state.ratingEdit.stars
+        val comment = state.ratingEdit.comment
+        val request = OrderRatingRules.buildRequest(stars, comment)
+        _uiState.update {
+            it.copy(
+                ratingSaving = true,
+                ratingEdit = it.ratingEdit.copy(error = null)
+            )
+        }
+        viewModelScope.launch {
+            runCatching { repository.putOrderRating(orderId, request) }
+                .onSuccess { saved ->
+                    val normalized = OrderRatingRules.normalizeRating(saved)
+                        ?: OrderRatingDto(stars = stars, comment = request.comment)
+                    _uiState.update {
+                        it.copy(
+                            rating = normalized,
+                            ratingLoaded = true,
+                            ratingSaving = false,
+                            ratingEdit = RatingEditState(),
+                            ratingNotice = OrderRatingRules.SUCCESS_MESSAGE
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (AuthErrorMapper.isUnauthorized(error)) {
+                        _uiState.update { it.copy(ratingSaving = false) }
+                        onUnauthorized()
+                    } else {
+                        _uiState.update { current ->
+                            current.copy(
+                                ratingSaving = false,
+                                ratingEdit = current.ratingEdit.copy(
+                                    error = OrderRatingRules.errorMessage(error)
+                                )
+                            )
+                        }
+                    }
+                }
+        }
+    }
+
+    fun consumeRatingNotice() {
+        _uiState.update { it.copy(ratingNotice = null) }
     }
 
     fun silentRefresh() {
@@ -388,17 +491,19 @@ class OrderDetailViewModel(
             runCatching { repository.getMyOrder(orderId) }
                 .onSuccess { response ->
                     _uiState.update { current ->
+                        val override = OrderStageProgression.retainOverride(
+                            response.order?.stage,
+                            current.liveStageOverride
+                        )
                         current.copy(
                             detail = response,
-                            liveStageOverride = OrderStageProgression.retainOverride(
-                                response.order?.stage,
-                                current.liveStageOverride
-                            ),
+                            liveStageOverride = override,
                             isLoading = false,
                             isRefreshing = false,
                             errorMessage = null
                         )
                     }
+                    syncRatingForStage(force = fromRefresh && !silent)
                 }
                 .onFailure { error ->
                     if (AuthErrorMapper.isUnauthorized(error)) {
@@ -418,9 +523,67 @@ class OrderDetailViewModel(
         }
     }
 
+    private fun syncRatingForStage(force: Boolean = false) {
+        val state = _uiState.value
+        if (!state.ratingEligible) {
+            ratingJob?.cancel()
+            ratingJob = null
+            _uiState.update {
+                it.copy(
+                    rating = null,
+                    ratingLoaded = false,
+                    ratingSaving = false,
+                    ratingEdit = RatingEditState()
+                )
+            }
+            return
+        }
+        if (force || !state.ratingLoaded) {
+            fetchRating(force = force || !state.ratingLoaded)
+        }
+    }
+
+    private fun fetchRating(force: Boolean = false) {
+        if (ratingJob?.isActive == true) return
+        val alreadyLoaded = _uiState.value.ratingLoaded
+        if (!alreadyLoaded) {
+            _uiState.update { it.copy(ratingLoaded = false) }
+        }
+        ratingJob = viewModelScope.launch {
+            runCatching { repository.getOrderRating(orderId) }
+                .onSuccess { dto ->
+                    _uiState.update { current ->
+                        current.copy(
+                            rating = OrderRatingRules.normalizeRating(dto),
+                            ratingLoaded = true,
+                            ratingEdit = if (current.ratingEdit.editing) {
+                                current.ratingEdit
+                            } else {
+                                RatingEditState()
+                            }
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (AuthErrorMapper.isUnauthorized(error)) {
+                        _uiState.update { it.copy(ratingLoaded = true) }
+                        onUnauthorized()
+                    } else {
+                        _uiState.update { current ->
+                            current.copy(
+                                rating = if (alreadyLoaded && !force) current.rating else null,
+                                ratingLoaded = true
+                            )
+                        }
+                    }
+                }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         stopPollingFallback()
+        ratingJob?.cancel()
         realtimeTracker.dispose()
     }
 

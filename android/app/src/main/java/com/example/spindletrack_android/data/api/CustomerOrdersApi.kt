@@ -1,8 +1,10 @@
 package com.example.spindletrack_android.data.api
 
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -33,4 +35,15 @@ interface CustomerOrdersApi {
     suspend fun syncPayPalPayment(
         @Path("id") orderId: String
     ): PaymentSyncResponse
+
+    @GET("api/me/orders/{id}/rating")
+    suspend fun getOrderRating(
+        @Path("id") orderId: String
+    ): Response<OrderRatingDto>
+
+    @PUT("api/me/orders/{id}/rating")
+    suspend fun putOrderRating(
+        @Path("id") orderId: String,
+        @Body request: OrderRatingRequest
+    ): OrderRatingDto
 }

@@ -63,6 +63,20 @@ data class PayPalCaptureResponse(
 )
 
 @Serializable
+data class OrderRatingDto(
+    val stars: Int? = null,
+    val comment: String? = null,
+    val createdAt: String? = null,
+    val updatedAt: String? = null
+)
+
+@Serializable
+data class OrderRatingRequest(
+    val stars: Int,
+    val comment: String? = null
+)
+
+@Serializable
 data class PaymentSyncResponse(
     val orderId: String? = null,
     val paymentStatus: String? = null,

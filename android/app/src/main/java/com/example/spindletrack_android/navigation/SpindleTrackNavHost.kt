@@ -248,6 +248,9 @@ fun SpindleTrackNavHost(
                 onSessionExpired = authViewModel::expireSession,
                 refreshSessionForInvitation = { notice ->
                     authViewModel.refreshSessionAfterInvitation(staffHomeNotice = notice)
+                },
+                refreshSessionForProfile = {
+                    authViewModel.refreshSessionForShopChange()
                 }
             )
         }
