@@ -158,6 +158,16 @@ class OwnerDashboardViewModel(
         }
     }
 
+    /** Profile mutations refresh pin, hours, and image onboarding checklist state. */
+    fun refreshProfile() {
+        viewModelScope.launch {
+            coroutineScope {
+                launch { loadRegistration() }
+                launch { loadProfile() }
+            }
+        }
+    }
+
     private fun launchLoad(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
     }

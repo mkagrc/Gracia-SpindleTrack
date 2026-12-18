@@ -117,6 +117,7 @@ fun OwnerDashboardTab(
     onOpenQueue: () -> Unit,
     onOpenMore: () -> Unit,
     onOpenServices: () -> Unit,
+    onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -263,7 +264,8 @@ fun OwnerDashboardTab(
                             profileError = state.profileError,
                             onRetryProfile = viewModel::retryProfile,
                             onOpenMore = onOpenMore,
-                            onOpenServices = onOpenServices
+                            onOpenServices = onOpenServices,
+                            onOpenProfile = onOpenProfile
                         )
                     }
                 }
@@ -867,7 +869,8 @@ private fun OwnerOnboardingCard(
     profileError: String?,
     onRetryProfile: () -> Unit,
     onOpenMore: () -> Unit,
-    onOpenServices: () -> Unit
+    onOpenServices: () -> Unit,
+    onOpenProfile: () -> Unit
 ) {
     SpindleTrackCard {
         Row(
@@ -926,10 +929,12 @@ private fun OwnerOnboardingCard(
             }
             OnboardingStepRow(
                 step = step,
-                onAction = if (step.step == OwnerOnboardingStep.ACTIVE_SERVICE) {
-                    onOpenServices
-                } else {
-                    onOpenMore
+                onAction = when (step.step) {
+                    OwnerOnboardingStep.ACTIVE_SERVICE -> onOpenServices
+                    OwnerOnboardingStep.LOCATION_PIN,
+                    OwnerOnboardingStep.OPEN_HOURS,
+                    OwnerOnboardingStep.SHOP_IMAGE -> onOpenProfile
+                    OwnerOnboardingStep.STAFF -> onOpenMore
                 }
             )
         }

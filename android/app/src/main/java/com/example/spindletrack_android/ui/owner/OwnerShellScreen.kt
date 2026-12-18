@@ -84,7 +84,8 @@ enum class OwnerTab(
 
 private enum class OwnerMoreDestination {
     HOME,
-    CATALOG
+    CATALOG,
+    PROFILE
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,6 +121,13 @@ fun OwnerShellScreen(
             onUnauthorized = onSessionExpired,
             onCatalogChanged = dashboardViewModel::refreshCatalog
         )
+    ),
+    profileViewModel: OwnerShopProfileViewModel = viewModel(
+        factory = OwnerShopProfileViewModel.provideFactory(
+            repository = repository,
+            onUnauthorized = onSessionExpired,
+            onProfileChanged = dashboardViewModel::refreshProfile
+        )
     )
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(OwnerTab.DASHBOARD) }
@@ -130,7 +138,10 @@ fun OwnerShellScreen(
     val saveableStateHolder = rememberSaveableStateHolder()
 
     BackHandler(enabled = selectedTab != OwnerTab.DASHBOARD) {
-        if (selectedTab == OwnerTab.MORE && moreDestination == OwnerMoreDestination.CATALOG) {
+        if (
+            selectedTab == OwnerTab.MORE &&
+            (moreDestination == OwnerMoreDestination.CATALOG || moreDestination == OwnerMoreDestination.PROFILE)
+        ) {
             moreDestination = OwnerMoreDestination.HOME
         } else {
             selectedTab = OwnerTab.DASHBOARD
@@ -254,6 +265,10 @@ fun OwnerShellScreen(
                             catalogViewModel.openSection(OwnerCatalogKind.SERVICES)
                             selectedTab = OwnerTab.MORE
                             moreDestination = OwnerMoreDestination.CATALOG
+                        },
+                        onOpenProfile = {
+                            selectedTab = OwnerTab.MORE
+                            moreDestination = OwnerMoreDestination.PROFILE
                         }
                     )
 
@@ -272,10 +287,17 @@ fun OwnerShellScreen(
                             onOpenCatalog = {
                                 catalogViewModel.openSection(OwnerCatalogKind.SERVICES)
                                 moreDestination = OwnerMoreDestination.CATALOG
+                            },
+                            onOpenProfile = {
+                                moreDestination = OwnerMoreDestination.PROFILE
                             }
                         )
                         OwnerMoreDestination.CATALOG -> OwnerCatalogScreen(
                             viewModel = catalogViewModel,
+                            onBack = { moreDestination = OwnerMoreDestination.HOME }
+                        )
+                        OwnerMoreDestination.PROFILE -> OwnerShopProfileScreen(
+                            viewModel = profileViewModel,
                             onBack = { moreDestination = OwnerMoreDestination.HOME }
                         )
                     }

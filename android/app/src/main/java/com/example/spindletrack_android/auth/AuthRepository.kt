@@ -29,8 +29,10 @@ import com.example.spindletrack_android.data.api.OwnerReportDto
 import com.example.spindletrack_android.data.api.ReadyOrdersResponse
 import com.example.spindletrack_android.data.api.ShopAddOnDto
 import com.example.spindletrack_android.data.api.ShopAddOnRequest
+import com.example.spindletrack_android.data.api.ShopGeocodeDto
 import com.example.spindletrack_android.data.api.ShopOperationsApi
 import com.example.spindletrack_android.data.api.ShopProfileDto
+import com.example.spindletrack_android.data.api.ShopProfileUpdateRequest
 import com.example.spindletrack_android.data.api.ShopRegistrationStatusDto
 import com.example.spindletrack_android.data.api.ShopServiceDto
 import com.example.spindletrack_android.data.api.ShopServiceRequest
@@ -53,6 +55,9 @@ import com.google.firebase.auth.userProfileChangeRequest
 import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 
 fun interface AuthDebugLogger {
@@ -267,6 +272,25 @@ class AuthRepository(
 
     suspend fun getShopProfile(): ShopProfileDto =
         shopOperationsApi.getShopProfile()
+
+    suspend fun updateShopProfile(request: ShopProfileUpdateRequest): ShopProfileDto =
+        shopOperationsApi.updateShopProfile(request)
+
+    suspend fun geocodeShopAddress(query: String): ShopGeocodeDto =
+        shopOperationsApi.geocodeShopAddress(query)
+
+    suspend fun uploadShopProfileImage(
+        bytes: ByteArray,
+        fileName: String,
+        contentType: String
+    ): ShopProfileDto {
+        val body = bytes.toRequestBody(contentType.toMediaTypeOrNull())
+        val part = MultipartBody.Part.createFormData("image", fileName, body)
+        return shopOperationsApi.uploadShopProfileImage(part)
+    }
+
+    suspend fun deleteShopProfileImage(): ShopProfileDto =
+        shopOperationsApi.deleteShopProfileImage()
 
     suspend fun listShopStaff(): List<StaffMemberDto> =
         shopOperationsApi.listShopStaff()

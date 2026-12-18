@@ -43,6 +43,27 @@ data class ShopProfileDto(
     val openHours: List<OpenHoursEntryDto>? = null
 )
 
+/** OwnerShopController PUT /api/shops/mine (OwnerShopService.UpdateRequest). */
+@Serializable
+data class ShopProfileUpdateRequest(
+    val name: String,
+    val address: String,
+    val contactNumber: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val municipality: String? = null,
+    val province: String? = null,
+    val openHours: List<OpenHoursEntryDto>? = null
+)
+
+/** OwnerShopController GET /api/shops/mine/geocode (NominatimReverseGeocoder.ForwardResult). */
+@Serializable
+data class ShopGeocodeDto(
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val displayName: String? = null
+)
+
 /** StaffManagementService.StaffMember. */
 @Serializable
 data class StaffMemberDto(
