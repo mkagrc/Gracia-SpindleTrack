@@ -168,6 +168,22 @@ class OwnerDashboardViewModel(
         }
     }
 
+    /** Staff mutations refresh dashboard staff count and presence. */
+    fun refreshStaff() {
+        viewModelScope.launch {
+            coroutineScope {
+                launch { loadStaff() }
+                if (_uiState.value.shopIsActive) {
+                    launch { loadPresence() }
+                } else {
+                    _uiState.update {
+                        it.copy(presence = null, presenceLoading = false, presenceError = null)
+                    }
+                }
+            }
+        }
+    }
+
     private fun launchLoad(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
     }

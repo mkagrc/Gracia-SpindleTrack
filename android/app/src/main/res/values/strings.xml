@@ -804,4 +804,39 @@
     <string name="owner_profile_crop_preview_desc">Crop preview</string>
     <string name="owner_profile_crop_zoom_value">%1$.2f×</string>
 
+    <!-- Owner staff management -->
+    <string name="owner_staff_eyebrow">Owner workspace</string>
+    <string name="owner_staff_page_title">Staff</string>
+    <string name="owner_staff_subtitle">Invite verified accounts and manage staff assigned to your shop.</string>
+    <string name="owner_staff_invite_action">Invite staff</string>
+    <string name="owner_staff_try_again">Try again</string>
+    <string name="owner_staff_invite_panel_title">Invite staff</string>
+    <string name="owner_staff_email_label">Verified email address</string>
+    <string name="owner_staff_email_placeholder">staff@example.com</string>
+    <string name="owner_staff_invite_helper">No email is sent. You’ll receive a one-time invitation link to copy and share. It expires after seven days.</string>
+    <string name="owner_staff_create_invitation">Create invitation</string>
+    <string name="owner_staff_panel_title">Shop staff</string>
+    <string name="owner_staff_loading_staff">Loading staff…</string>
+    <string name="owner_staff_members_empty_title">No staff members yet</string>
+    <string name="owner_staff_members_empty_body">When an invite is accepted, the account will be listed here with its online status.</string>
+    <string name="owner_staff_state_deactivated">Deactivated</string>
+    <string name="owner_staff_state_online">Online</string>
+    <string name="owner_staff_state_offline">Offline</string>
+    <string name="owner_staff_action_deactivate">Deactivate</string>
+    <string name="owner_staff_action_remove">Remove</string>
+    <string name="owner_staff_action_revoke">Revoke</string>
+    <string name="owner_staff_invitations_title">Invitations</string>
+    <string name="owner_staff_tab_pending">Pending</string>
+    <string name="owner_staff_tab_history">History</string>
+    <string name="owner_staff_loading_invitations">Loading invitations…</string>
+    <string name="owner_staff_empty_pending_title">No pending invitations</string>
+    <string name="owner_staff_empty_history_title">No invitation history</string>
+    <string name="owner_staff_empty_invitations_body">Invitations stay grouped here so the staff workspace remains easy to scan.</string>
+    <string name="owner_staff_invitation_expires">Expires %1$s</string>
+    <string name="owner_staff_invitation_updated">Updated %1$s</string>
+    <string name="owner_staff_copy_link">Copy link</string>
+    <string name="owner_staff_show_more">Show more</string>
+    <string name="owner_staff_please_wait">Please wait…</string>
+    <string name="owner_staff_clip_label">Invitation link</string>
+
 </resources>
