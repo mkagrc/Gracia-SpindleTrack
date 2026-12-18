@@ -133,6 +133,24 @@ interface ShopOperationsApi {
         @Path("invitationId") invitationId: String
     ): StaffInvitationLinkDto
 
+    @POST("api/staff/invitations/accept")
+    suspend fun acceptStaffInvitation(
+        @Body request: AcceptInvitationRequest
+    ): AcceptInvitationResultDto
+
+    @GET("api/me/invitations")
+    suspend fun listMyInvitations(): List<InboxInvitationDto>
+
+    @POST("api/me/invitations/{invitationId}/accept")
+    suspend fun acceptMyInvitation(
+        @Path("invitationId") invitationId: String
+    ): InvitationActionResultDto
+
+    @POST("api/me/invitations/{invitationId}/decline")
+    suspend fun declineMyInvitation(
+        @Path("invitationId") invitationId: String
+    ): InvitationActionResultDto
+
     @GET("api/shops/mine/staff-presence")
     suspend fun listStaffPresence(): List<StaffPresenceDto>
 

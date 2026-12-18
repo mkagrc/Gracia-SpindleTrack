@@ -30,6 +30,8 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -100,6 +102,8 @@ fun StaffShellScreen(
     onSessionExpired: () -> Unit,
     modifier: Modifier = Modifier,
     refreshSignal: Int = 0,
+    noticeMessage: String? = null,
+    onNoticeShown: () -> Unit = {},
     dashboardViewModel: StaffDashboardViewModel = viewModel(
         factory = StaffDashboardViewModel.provideFactory(
             repository = repository,
@@ -139,6 +143,13 @@ fun StaffShellScreen(
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
     val saveableStateHolder = rememberSaveableStateHolder()
     val newOrderState by newOrderViewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(noticeMessage) {
+        val notice = noticeMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(notice)
+        onNoticeShown()
+    }
 
     val requestTab: (StaffTab) -> Unit = { tab ->
         if (tab != selectedTab && selectedTab == StaffTab.NEW_ORDER &&
@@ -229,6 +240,7 @@ fun StaffShellScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Column {
                 TopAppBar(

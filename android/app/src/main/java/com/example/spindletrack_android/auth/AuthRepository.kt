@@ -22,9 +22,13 @@ import com.example.spindletrack_android.data.api.PublicShopDetailDto
 import com.example.spindletrack_android.data.api.PublicShopSummaryDto
 import com.example.spindletrack_android.data.api.PublicShopsApi
 import com.example.spindletrack_android.data.api.AdvanceStageRequest
+import com.example.spindletrack_android.data.api.AcceptInvitationRequest
+import com.example.spindletrack_android.data.api.AcceptInvitationResultDto
 import com.example.spindletrack_android.data.api.CreateShopOrderRequest
 import com.example.spindletrack_android.data.api.CustomerMatchResponse
 import com.example.spindletrack_android.data.api.DeleteShopOrderRequest
+import com.example.spindletrack_android.data.api.InboxInvitationDto
+import com.example.spindletrack_android.data.api.InvitationActionResultDto
 import com.example.spindletrack_android.data.api.OwnerReportDto
 import com.example.spindletrack_android.data.api.ReadyOrdersResponse
 import com.example.spindletrack_android.data.api.ShopAddOnDto
@@ -315,6 +319,24 @@ class AuthRepository(
 
     suspend fun resendStaffInvitation(invitationId: String): StaffInvitationLinkDto =
         shopOperationsApi.resendStaffInvitation(invitationId)
+
+    suspend fun acceptStaffInvitation(token: String): AcceptInvitationResultDto =
+        shopOperationsApi.acceptStaffInvitation(AcceptInvitationRequest(token))
+
+    suspend fun listMyInvitations(): List<InboxInvitationDto> =
+        shopOperationsApi.listMyInvitations()
+
+    suspend fun acceptMyInvitation(invitationId: String): InvitationActionResultDto =
+        shopOperationsApi.acceptMyInvitation(invitationId)
+
+    suspend fun declineMyInvitation(invitationId: String): InvitationActionResultDto =
+        shopOperationsApi.declineMyInvitation(invitationId)
+
+    suspend fun refreshCurrentSession(): AuthSessionResponse {
+        val user = firebaseAuth.currentUser
+            ?: throw IllegalStateException("Sign in with a verified account before continuing.")
+        return establishSession(user)
+    }
 
     suspend fun listStaffPresence(): List<StaffPresenceDto> =
         shopOperationsApi.listStaffPresence()
