@@ -6,9 +6,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.example.spindletrack_android.data.api.ApiClient
 import com.example.spindletrack_android.data.api.AuthSessionResponse
-import com.example.spindletrack_android.data.invitations.InvitationReturnStore
-import com.example.spindletrack_android.data.invitations.InvitationRules
-import com.example.spindletrack_android.data.invitations.PendingInvitation
 import com.example.spindletrack_android.data.profile.PendingProfileApplier
 import com.example.spindletrack_android.data.profile.PendingProfileDraft
 import com.example.spindletrack_android.data.profile.SharedPrefsPendingProfileStorage
@@ -45,21 +42,11 @@ sealed interface AuthUiState {
 class AuthViewModel(
     val repository: AuthRepository,
     val firebaseDatabase: FirebaseDatabase,
-    val presenceManager: PresenceManager,
-    private val invitationReturnStore: InvitationReturnStore
+    val presenceManager: PresenceManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.CheckingSession)
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
-
-    private val _pendingInvitation = MutableStateFlow(invitationReturnStore.pending())
-    val pendingInvitation: StateFlow<PendingInvitation?> = _pendingInvitation.asStateFlow()
-
-    private val _invitationNavigationSignal = MutableStateFlow(0)
-    val invitationNavigationSignal: StateFlow<Int> = _invitationNavigationSignal.asStateFlow()
-
-    private val _staffHomeNotice = MutableStateFlow<String?>(null)
-    val staffHomeNotice: StateFlow<String?> = _staffHomeNotice.asStateFlow()
 
     private var resendCooldownUntilMs: Long = 0L
     private var resendCooldownJob: Job? = null
@@ -72,74 +59,6 @@ class AuthViewModel(
 
     fun onAppForegroundChanged(foreground: Boolean) {
         presenceManager.onForegroundChanged(foreground)
-    }
-
-    fun handleDeepLinkIntent(rawUrl: String?) {
-        val link = InvitationRules.parseDeepLink(rawUrl) ?: return
-        invitationReturnStore.remember(link.returnPath)
-        _pendingInvitation.value = PendingInvitation(
-            token = link.token,
-            returnPath = link.returnPath
-        )
-        _invitationNavigationSignal.value = _invitationNavigationSignal.value + 1
-    }
-
-    fun consumeInvitationNavigationSignal() {
-        _invitationNavigationSignal.value = 0
-    }
-
-    fun consumeStaffHomeNotice() {
-        _staffHomeNotice.value = null
-    }
-
-    suspend fun resendVerificationForInvitation(): Boolean {
-        val current = _uiState.value as? AuthUiState.Unauthenticated
-            ?: throw IllegalStateException(InvitationRules.WAITING_RESEND_FALLBACK)
-        val email = current.email.trim()
-        if (email.isBlank() || current.password.isBlank()) {
-            throw IllegalStateException(InvitationRules.WAITING_RESEND_FALLBACK)
-        }
-        return repository.resendVerificationEmail(email, current.password)
-    }
-
-    suspend fun checkVerificationForInvitation(): AuthSessionResponse {
-        val current = _uiState.value as? AuthUiState.Unauthenticated
-            ?: throw IllegalStateException(InvitationRules.WAITING_CHECK_FALLBACK)
-        val email = current.email.trim()
-        if (email.isBlank() || current.password.isBlank()) {
-            throw IllegalStateException(InvitationRules.WAITING_CHECK_FALLBACK)
-        }
-        val session = repository.signIn(email, current.password)
-        val role = UserRole.fromApiValue(session.role)
-        if (role == null) {
-            repository.signOut(clearDrafts = false)
-            throw UnsupportedRoleException(session.role)
-        }
-        _uiState.value = AuthUiState.Authenticated(session = session, role = role)
-        presenceManager.startForSession(session, role)
-        return session
-    }
-
-    suspend fun refreshSessionAfterInvitation(
-        clearPendingInvitation: Boolean = false,
-        staffHomeNotice: String? = null
-    ): AuthSessionResponse {
-        val session = repository.refreshCurrentSession()
-        val role = UserRole.fromApiValue(session.role)
-        if (role == null) {
-            repository.signOut(clearDrafts = false)
-            throw UnsupportedRoleException(session.role)
-        }
-        if (clearPendingInvitation) {
-            invitationReturnStore.clear()
-            _pendingInvitation.value = null
-        }
-        if (staffHomeNotice != null) {
-            _staffHomeNotice.value = staffHomeNotice
-        }
-        _uiState.value = AuthUiState.Authenticated(session = session, role = role)
-        presenceManager.startForSession(session, role)
-        return session
     }
 
     fun onEmailChanged(email: String) {
@@ -400,13 +319,7 @@ class AuthViewModel(
                     onClearNetworkAuth = services::clearAuthState
                 )
                 val presenceManager = PresenceManager(firebaseAuth, firebaseDatabase)
-                val invitationReturnStore = InvitationReturnStore(app)
-                return AuthViewModel(
-                    repository,
-                    firebaseDatabase,
-                    presenceManager,
-                    invitationReturnStore
-                ) as T
+                return AuthViewModel(repository, firebaseDatabase, presenceManager) as T
             }
         }
     }
