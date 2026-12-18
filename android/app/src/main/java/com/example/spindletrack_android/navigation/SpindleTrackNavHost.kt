@@ -13,8 +13,10 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.spindletrack_android.R
 import com.example.spindletrack_android.auth.AuthUiState
 import com.example.spindletrack_android.auth.AuthViewModel
@@ -22,6 +24,8 @@ import com.example.spindletrack_android.ui.auth.CreateAccountScreen
 import com.example.spindletrack_android.ui.auth.ForgotPasswordScreen
 import com.example.spindletrack_android.ui.customer.CustomerShellScreen
 import com.example.spindletrack_android.ui.home.PlatformAdminHomeScreen
+import com.example.spindletrack_android.ui.invitations.AcceptInvitationScreen
+import com.example.spindletrack_android.ui.invitations.AcceptInvitationViewModel
 import com.example.spindletrack_android.ui.login.LoginScreen
 import com.example.spindletrack_android.ui.login.SessionCheckingScreen
 import com.example.spindletrack_android.ui.orders.OrderDetailScreen
@@ -32,28 +36,65 @@ import com.example.spindletrack_android.ui.staff.StaffOrderDetailScreen
 import com.example.spindletrack_android.ui.staff.StaffShellScreen
 import com.google.firebase.auth.FirebaseAuth
 
+private val AUTH_FLOW_ROUTES = setOf(
+    AppRoute.LOGIN,
+    AppRoute.CREATE_ACCOUNT,
+    AppRoute.FORGOT_PASSWORD,
+    AppRoute.PUBLIC_TRACK_ORDER
+)
+
 @Composable
 fun SpindleTrackNavHost(
     authViewModel: AuthViewModel,
     navController: NavHostController = rememberNavController()
 ) {
     val uiState by authViewModel.uiState.collectAsState()
+    val pendingInvitation by authViewModel.pendingInvitation.collectAsState()
+    val invitationNavigationSignal by authViewModel.invitationNavigationSignal.collectAsState()
+    val staffHomeNotice by authViewModel.staffHomeNotice.collectAsState()
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = currentBackStackEntry?.destination?.route
     val context = LocalContext.current
     var staffOrdersRefreshSignal by rememberSaveable { mutableIntStateOf(0) }
     var staffOrderNotice by rememberSaveable { mutableStateOf<String?>(null) }
 
     val targetRoute = when (val state = uiState) {
         AuthUiState.CheckingSession -> AppRoute.CHECKING
-        is AuthUiState.Unauthenticated -> AppRoute.LOGIN
-        is AuthUiState.Authenticated -> AppRoute.routeFor(state.role)
+        is AuthUiState.Unauthenticated -> when {
+            pendingInvitation == null -> AppRoute.LOGIN
+            state.needsVerification -> AppRoute.ACCEPT_INVITATION
+            currentRoute != null && currentRoute in AUTH_FLOW_ROUTES -> currentRoute
+            else -> AppRoute.ACCEPT_INVITATION
+        }
+        is AuthUiState.Authenticated -> {
+            if (pendingInvitation != null) AppRoute.ACCEPT_INVITATION
+            else AppRoute.routeFor(state.role)
+        }
+    }
+    val authPhase = when (val state = uiState) {
+        AuthUiState.CheckingSession -> 0
+        is AuthUiState.Unauthenticated -> if (state.needsVerification) 2 else 1
+        is AuthUiState.Authenticated -> 3
     }
 
     LaunchedEffect(targetRoute) {
-        val currentRoute = navController.currentDestination?.route
-        if (currentRoute != targetRoute) {
+        val destinationRoute = navController.currentDestination?.route
+        if (destinationRoute != targetRoute) {
             navController.navigate(targetRoute) {
                 popUpTo(0) { inclusive = true }
                 launchSingleTop = true
+            }
+        }
+    }
+
+    LaunchedEffect(invitationNavigationSignal, authPhase) {
+        if (invitationNavigationSignal > 0 && uiState !is AuthUiState.CheckingSession) {
+            authViewModel.consumeInvitationNavigationSignal()
+            if (navController.currentDestination?.route != AppRoute.ACCEPT_INVITATION) {
+                navController.navigate(AppRoute.ACCEPT_INVITATION) {
+                    popUpTo(0) { inclusive = true }
+                    launchSingleTop = true
+                }
             }
         }
     }
@@ -106,9 +147,46 @@ fun SpindleTrackNavHost(
                         message = message,
                         prefillEmail = createdEmail
                     )
-                    navController.popBackStack()
+                    if (navController.previousBackStackEntry?.destination?.route ==
+                        AppRoute.ACCEPT_INVITATION
+                    ) {
+                        navController.navigate(AppRoute.LOGIN) {
+                            popUpTo(AppRoute.CREATE_ACCOUNT) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    } else {
+                        navController.popBackStack()
+                    }
                 }
             )
+        }
+
+        composable(AppRoute.ACCEPT_INVITATION) {
+            val acceptInvitationViewModel: AcceptInvitationViewModel = viewModel(
+                key = "accept_invitation",
+                factory = AcceptInvitationViewModel.provideFactory(authViewModel)
+            )
+            val invitation = pendingInvitation
+            if (invitation != null) {
+                val unauthenticated = uiState as? AuthUiState.Unauthenticated
+                AcceptInvitationScreen(
+                    authState = uiState,
+                    token = invitation.token,
+                    viewModel = acceptInvitationViewModel,
+                    onSignIn = {
+                        navController.navigate(AppRoute.LOGIN) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onCreateAccount = {
+                        navController.navigate(AppRoute.CREATE_ACCOUNT) {
+                            launchSingleTop = true
+                        }
+                    },
+                    authSnackbarMessage = unauthenticated?.snackbarMessage,
+                    onAuthSnackbarShown = authViewModel::consumeSnackbarMessage
+                )
+            }
         }
 
         composable(AppRoute.FORGOT_PASSWORD) {
@@ -149,7 +227,10 @@ fun SpindleTrackNavHost(
                 savedLatitude = session.latitude,
                 savedLongitude = session.longitude,
                 onSignOut = authViewModel::signOut,
-                onSessionExpired = authViewModel::expireSession
+                onSessionExpired = authViewModel::expireSession,
+                refreshSessionForInvitation = { notice ->
+                    authViewModel.refreshSessionAfterInvitation(staffHomeNotice = notice)
+                }
             )
         }
 
@@ -211,7 +292,9 @@ fun SpindleTrackNavHost(
                 },
                 onSignOut = authViewModel::signOut,
                 onSessionExpired = authViewModel::expireSession,
-                refreshSignal = staffOrdersRefreshSignal
+                refreshSignal = staffOrdersRefreshSignal,
+                noticeMessage = staffHomeNotice,
+                onNoticeShown = authViewModel::consumeStaffHomeNotice
             )
         }
 

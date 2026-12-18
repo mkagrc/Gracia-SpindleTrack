@@ -16,16 +16,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,11 +72,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.spindletrack_android.R
 import com.example.spindletrack_android.auth.AuthRepository
 import com.example.spindletrack_android.data.api.ProfileResponse
+import com.example.spindletrack_android.data.invitations.InvitationRules
 import com.example.spindletrack_android.ui.checkout.CheckoutDraftSheet
 import com.example.spindletrack_android.ui.checkout.CheckoutDraftViewModel
 import com.example.spindletrack_android.ui.components.SpindleTrackCard
 import com.example.spindletrack_android.ui.components.SpindleTrackTopBarBrand
 import com.example.spindletrack_android.ui.components.StatusPill
+import com.example.spindletrack_android.ui.invitations.CustomerInvitationsTab
+import com.example.spindletrack_android.ui.invitations.CustomerInvitationsViewModel
 import com.example.spindletrack_android.ui.orders.CustomerOrdersTab
 import com.example.spindletrack_android.ui.orders.CustomerOrdersViewModel
 import com.example.spindletrack_android.ui.orders.PayPalCheckoutDialog
@@ -98,6 +105,11 @@ enum class CustomerTab(
         selectedIcon = Icons.Filled.Storefront,
         unselectedIcon = Icons.Outlined.Storefront
     ),
+    INVITATIONS(
+        labelRes = R.string.tab_invitations,
+        selectedIcon = Icons.Filled.Mail,
+        unselectedIcon = Icons.Outlined.Mail
+    ),
     PROFILE(
         labelRes = R.string.tab_profile,
         selectedIcon = Icons.Filled.Person,
@@ -120,6 +132,7 @@ fun CustomerShellScreen(
     onSignOut: () -> Unit,
     onSessionExpired: () -> Unit,
     modifier: Modifier = Modifier,
+    refreshSessionForInvitation: suspend (String) -> Unit = {},
     ordersViewModel: CustomerOrdersViewModel = viewModel(
         factory = CustomerOrdersViewModel.provideFactory(
             repository = repository,
@@ -142,14 +155,33 @@ fun CustomerShellScreen(
     ),
     shopsViewModel: ShopsViewModel = viewModel(
         factory = ShopsViewModel.provideFactory(repository = repository)
+    ),
+    invitationsViewModel: CustomerInvitationsViewModel = viewModel(
+        factory = CustomerInvitationsViewModel.provideFactory(
+            repository = repository,
+            onUnauthorized = onSessionExpired,
+            refreshSessionWithNotice = refreshSessionForInvitation
+        )
     )
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(CustomerTab.ORDERS) }
     val saveableStateHolder = rememberSaveableStateHolder()
     val profileUiState by profileViewModel.uiState.collectAsState()
     val checkoutState by checkoutDraftViewModel.uiState.collectAsState()
+    val invitationsState by invitationsViewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val visibleTabs = CustomerTab.entries.filter { tab ->
+        tab != CustomerTab.INVITATIONS ||
+            InvitationRules.hasPendingInvitations(invitationsState.invitations) ||
+            selectedTab == CustomerTab.INVITATIONS
+    }
+
+    LaunchedEffect(invitationsState.shouldRedirectEmpty, selectedTab) {
+        if (selectedTab == CustomerTab.INVITATIONS && invitationsState.shouldRedirectEmpty) {
+            selectedTab = CustomerTab.ORDERS
+        }
+    }
 
     DisposableEffect(lifecycleOwner, checkoutDraftViewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -202,17 +234,39 @@ fun CustomerShellScreen(
                     containerColor = MaterialTheme.colorScheme.surface,
                     tonalElevation = 0.dp
                 ) {
-                    CustomerTab.entries.forEach { tab ->
+                    visibleTabs.forEach { tab ->
                         val selected = selectedTab == tab
                         val label = stringResource(tab.labelRes)
                         NavigationBarItem(
                             selected = selected,
                             onClick = { selectedTab = tab },
                             icon = {
-                                Icon(
-                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = label
-                                )
+                                if (
+                                    tab == CustomerTab.INVITATIONS &&
+                                    invitationsState.pendingCount > 0
+                                ) {
+                                    BadgedBox(
+                                        badge = {
+                                            Badge {
+                                                Text(
+                                                    InvitationRules.badgeLabel(
+                                                        invitationsState.pendingCount
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = label
+                                        )
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = label
+                                    )
+                                }
                             },
                             label = {
                                 Text(
@@ -260,6 +314,10 @@ fun CustomerShellScreen(
                         uiState = profileUiState,
                         onRetry = profileViewModel::loadProfile,
                         onSignOut = onSignOut
+                    )
+
+                    CustomerTab.INVITATIONS -> CustomerInvitationsTab(
+                        viewModel = invitationsViewModel
                     )
                 }
             }
