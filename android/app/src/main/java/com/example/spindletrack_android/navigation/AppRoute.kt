@@ -18,6 +18,8 @@ object AppRoute {
     const val OWNER_HOME = "home/owner"
     const val OWNER_ORDER_DETAIL = "owner/order-detail/{orderId}"
     const val PLATFORM_ADMIN_HOME = "home/admin"
+    const val REGISTER_SHOP = "register-shop"
+    const val REGISTRATION_STATUS = "shop-registration"
 
     fun orderDetailRoute(orderId: String): String =
         "order-detail/${Uri.encode(orderId)}"

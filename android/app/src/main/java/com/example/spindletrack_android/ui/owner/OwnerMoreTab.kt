@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Wash
 import androidx.compose.material3.Icon
@@ -38,6 +39,7 @@ private enum class OwnerMoreTarget {
     NONE,
     CATALOG,
     STAFF,
+    REGISTRATION,
     PROFILE
 }
 
@@ -63,6 +65,12 @@ private val ownerMoreEntries = listOf(
     ),
     OwnerMoreEntry(Icons.Filled.Assessment, R.string.owner_more_reports_title, R.string.owner_more_reports_body),
     OwnerMoreEntry(
+        Icons.Filled.Description,
+        R.string.owner_more_registration_title,
+        R.string.owner_more_registration_body,
+        target = OwnerMoreTarget.REGISTRATION
+    ),
+    OwnerMoreEntry(
         Icons.Filled.Storefront,
         R.string.owner_more_profile_title,
         R.string.owner_more_profile_body,
@@ -74,6 +82,7 @@ private val ownerMoreEntries = listOf(
 fun OwnerMoreTab(
     onOpenCatalog: () -> Unit,
     onOpenStaff: () -> Unit,
+    onOpenRegistrationStatus: () -> Unit,
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -113,6 +122,7 @@ fun OwnerMoreTab(
                             when (entry.target) {
                                 OwnerMoreTarget.CATALOG -> Modifier.clickable(onClick = onOpenCatalog)
                                 OwnerMoreTarget.STAFF -> Modifier.clickable(onClick = onOpenStaff)
+                                OwnerMoreTarget.REGISTRATION -> Modifier.clickable(onClick = onOpenRegistrationStatus)
                                 OwnerMoreTarget.PROFILE -> Modifier.clickable(onClick = onOpenProfile)
                                 OwnerMoreTarget.NONE -> Modifier
                             }

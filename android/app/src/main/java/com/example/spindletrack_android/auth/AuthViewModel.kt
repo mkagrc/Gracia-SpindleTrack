@@ -142,6 +142,18 @@ class AuthViewModel(
         return session
     }
 
+    suspend fun refreshSessionForShopChange(): AuthSessionResponse {
+        val session = repository.refreshCurrentSession()
+        val role = UserRole.fromApiValue(session.role)
+        if (role == null) {
+            repository.signOut(clearDrafts = false)
+            throw UnsupportedRoleException(session.role)
+        }
+        _uiState.value = AuthUiState.Authenticated(session = session, role = role)
+        presenceManager.startForSession(session, role)
+        return session
+    }
+
     fun onEmailChanged(email: String) {
         val current = _uiState.value as? AuthUiState.Unauthenticated ?: return
         _uiState.value = current.copy(email = email, errorMessage = null)

@@ -1,6 +1,7 @@
 package com.example.spindletrack_android.ui.customer
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ReceiptLong
@@ -88,6 +92,7 @@ import com.example.spindletrack_android.ui.shops.ShopsViewModel
 import com.example.spindletrack_android.ui.theme.BrandBlue
 import com.example.spindletrack_android.ui.theme.BrandBlueLight
 import com.example.spindletrack_android.ui.theme.BrandNavy
+import com.example.spindletrack_android.ui.theme.SlateMuted
 import com.google.firebase.database.FirebaseDatabase
 
 enum class CustomerTab(
@@ -129,6 +134,9 @@ fun CustomerShellScreen(
     onTrackOrderClick: () -> Unit,
     savedLatitude: Double? = null,
     savedLongitude: Double? = null,
+    pendingShopId: String? = null,
+    onRegisterShop: () -> Unit = {},
+    onRegistrationStatus: () -> Unit = {},
     onSignOut: () -> Unit,
     onSessionExpired: () -> Unit,
     modifier: Modifier = Modifier,
@@ -312,6 +320,12 @@ fun CustomerShellScreen(
 
                     CustomerTab.PROFILE -> CustomerProfileTab(
                         uiState = profileUiState,
+                        pendingShopId = pendingShopId,
+                        onRegistrationClick = if (pendingShopId == null) {
+                            onRegisterShop
+                        } else {
+                            onRegistrationStatus
+                        },
                         onRetry = profileViewModel::loadProfile,
                         onSignOut = onSignOut
                     )
@@ -350,6 +364,8 @@ fun CustomerShellScreen(
 @Composable
 private fun CustomerProfileTab(
     uiState: CustomerProfileUiState,
+    pendingShopId: String?,
+    onRegistrationClick: () -> Unit,
     onRetry: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -401,17 +417,28 @@ private fun CustomerProfileTab(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.profile_loading),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                RegistrationEntryCard(
+                    pendingShopId = pendingShopId,
+                    onClick = onRegistrationClick
                 )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = stringResource(R.string.profile_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -423,6 +450,10 @@ private fun CustomerProfileTab(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                RegistrationEntryCard(
+                    pendingShopId = pendingShopId,
+                    onClick = onRegistrationClick
+                )
                 SpindleTrackCard {
                     Text(
                         text = stringResource(R.string.profile_error_title),
@@ -452,7 +483,84 @@ private fun CustomerProfileTab(
         is CustomerProfileUiState.Loaded -> {
             ProfileDetailsContent(
                 profile = uiState.profile,
+                pendingShopId = pendingShopId,
+                onRegistrationClick = onRegistrationClick,
                 onSignOutClick = { showSignOutDialog = true }
+            )
+        }
+    }
+}
+
+@Composable
+private fun RegistrationEntryCard(
+    pendingShopId: String?,
+    onClick: () -> Unit
+) {
+    val titleRes = if (pendingShopId == null) {
+        R.string.registration_entry_register_title
+    } else {
+        R.string.registration_entry_status_title
+    }
+    val bodyRes = if (pendingShopId == null) {
+        R.string.registration_entry_register_body
+    } else {
+        R.string.registration_entry_status_body
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = BrandBlueLight
+            ) {
+                Icon(
+                    imageVector = if (pendingShopId == null) {
+                        Icons.Filled.Storefront
+                    } else {
+                        Icons.Filled.Description
+                    },
+                    contentDescription = null,
+                    tint = BrandBlue,
+                    modifier = Modifier
+                        .padding(10.dp)
+                        .size(24.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(titleRes),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(bodyRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SlateMuted
+                )
+            }
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = stringResource(R.string.registration_entry_action),
+                tint = SlateMuted,
+                modifier = Modifier.size(24.dp)
             )
         }
     }
@@ -461,6 +569,8 @@ private fun CustomerProfileTab(
 @Composable
 private fun ProfileDetailsContent(
     profile: ProfileResponse,
+    pendingShopId: String?,
+    onRegistrationClick: () -> Unit,
     onSignOutClick: () -> Unit
 ) {
     Column(
@@ -528,6 +638,11 @@ private fun ProfileDetailsContent(
                     ?: stringResource(R.string.not_set)
             )
         }
+
+        RegistrationEntryCard(
+            pendingShopId = pendingShopId,
+            onClick = onRegistrationClick
+        )
 
         SignOutOutlinedButton(onClick = onSignOutClick)
     }
