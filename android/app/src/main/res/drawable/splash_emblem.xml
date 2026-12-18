@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <inset android:inset="18%">
+            <shape android:shape="oval">
+                <solid android:color="@color/white" />
+            </shape>
+        </inset>
+    </item>
+    <item>
+        <inset
+            android:drawable="@drawable/spindletrack_emblem_large"
+            android:inset="25%" />
+    </item>
+</layer-list>

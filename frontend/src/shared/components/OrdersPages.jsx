@@ -13,7 +13,6 @@ import OrderQuantityBadge from '@shared/components/OrderQuantityBadge.jsx';
 import { normalizeOrderDetailResponse, normalizePagedRows } from '@shared/utils/orderPageData.js';
 import { formatDateTime, formatPeso } from '@shared/utils/formatters.js';
 import usePaymentSync from '@features/payment/services/usePaymentSync.js';
-import { QRCodeSVG } from 'qrcode.react';
 import { formatOrderQuantity, quantityInputRules, previewOrderTotal } from '@shared/utils/orderPricing.js';
 import { BillingTag, Card, EmptyState, FilterChips, ListRow, PageHeader, PaymentBadge, StageBadge } from '@shared/components/BentoUI.jsx';
 import OrderDetailCard, { OrderDetailInvoiceCard } from '@shared/components/OrderDetailCard.jsx';
@@ -372,10 +371,9 @@ export function OrderDetailPage({ readOnly = false }) {
               ? <button type="button" disabled={busy || stageCooldown || (nextStage === 'CLAIMED' && !paid)} onClick={() => void advance()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{busy && !stageCooldown ? <LoaderCircle size={16} className="animate-spin" /> : null}{nextStage === 'CLAIMED' && !paid ? 'Payment required before claim' : busy && !stageCooldown ? 'Saving…' : `Move to ${stageName(nextStage)}`}</button>
               : <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">This order has reached the final stage: Claimed.</p>}
           paymentActions={!readOnly && <>
-            {pendingPayment && <p className="w-full text-center text-xs text-slate-600">{order?.paymentMethod === 'PAYMONGO' ? 'Legacy PayMongo link' : 'Share this link or QR code with the customer to pay'} {money(Number(order.paymentAmountCentavos || 0) / 100)}.</p>}
+            {pendingPayment && <p className="w-full text-center text-xs text-slate-600">{order?.paymentMethod === 'PAYMONGO' ? 'Legacy PayMongo link' : 'Share this PayPal payment link with the customer'} {money(Number(order.paymentAmountCentavos || 0) / 100)}.</p>}
             {pendingPayment && order.paymentLinkUrl && order?.paymentMethod !== 'PAYMONGO' && <>
               <div className="flex w-full flex-wrap items-center justify-center gap-3"><a className="inline-flex items-center gap-1 text-sm font-semibold text-[#1D4ED8] underline hover:text-[#0A1F3C]" href={order.paymentLinkUrl} target="_blank" rel="noopener noreferrer">Customer PayPal link <ExternalLink size={14} /></a><button type="button" onClick={() => void copyPayPalLink(order.paymentLinkUrl)} className="payment-outline-button min-h-8 px-2.5 text-xs">{copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}{copied ? 'Copied' : 'Copy link'}</button></div>
-              <div className="inline-flex rounded-xl bg-white p-3"><QRCodeSVG value={order.paymentLinkUrl} size={144} level="M" /></div>
             </>}
             {pendingPayment && order?.paymentMethod !== 'PAYMONGO' && <p className="w-full text-center text-xs text-slate-600">This order updates to Paid automatically once the customer pays.</p>}
             {pendingPayment && order?.paymentMethod !== 'PAYMONGO' && syncExpired && <div className="flex w-full flex-wrap items-center justify-center gap-2 text-xs text-slate-600"><span>Automatic payment checks paused.</span><button type="button" onClick={refreshPaymentSync} className="payment-outline-button min-h-8 px-2.5 text-xs"><RefreshCw size={13} />Refresh</button></div>}
