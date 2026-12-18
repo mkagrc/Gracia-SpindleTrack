@@ -10,12 +10,14 @@ import com.example.spindletrack_android.data.api.OrderRatingDto
 import com.example.spindletrack_android.data.api.OrderRatingRequest
 import com.example.spindletrack_android.data.api.ProfileResponse
 import com.example.spindletrack_android.data.orders.CustomerPayPalRules
+import com.example.spindletrack_android.data.orders.InvoicePdfRules
 import com.example.spindletrack_android.data.orders.OrderRatingRules
 import com.example.spindletrack_android.data.orders.OrderStageProgression
 import com.example.spindletrack_android.data.orders.OrderStatusChangeTracker
 import com.example.spindletrack_android.data.orders.PayPalRedirectKind
 import com.example.spindletrack_android.data.orders.PayPalReturnParser
 import com.example.spindletrack_android.data.orders.RatingEditState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +47,9 @@ data class OrderDetailUiState(
     val ratingLoaded: Boolean = false,
     val ratingSaving: Boolean = false,
     val ratingEdit: RatingEditState = RatingEditState(),
-    val ratingNotice: String? = null
+    val ratingNotice: String? = null,
+    val invoiceActionBusy: Boolean = false,
+    val invoiceNotice: String? = null
 ) {
     val effectiveStage: String?
         get() = liveStageOverride ?: detail?.order?.stage
@@ -189,6 +193,33 @@ class OrderDetailViewModel(
 
     fun consumeRatingNotice() {
         _uiState.update { it.copy(ratingNotice = null) }
+    }
+
+    fun runInvoiceAction(fallbackError: String, action: suspend () -> String?) {
+        if (_uiState.value.invoiceActionBusy) return
+        _uiState.update { it.copy(invoiceActionBusy = true, invoiceNotice = null) }
+        viewModelScope.launch {
+            val notice = try {
+                action()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                if (AuthErrorMapper.isUnauthorized(error)) {
+                    onUnauthorized()
+                    null
+                } else {
+                    InvoicePdfRules.errorMessage(error, fallbackError)
+                }
+            }
+            _uiState.update { it.copy(invoiceActionBusy = false, invoiceNotice = notice) }
+        }
+    }
+
+    fun reportInvoiceNotice(message: String) {
+        _uiState.update { it.copy(invoiceNotice = message) }
+    }
+
+    fun consumeInvoiceNotice() {
+        _uiState.update { it.copy(invoiceNotice = null) }
     }
 
     fun silentRefresh() {
