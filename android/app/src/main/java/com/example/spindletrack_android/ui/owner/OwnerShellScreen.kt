@@ -86,6 +86,7 @@ private enum class OwnerMoreDestination {
     HOME,
     CATALOG,
     STAFF,
+    REPORTS,
     PROFILE
 }
 
@@ -94,6 +95,7 @@ private enum class OwnerMoreDestination {
 fun OwnerShellScreen(
     repository: AuthRepository,
     firebaseDatabase: FirebaseDatabase,
+    shopName: String,
     onOrderClick: (orderId: String) -> Unit,
     onSignOut: () -> Unit,
     onSessionExpired: () -> Unit,
@@ -130,6 +132,12 @@ fun OwnerShellScreen(
             onStaffChanged = dashboardViewModel::refreshStaff
         )
     ),
+    reportsViewModel: OwnerReportsViewModel = viewModel(
+        factory = OwnerReportsViewModel.provideFactory(
+            repository = repository,
+            onUnauthorized = onSessionExpired
+        )
+    ),
     profileViewModel: OwnerShopProfileViewModel = viewModel(
         factory = OwnerShopProfileViewModel.provideFactory(
             repository = repository,
@@ -151,6 +159,7 @@ fun OwnerShellScreen(
             (
                 moreDestination == OwnerMoreDestination.CATALOG ||
                     moreDestination == OwnerMoreDestination.STAFF ||
+                    moreDestination == OwnerMoreDestination.REPORTS ||
                     moreDestination == OwnerMoreDestination.PROFILE
                 )
         ) {
@@ -303,6 +312,9 @@ fun OwnerShellScreen(
                             onOpenStaff = {
                                 moreDestination = OwnerMoreDestination.STAFF
                             },
+                            onOpenReports = {
+                                moreDestination = OwnerMoreDestination.REPORTS
+                            },
                             onOpenProfile = {
                                 moreDestination = OwnerMoreDestination.PROFILE
                             }
@@ -313,6 +325,11 @@ fun OwnerShellScreen(
                         )
                         OwnerMoreDestination.STAFF -> OwnerStaffScreen(
                             viewModel = staffViewModel,
+                            onBack = { moreDestination = OwnerMoreDestination.HOME }
+                        )
+                        OwnerMoreDestination.REPORTS -> OwnerReportsScreen(
+                            viewModel = reportsViewModel,
+                            shopName = shopName,
                             onBack = { moreDestination = OwnerMoreDestination.HOME }
                         )
                         OwnerMoreDestination.PROFILE -> OwnerShopProfileScreen(

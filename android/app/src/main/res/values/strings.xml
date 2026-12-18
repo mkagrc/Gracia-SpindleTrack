@@ -651,7 +651,7 @@
 
     <!-- Owner more tab -->
     <string name="owner_more_title">More</string>
-    <string name="owner_more_subtitle">These owner tools are rolling out to Android in a later phase.</string>
+    <string name="owner_more_subtitle">Manage your services, staff, reports, and shop profile.</string>
     <string name="owner_more_services_title">Services and add-ons</string>
     <string name="owner_more_services_body">Manage your laundry services, prices, and add-ons.</string>
     <string name="owner_more_staff_title">Staff</string>
@@ -660,7 +660,81 @@
     <string name="owner_more_reports_body">Review sales, payment methods, and daily performance.</string>
     <string name="owner_more_profile_title">Shop profile</string>
     <string name="owner_more_profile_body">Update your shop details, open hours, and location pin.</string>
-    <string name="owner_more_coming_next">Coming next</string>
+
+    <!-- Owner reports -->
+    <string name="owner_reports_shop_fallback">Your shop</string>
+    <string name="owner_reports_eyebrow">Owner workspace</string>
+    <string name="owner_reports_title">Shop reports</string>
+    <string name="owner_reports_description">Income is based on recorded PAID payments; order totals count orders created in each period.</string>
+    <string name="owner_reports_print_report">Print report</string>
+    <string name="owner_reports_export_csv">Export CSV</string>
+    <string name="owner_reports_refresh">Refresh</string>
+    <string name="owner_reports_period">Report period</string>
+    <string name="owner_reports_preset_today">Today</string>
+    <string name="owner_reports_preset_7">Last 7 days</string>
+    <string name="owner_reports_preset_month">This month</string>
+    <string name="owner_reports_preset_30">Last 30 days</string>
+    <string name="owner_reports_from">From</string>
+    <string name="owner_reports_to">To</string>
+    <string name="owner_reports_year">Monthly view year</string>
+    <string name="owner_reports_helper">Income counts recorded PAID payments only.</string>
+    <string name="owner_reports_loading">Loading reports…</string>
+    <string name="owner_reports_try_again">Try again</string>
+    <string name="owner_reports_total_paid_income">Total paid income</string>
+    <string name="owner_reports_range_caption">%1$s to %2$s</string>
+    <string name="owner_reports_period_counts">%1$s · %2$s</string>
+    <string name="owner_reports_empty_message">%1$s. %2$s</string>
+    <string name="owner_reports_paid_orders">Paid orders</string>
+    <string name="owner_reports_paid_orders_caption">Payments marked PAID in this range</string>
+    <string name="owner_reports_average_order_value">Average order value</string>
+    <string name="owner_reports_average_order_caption">Paid income ÷ paid orders</string>
+    <string name="owner_reports_payment_methods">Payment methods</string>
+    <string name="owner_reports_payment_method_count">%1$s (%2$d)</string>
+    <string name="owner_reports_no_paid_payments_range">No paid payments in this range.</string>
+    <string name="owner_reports_today_label">Today · %1$s</string>
+    <string name="owner_reports_this_month_label">This month · %1$s</string>
+    <string name="owner_reports_daily_chart_title">Daily Paid Income</string>
+    <string name="owner_reports_daily_empty_title">No paid income for this period</string>
+    <string name="owner_reports_daily_empty_body">Payments recorded in this date range will appear on the daily chart.</string>
+    <string name="owner_reports_monthly_chart_title">Monthly Paid Income · %1$d</string>
+    <string name="owner_reports_monthly_empty_title">No paid income in %1$d</string>
+    <string name="owner_reports_monthly_empty_body">Paid income recorded this year will appear on the monthly chart.</string>
+    <string name="owner_reports_tooltip_income">Paid income: %1$s</string>
+    <string name="owner_reports_transactions_title">Transaction records</string>
+    <string name="owner_reports_transactions_empty_title">No paid payments in this period</string>
+    <string name="owner_reports_transactions_empty_body">When payments are marked PAID, each transaction will be listed here.</string>
+    <string name="owner_reports_col_order_code">Order code</string>
+    <string name="owner_reports_col_customer">Customer</string>
+    <string name="owner_reports_col_service">Service</string>
+    <string name="owner_reports_col_payment_method">Payment method</string>
+    <string name="owner_reports_col_amount">Amount</string>
+    <string name="owner_reports_col_paid_at">Paid date/time</string>
+    <string name="owner_reports_col_date">Date</string>
+    <string name="owner_reports_col_month">Month</string>
+    <string name="owner_reports_col_paid_income">Paid income</string>
+    <string name="owner_reports_col_orders_created">Orders created</string>
+    <string name="owner_reports_col_paid_orders">Paid orders</string>
+    <string name="owner_reports_busiest_title">Busiest days · last 30 days</string>
+    <string name="owner_reports_busiest_action">Orders created</string>
+    <string name="owner_reports_busiest_empty">No orders in the last 30 days.</string>
+    <string name="owner_reports_busiest_orders">%1$d orders</string>
+    <string name="owner_reports_csv_saved">CSV exported to the selected file.</string>
+    <string name="owner_reports_csv_failed">Could not export the CSV file.</string>
+    <string name="owner_reports_print_job">SpindleTrack paid income report</string>
+    <string name="owner_reports_print_subtitle">Paid income report · %1$s to %2$s</string>
+    <string name="owner_reports_print_generated">Income counts recorded PAID payments only. Generated %1$s (Asia/Manila).</string>
+    <plurals name="owner_reports_order_created_count">
+        <item quantity="one">%d order created</item>
+        <item quantity="other">%d orders created</item>
+    </plurals>
+    <plurals name="owner_reports_paid_order_count">
+        <item quantity="one">%d paid order</item>
+        <item quantity="other">%d paid orders</item>
+    </plurals>
+    <plurals name="owner_reports_paid_payment_count">
+        <item quantity="one">%d PAID payment</item>
+        <item quantity="other">%d PAID payments</item>
+    </plurals>
 
     <!-- Owner services and add-ons -->
     <string name="owner_catalog_eyebrow">Owner workspace</string>

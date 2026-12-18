@@ -35,9 +35,9 @@ import com.example.spindletrack_android.ui.theme.BrandBlueLight
 import com.example.spindletrack_android.ui.theme.SlateMuted
 
 private enum class OwnerMoreTarget {
-    NONE,
     CATALOG,
     STAFF,
+    REPORTS,
     PROFILE
 }
 
@@ -45,7 +45,7 @@ private data class OwnerMoreEntry(
     val icon: ImageVector,
     val titleRes: Int,
     val bodyRes: Int,
-    val target: OwnerMoreTarget = OwnerMoreTarget.NONE
+    val target: OwnerMoreTarget
 )
 
 private val ownerMoreEntries = listOf(
@@ -61,7 +61,12 @@ private val ownerMoreEntries = listOf(
         R.string.owner_more_staff_body,
         target = OwnerMoreTarget.STAFF
     ),
-    OwnerMoreEntry(Icons.Filled.Assessment, R.string.owner_more_reports_title, R.string.owner_more_reports_body),
+    OwnerMoreEntry(
+        Icons.Filled.Assessment,
+        R.string.owner_more_reports_title,
+        R.string.owner_more_reports_body,
+        target = OwnerMoreTarget.REPORTS
+    ),
     OwnerMoreEntry(
         Icons.Filled.Storefront,
         R.string.owner_more_profile_title,
@@ -74,6 +79,7 @@ private val ownerMoreEntries = listOf(
 fun OwnerMoreTab(
     onOpenCatalog: () -> Unit,
     onOpenStaff: () -> Unit,
+    onOpenReports: () -> Unit,
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -113,8 +119,8 @@ fun OwnerMoreTab(
                             when (entry.target) {
                                 OwnerMoreTarget.CATALOG -> Modifier.clickable(onClick = onOpenCatalog)
                                 OwnerMoreTarget.STAFF -> Modifier.clickable(onClick = onOpenStaff)
+                                OwnerMoreTarget.REPORTS -> Modifier.clickable(onClick = onOpenReports)
                                 OwnerMoreTarget.PROFILE -> Modifier.clickable(onClick = onOpenProfile)
-                                OwnerMoreTarget.NONE -> Modifier
                             }
                         )
                         .padding(16.dp),
@@ -150,27 +156,12 @@ fun OwnerMoreTab(
                             color = SlateMuted
                         )
                     }
-                    if (entry.target != OwnerMoreTarget.NONE) {
-                        Icon(
-                            imageVector = Icons.Filled.ChevronRight,
-                            contentDescription = null,
-                            tint = SlateMuted,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Text(
-                                text = stringResource(R.string.owner_more_coming_next),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = SlateMuted,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
         }

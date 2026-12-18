@@ -316,9 +316,11 @@ fun SpindleTrackNavHost(
         }
 
         composable(AppRoute.OWNER_HOME) {
+            val session = (uiState as? AuthUiState.Authenticated)?.session
             OwnerShellScreen(
                 repository = authViewModel.repository,
                 firebaseDatabase = authViewModel.firebaseDatabase,
+                shopName = session?.shop?.name ?: context.getString(R.string.owner_reports_shop_fallback),
                 onOrderClick = { orderId ->
                     navController.navigate(AppRoute.ownerOrderDetailRoute(orderId)) {
                         launchSingleTop = true

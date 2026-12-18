@@ -88,18 +88,46 @@ data class StaffPresenceDto(
 @Serializable
 data class DailyMetricDto(
     val date: String? = null,
-    val orderCount: Int = 0,
+    val day: String? = null,
+    val period: String? = null,
+    val orderCount: Int? = null,
+    val orders: Int? = null,
     val income: Double? = null,
-    val paidOrderCount: Int = 0
+    val sales: Double? = null,
+    val amount: Double? = null,
+    val paidOrderCount: Int? = null
 )
 
 /** OwnerOperationsService.MonthlyMetric. */
 @Serializable
 data class MonthlyMetricDto(
     val month: String? = null,
-    val orderCount: Int = 0,
+    val period: String? = null,
+    val orderCount: Int? = null,
+    val orders: Int? = null,
     val income: Double? = null,
-    val paidOrderCount: Int = 0
+    val sales: Double? = null,
+    val amount: Double? = null,
+    val paidOrderCount: Int? = null
+)
+
+/** OwnerOperationsService.PaymentMethodTotal. */
+@Serializable
+data class PaymentMethodTotalDto(
+    val method: String? = null,
+    val count: Int = 0,
+    val amount: Double? = null
+)
+
+/** OwnerOperationsService.ReportTransaction. */
+@Serializable
+data class ReportTransactionDto(
+    val orderCode: String? = null,
+    val customerName: String? = null,
+    val serviceName: String? = null,
+    val paymentMethod: String? = null,
+    val amount: Double? = null,
+    val paidAt: String? = null
 )
 
 /** OwnerOperationsController GET /api/shops/mine/reports (OwnerOperationsService.OwnerReport). */
@@ -107,6 +135,17 @@ data class MonthlyMetricDto(
 data class OwnerReportDto(
     val today: DailyMetricDto? = null,
     val thisMonth: MonthlyMetricDto? = null,
+    val busiestDays: List<DailyMetricDto> = emptyList(),
+    val daily: List<DailyMetricDto> = emptyList(),
+    val monthly: List<MonthlyMetricDto> = emptyList(),
+    val from: String? = null,
+    val to: String? = null,
+    val year: Int? = null,
+    val timezone: String? = null,
     val yesterday: DailyMetricDto? = null,
-    val daily: List<DailyMetricDto> = emptyList()
+    val rangeIncome: Double? = null,
+    val rangePaidOrders: Int = 0,
+    val averageOrderValue: Double? = null,
+    val paymentMethods: List<PaymentMethodTotalDto> = emptyList(),
+    val transactions: List<ReportTransactionDto> = emptyList()
 )
