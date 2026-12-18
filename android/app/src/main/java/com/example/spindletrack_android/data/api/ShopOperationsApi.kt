@@ -105,6 +105,34 @@ interface ShopOperationsApi {
     @GET("api/shops/mine/staff")
     suspend fun listShopStaff(): List<StaffMemberDto>
 
+    @POST("api/shops/mine/staff/{staffUserId}/deactivate")
+    suspend fun deactivateStaff(
+        @Path("staffUserId") staffUserId: String
+    ): StaffMemberDto
+
+    @POST("api/shops/mine/staff/{staffUserId}/remove")
+    suspend fun removeStaff(
+        @Path("staffUserId") staffUserId: String
+    ): StaffMemberDto
+
+    @GET("api/shops/mine/staff/invitations")
+    suspend fun listStaffInvitations(): List<StaffInvitationDto>
+
+    @POST("api/shops/mine/staff/invitations")
+    suspend fun inviteStaff(
+        @Body request: StaffInviteRequest
+    ): StaffInvitationLinkDto
+
+    @POST("api/shops/mine/staff/invitations/{invitationId}/revoke")
+    suspend fun revokeStaffInvitation(
+        @Path("invitationId") invitationId: String
+    ): StaffInvitationDto
+
+    @POST("api/shops/mine/staff/invitations/{invitationId}/resend")
+    suspend fun resendStaffInvitation(
+        @Path("invitationId") invitationId: String
+    ): StaffInvitationLinkDto
+
     @GET("api/shops/mine/staff-presence")
     suspend fun listStaffPresence(): List<StaffPresenceDto>
 

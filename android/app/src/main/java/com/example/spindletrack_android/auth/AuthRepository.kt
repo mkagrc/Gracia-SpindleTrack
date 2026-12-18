@@ -36,6 +36,9 @@ import com.example.spindletrack_android.data.api.ShopProfileUpdateRequest
 import com.example.spindletrack_android.data.api.ShopRegistrationStatusDto
 import com.example.spindletrack_android.data.api.ShopServiceDto
 import com.example.spindletrack_android.data.api.ShopServiceRequest
+import com.example.spindletrack_android.data.api.StaffInvitationDto
+import com.example.spindletrack_android.data.api.StaffInvitationLinkDto
+import com.example.spindletrack_android.data.api.StaffInviteRequest
 import com.example.spindletrack_android.data.api.StaffMemberDto
 import com.example.spindletrack_android.data.api.StaffOrderDetailResponse
 import com.example.spindletrack_android.data.api.StaffOrderSummaryDto
@@ -294,6 +297,24 @@ class AuthRepository(
 
     suspend fun listShopStaff(): List<StaffMemberDto> =
         shopOperationsApi.listShopStaff()
+
+    suspend fun deactivateStaff(staffUserId: String): StaffMemberDto =
+        shopOperationsApi.deactivateStaff(staffUserId)
+
+    suspend fun removeStaff(staffUserId: String): StaffMemberDto =
+        shopOperationsApi.removeStaff(staffUserId)
+
+    suspend fun listStaffInvitations(): List<StaffInvitationDto> =
+        shopOperationsApi.listStaffInvitations()
+
+    suspend fun inviteStaff(request: StaffInviteRequest): StaffInvitationLinkDto =
+        shopOperationsApi.inviteStaff(request)
+
+    suspend fun revokeStaffInvitation(invitationId: String): StaffInvitationDto =
+        shopOperationsApi.revokeStaffInvitation(invitationId)
+
+    suspend fun resendStaffInvitation(invitationId: String): StaffInvitationLinkDto =
+        shopOperationsApi.resendStaffInvitation(invitationId)
 
     suspend fun listStaffPresence(): List<StaffPresenceDto> =
         shopOperationsApi.listStaffPresence()

@@ -85,6 +85,7 @@ enum class OwnerTab(
 private enum class OwnerMoreDestination {
     HOME,
     CATALOG,
+    STAFF,
     PROFILE
 }
 
@@ -122,6 +123,13 @@ fun OwnerShellScreen(
             onCatalogChanged = dashboardViewModel::refreshCatalog
         )
     ),
+    staffViewModel: OwnerStaffViewModel = viewModel(
+        factory = OwnerStaffViewModel.provideFactory(
+            repository = repository,
+            onUnauthorized = onSessionExpired,
+            onStaffChanged = dashboardViewModel::refreshStaff
+        )
+    ),
     profileViewModel: OwnerShopProfileViewModel = viewModel(
         factory = OwnerShopProfileViewModel.provideFactory(
             repository = repository,
@@ -140,7 +148,11 @@ fun OwnerShellScreen(
     BackHandler(enabled = selectedTab != OwnerTab.DASHBOARD) {
         if (
             selectedTab == OwnerTab.MORE &&
-            (moreDestination == OwnerMoreDestination.CATALOG || moreDestination == OwnerMoreDestination.PROFILE)
+            (
+                moreDestination == OwnerMoreDestination.CATALOG ||
+                    moreDestination == OwnerMoreDestination.STAFF ||
+                    moreDestination == OwnerMoreDestination.PROFILE
+                )
         ) {
             moreDestination = OwnerMoreDestination.HOME
         } else {
@@ -288,12 +300,19 @@ fun OwnerShellScreen(
                                 catalogViewModel.openSection(OwnerCatalogKind.SERVICES)
                                 moreDestination = OwnerMoreDestination.CATALOG
                             },
+                            onOpenStaff = {
+                                moreDestination = OwnerMoreDestination.STAFF
+                            },
                             onOpenProfile = {
                                 moreDestination = OwnerMoreDestination.PROFILE
                             }
                         )
                         OwnerMoreDestination.CATALOG -> OwnerCatalogScreen(
                             viewModel = catalogViewModel,
+                            onBack = { moreDestination = OwnerMoreDestination.HOME }
+                        )
+                        OwnerMoreDestination.STAFF -> OwnerStaffScreen(
+                            viewModel = staffViewModel,
                             onBack = { moreDestination = OwnerMoreDestination.HOME }
                         )
                         OwnerMoreDestination.PROFILE -> OwnerShopProfileScreen(

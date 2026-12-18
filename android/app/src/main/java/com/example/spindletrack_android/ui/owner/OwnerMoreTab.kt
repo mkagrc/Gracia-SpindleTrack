@@ -37,6 +37,7 @@ import com.example.spindletrack_android.ui.theme.SlateMuted
 private enum class OwnerMoreTarget {
     NONE,
     CATALOG,
+    STAFF,
     PROFILE
 }
 
@@ -54,7 +55,12 @@ private val ownerMoreEntries = listOf(
         R.string.owner_more_services_body,
         target = OwnerMoreTarget.CATALOG
     ),
-    OwnerMoreEntry(Icons.Filled.Badge, R.string.owner_more_staff_title, R.string.owner_more_staff_body),
+    OwnerMoreEntry(
+        Icons.Filled.Badge,
+        R.string.owner_more_staff_title,
+        R.string.owner_more_staff_body,
+        target = OwnerMoreTarget.STAFF
+    ),
     OwnerMoreEntry(Icons.Filled.Assessment, R.string.owner_more_reports_title, R.string.owner_more_reports_body),
     OwnerMoreEntry(
         Icons.Filled.Storefront,
@@ -67,6 +73,7 @@ private val ownerMoreEntries = listOf(
 @Composable
 fun OwnerMoreTab(
     onOpenCatalog: () -> Unit,
+    onOpenStaff: () -> Unit,
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -105,6 +112,7 @@ fun OwnerMoreTab(
                         .then(
                             when (entry.target) {
                                 OwnerMoreTarget.CATALOG -> Modifier.clickable(onClick = onOpenCatalog)
+                                OwnerMoreTarget.STAFF -> Modifier.clickable(onClick = onOpenStaff)
                                 OwnerMoreTarget.PROFILE -> Modifier.clickable(onClick = onOpenProfile)
                                 OwnerMoreTarget.NONE -> Modifier
                             }
