@@ -6,10 +6,17 @@ import androidx.lifecycle.viewModelScope
 import com.example.spindletrack_android.auth.AuthErrorMapper
 import com.example.spindletrack_android.auth.AuthRepository
 import com.example.spindletrack_android.data.api.CustomerOrderSummary
+import com.example.spindletrack_android.data.orders.OrderGrouping
+import com.example.spindletrack_android.data.orders.OrderRatingRules
 import com.example.spindletrack_android.data.orders.OrderStatusChangeTracker
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class CustomerOrdersUiState(
@@ -20,7 +27,8 @@ data class CustomerOrdersUiState(
     val isInitialLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val ratedOrders: Map<String, Boolean> = emptyMap()
 ) {
     val hasMorePages: Boolean get() = currentPage + 1 < totalPages
     val effectiveOrders: List<CustomerOrderSummary>
@@ -41,6 +49,7 @@ class CustomerOrdersViewModel(
 
     private val _uiState = MutableStateFlow(CustomerOrdersUiState())
     val uiState: StateFlow<CustomerOrdersUiState> = _uiState.asStateFlow()
+    private var ratingPromptJob: Job? = null
 
     val realtimeTracker = OrderStatusChangeTracker(
         scope = viewModelScope,
@@ -50,6 +59,7 @@ class CustomerOrdersViewModel(
                 _uiState.value = current.copy(
                     liveStages = current.liveStages + (orderId to stage)
                 )
+                refreshRatingPrompts()
             }
         },
         onPaymentRefresh = { orderId ->
@@ -102,6 +112,7 @@ class CustomerOrdersViewModel(
                         isLoadingMore = false,
                         errorMessage = null
                     )
+                    refreshRatingPrompts()
                 }
                 .onFailure { error ->
                     if (AuthErrorMapper.isUnauthorized(error)) {
@@ -126,6 +137,7 @@ class CustomerOrdersViewModel(
                     val current = _uiState.value
                     val nextList = current.orders.map { if (it.id == orderId) updated else it }
                     _uiState.value = current.copy(orders = nextList)
+                    refreshRatingPrompts()
                 }
                 .onFailure { error ->
                     if (AuthErrorMapper.isUnauthorized(error)) {
@@ -135,8 +147,48 @@ class CustomerOrdersViewModel(
         }
     }
 
+    private fun refreshRatingPrompts() {
+        val claimedIds = _uiState.value.effectiveOrders
+            .filter { OrderRatingRules.isEligible(it.stage) }
+            .map { it.id }
+            .distinct()
+            .take(OrderRatingRules.LIST_PROMPT_LIMIT)
+        if (claimedIds.isEmpty()) {
+            ratingPromptJob?.cancel()
+            ratingPromptJob = null
+            _uiState.update { it.copy(ratedOrders = emptyMap()) }
+            return
+        }
+        ratingPromptJob?.cancel()
+        ratingPromptJob = viewModelScope.launch {
+            var unauthorized = false
+            val results = coroutineScope {
+                claimedIds.map { id ->
+                    async {
+                        runCatching { repository.getOrderRating(id) }
+                            .fold(
+                                onSuccess = { dto -> id to ((dto?.stars ?: 0) > 0) },
+                                onFailure = { error ->
+                                    if (AuthErrorMapper.isUnauthorized(error)) {
+                                        unauthorized = true
+                                    }
+                                    id to true
+                                }
+                            )
+                    }
+                }.awaitAll()
+            }
+            if (unauthorized) {
+                onUnauthorized()
+                return@launch
+            }
+            _uiState.update { it.copy(ratedOrders = results.toMap()) }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        ratingPromptJob?.cancel()
         realtimeTracker.dispose()
     }
 

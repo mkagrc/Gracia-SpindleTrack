@@ -28,6 +28,11 @@ interface PublicShopsApi {
         @Query("lng") lng: Double
     ): ReverseGeocodeDto
 
+    @GET("api/public/shops/geocode")
+    suspend fun forwardGeocode(
+        @Query("q") query: String
+    ): ForwardGeocodeDto
+
     @GET("api/public/shops/{shopId}")
     suspend fun getShopDetail(@Path("shopId") shopId: String): PublicShopDetailDto
 

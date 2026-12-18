@@ -93,6 +93,13 @@ data class ReverseGeocodeDto(
 )
 
 @Serializable
+data class ForwardGeocodeDto(
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val displayName: String? = null
+)
+
+@Serializable
 data class ShopReviewDto(
     val customerName: String? = null,
     val stars: Int = 0,

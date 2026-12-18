@@ -30,3 +30,24 @@ data class ProfileUpdateRequest(
     val longitude: Double? = null,
     val locationPrecision: String? = null
 )
+
+@Serializable
+data class AccountRequestDto(
+    val userId: String? = null,
+    val type: String? = null,
+    val status: String? = null,
+    val reason: String? = null,
+    val decisionReason: String? = null,
+    val fullName: String? = null,
+    val email: String? = null,
+    val role: String? = null,
+    val createdAt: String? = null,
+    val decidedAt: String? = null,
+    val lastError: String? = null
+)
+
+@Serializable
+data class AccountRequestCreateRequest(
+    val type: String,
+    val reason: String? = null
+)

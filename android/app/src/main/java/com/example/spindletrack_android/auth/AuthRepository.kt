@@ -11,6 +11,9 @@ import com.example.spindletrack_android.data.api.CheckoutDraftsApi
 import com.example.spindletrack_android.data.api.CustomerOrderDetailResponse
 import com.example.spindletrack_android.data.api.CustomerOrdersApi
 import com.example.spindletrack_android.data.api.CustomerOrdersPageResponse
+import com.example.spindletrack_android.data.api.ForwardGeocodeDto
+import com.example.spindletrack_android.data.api.OrderRatingDto
+import com.example.spindletrack_android.data.api.OrderRatingRequest
 import com.example.spindletrack_android.data.api.PaymentSyncResponse
 import com.example.spindletrack_android.data.api.PayPalCaptureRequest
 import com.example.spindletrack_android.data.api.PayPalCaptureResponse
@@ -18,11 +21,14 @@ import com.example.spindletrack_android.data.api.PayPalOrderRequest
 import com.example.spindletrack_android.data.api.PayPalOrderResponse
 import com.example.spindletrack_android.data.api.ProfileApi
 import com.example.spindletrack_android.data.api.ProfileResponse
+import com.example.spindletrack_android.data.api.ProfileUpdateRequest
 import com.example.spindletrack_android.data.api.PublicShopDetailDto
 import com.example.spindletrack_android.data.api.PublicShopSummaryDto
 import com.example.spindletrack_android.data.api.PublicShopsApi
 import com.example.spindletrack_android.data.api.AdvanceStageRequest
 import com.example.spindletrack_android.data.api.AcceptInvitationRequest
+import com.example.spindletrack_android.data.api.AccountRequestCreateRequest
+import com.example.spindletrack_android.data.api.AccountRequestDto
 import com.example.spindletrack_android.data.api.AcceptInvitationResultDto
 import com.example.spindletrack_android.data.api.CreateShopOrderRequest
 import com.example.spindletrack_android.data.api.CustomerMatchResponse
@@ -57,6 +63,7 @@ import com.example.spindletrack_android.data.api.ReverseGeocodeDto
 import com.example.spindletrack_android.data.api.ShopRatingSummaryDto
 import com.example.spindletrack_android.data.profile.PendingProfileApplier
 import com.example.spindletrack_android.data.profile.PendingProfileDraft
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
@@ -92,6 +99,17 @@ class AuthRepository(
     fun hasSignedInUser(): Boolean = firebaseAuth.currentUser != null
 
     fun currentUserEmail(): String? = firebaseAuth.currentUser?.email
+
+    fun currentUserEmailVerified(): Boolean = firebaseAuth.currentUser?.isEmailVerified == true
+
+    fun currentUserCreatedAtMs(): Long? =
+        firebaseAuth.currentUser?.metadata?.creationTimestamp?.takeIf { it > 0L }
+
+    fun currentUserLastSignInMs(): Long? =
+        firebaseAuth.currentUser?.metadata?.lastSignInTimestamp?.takeIf { it > 0L }
+
+    fun isEmailPasswordUser(): Boolean =
+        firebaseAuth.currentUser?.providerData?.any { it.providerId == "password" } == true
 
     suspend fun signIn(email: String, password: String): AuthSessionResponse {
         val trimmedEmail = email.trim()
@@ -169,11 +187,49 @@ class AuthRepository(
 
     suspend fun getProfile(): ProfileResponse = profileApi.getProfile()
 
+    suspend fun updateProfile(request: ProfileUpdateRequest): ProfileResponse =
+        profileApi.updateProfile(request)
+
+    suspend fun getMyAccountRequest(): AccountRequestDto? {
+        val response = profileApi.getMyAccountRequest()
+        if (!response.isSuccessful) throw HttpException(response)
+        if (response.code() == 204) return null
+        return response.body()
+    }
+
+    suspend fun submitAccountRequest(type: String, reason: String?): AccountRequestDto =
+        profileApi.createAccountRequest(AccountRequestCreateRequest(type = type, reason = reason))
+
+    suspend fun reauthenticateWithPassword(password: String) {
+        val user = firebaseAuth.currentUser
+            ?: throw IllegalStateException("Sign in before continuing.")
+        val email = user.email?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("No email address is available for this account.")
+        user.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+    }
+
+    suspend fun changePassword(currentPassword: String, newPassword: String) {
+        reauthenticateWithPassword(currentPassword)
+        val user = firebaseAuth.currentUser
+            ?: throw IllegalStateException("Sign in before continuing.")
+        user.updatePassword(newPassword).await()
+    }
+
     suspend fun listMyOrders(page: Int): CustomerOrdersPageResponse =
         customerOrdersApi.listMyOrders(page)
 
     suspend fun getMyOrder(orderId: String): CustomerOrderDetailResponse =
         customerOrdersApi.getMyOrder(orderId)
+
+    suspend fun getOrderRating(orderId: String): OrderRatingDto? {
+        val response = customerOrdersApi.getOrderRating(orderId)
+        if (!response.isSuccessful) throw HttpException(response)
+        if (response.code() == 204) return null
+        return response.body()
+    }
+
+    suspend fun putOrderRating(orderId: String, request: OrderRatingRequest): OrderRatingDto =
+        customerOrdersApi.putOrderRating(orderId, request)
 
     suspend fun createPayPalOrder(orderId: String, clientRequestId: String): PayPalOrderResponse =
         customerOrdersApi.createPayPalOrder(orderId, PayPalOrderRequest(clientRequestId))
@@ -223,6 +279,9 @@ class AuthRepository(
 
     suspend fun reverseGeocode(lat: Double, lng: Double): ReverseGeocodeDto =
         publicShopsApi.reverseGeocode(lat = lat, lng = lng)
+
+    suspend fun forwardGeocode(query: String): ForwardGeocodeDto =
+        publicShopsApi.forwardGeocode(query)
 
     suspend fun getPublicShop(shopId: String): PublicShopDetailDto =
         publicShopsApi.getShopDetail(shopId)
