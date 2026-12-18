@@ -9,7 +9,6 @@ object AppRoute {
     const val CREATE_ACCOUNT = "create-account"
     const val FORGOT_PASSWORD = "forgot-password"
     const val PUBLIC_TRACK_ORDER = "track-order"
-    const val ACCEPT_INVITATION = "accept-invitation"
     const val CUSTOMER_HOME = "home/customer"
     const val ORDER_DETAIL = "order-detail/{orderId}"
     const val SHOP_DETAIL = "shop-detail/{shopId}"

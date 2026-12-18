@@ -1,6 +1,5 @@
 package com.example.spindletrack_android
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -37,10 +36,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        if (savedInstanceState == null) {
-            authViewModel.handleDeepLinkIntent(intent?.dataString)
-        }
-
         ProcessLifecycleOwner.get().lifecycle.addObserver(processObserver)
 
         lifecycleScope.launch {
@@ -57,12 +52,6 @@ class MainActivity : ComponentActivity() {
                 SpindleTrackNavHost(authViewModel = authViewModel)
             }
         }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        authViewModel.handleDeepLinkIntent(intent.dataString)
     }
 
     override fun onDestroy() {
