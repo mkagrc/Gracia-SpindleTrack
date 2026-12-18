@@ -38,6 +38,9 @@ import com.example.spindletrack_android.data.api.ShopOperationsApi
 import com.example.spindletrack_android.data.api.ShopProfileDto
 import com.example.spindletrack_android.data.api.ShopProfileUpdateRequest
 import com.example.spindletrack_android.data.api.ShopRegistrationStatusDto
+import com.example.spindletrack_android.data.api.ShopDocumentDto
+import com.example.spindletrack_android.data.api.ShopHistoryEntryDto
+import com.example.spindletrack_android.data.api.ShopRegistrationResultDto
 import com.example.spindletrack_android.data.api.ShopServiceDto
 import com.example.spindletrack_android.data.api.ShopServiceRequest
 import com.example.spindletrack_android.data.api.StaffInvitationDto
@@ -276,6 +279,36 @@ class AuthRepository(
 
     suspend fun getShopRegistration(): ShopRegistrationStatusDto =
         shopOperationsApi.getShopRegistration()
+
+    suspend fun registerShop(parts: List<MultipartBody.Part>): ShopRegistrationResultDto =
+        shopOperationsApi.registerShop(parts)
+
+    suspend fun resubmitShopRegistration(parts: List<MultipartBody.Part>): ShopRegistrationResultDto =
+        shopOperationsApi.resubmitShopRegistration(parts)
+
+    suspend fun getShopRegistrationHistory(): List<ShopHistoryEntryDto> =
+        shopOperationsApi.getShopRegistrationHistory()
+
+    suspend fun withdrawShopRegistration() {
+        shopOperationsApi.withdrawShopRegistration()
+    }
+
+    suspend fun startNewShopApplication() {
+        shopOperationsApi.startNewShopApplication()
+    }
+
+    suspend fun replaceShopRegistrationDocument(
+        documentId: String,
+        parts: List<MultipartBody.Part>
+    ): ShopDocumentDto =
+        shopOperationsApi.replaceShopRegistrationDocument(documentId, parts)
+
+    suspend fun deleteShopRegistrationDocument(documentId: String) {
+        shopOperationsApi.deleteShopRegistrationDocument(documentId)
+    }
+
+    suspend fun downloadShopDocument(documentId: String): ByteArray =
+        shopOperationsApi.downloadShopDocument(documentId).use { body -> body.bytes() }
 
     suspend fun getShopProfile(): ShopProfileDto =
         shopOperationsApi.getShopProfile()

@@ -1,6 +1,7 @@
 package com.example.spindletrack_android.data.api
 
 import okhttp3.MultipartBody
+import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -12,6 +13,7 @@ import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Streaming
 
 interface ShopOperationsApi {
     @GET("api/shops/services")
@@ -79,6 +81,45 @@ interface ShopOperationsApi {
 
     @GET("api/shops/mine/registration")
     suspend fun getShopRegistration(): ShopRegistrationStatusDto
+
+    @Multipart
+    @POST("api/shops/register")
+    suspend fun registerShop(
+        @Part parts: List<MultipartBody.Part>
+    ): ShopRegistrationResultDto
+
+    @Multipart
+    @PUT("api/shops/mine/registration")
+    suspend fun resubmitShopRegistration(
+        @Part parts: List<MultipartBody.Part>
+    ): ShopRegistrationResultDto
+
+    @GET("api/shops/mine/registration/history")
+    suspend fun getShopRegistrationHistory(): List<ShopHistoryEntryDto>
+
+    @POST("api/shops/mine/registration/withdraw")
+    suspend fun withdrawShopRegistration()
+
+    @POST("api/shops/mine/registration/start-new")
+    suspend fun startNewShopApplication()
+
+    @Multipart
+    @PUT("api/shops/mine/registration/documents/{documentId}")
+    suspend fun replaceShopRegistrationDocument(
+        @Path("documentId") documentId: String,
+        @Part parts: List<MultipartBody.Part>
+    ): ShopDocumentDto
+
+    @DELETE("api/shops/mine/registration/documents/{documentId}")
+    suspend fun deleteShopRegistrationDocument(
+        @Path("documentId") documentId: String
+    )
+
+    @Streaming
+    @GET("api/shops/documents/{documentId}")
+    suspend fun downloadShopDocument(
+        @Path("documentId") documentId: String
+    ): ResponseBody
 
     @GET("api/shops/mine")
     suspend fun getShopProfile(): ShopProfileDto

@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -20,6 +21,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.spindletrack_android.R
 import com.example.spindletrack_android.auth.AuthUiState
 import com.example.spindletrack_android.auth.AuthViewModel
+import com.example.spindletrack_android.auth.UserRole
+import com.example.spindletrack_android.data.registration.SharedPrefsShopRegistrationDraftStore
 import com.example.spindletrack_android.ui.auth.CreateAccountScreen
 import com.example.spindletrack_android.ui.auth.ForgotPasswordScreen
 import com.example.spindletrack_android.ui.customer.CustomerShellScreen
@@ -31,6 +34,10 @@ import com.example.spindletrack_android.ui.login.SessionCheckingScreen
 import com.example.spindletrack_android.ui.orders.OrderDetailScreen
 import com.example.spindletrack_android.ui.orders.PublicTrackOrderScreen
 import com.example.spindletrack_android.ui.owner.OwnerShellScreen
+import com.example.spindletrack_android.ui.registration.RegistrationStatusScreen
+import com.example.spindletrack_android.ui.registration.ShopRegistrationScreen
+import com.example.spindletrack_android.ui.registration.ShopRegistrationStatusViewModel
+import com.example.spindletrack_android.ui.registration.ShopRegistrationViewModel
 import com.example.spindletrack_android.ui.shops.ShopDetailScreen
 import com.example.spindletrack_android.ui.staff.StaffOrderDetailScreen
 import com.example.spindletrack_android.ui.staff.StaffShellScreen
@@ -226,6 +233,17 @@ fun SpindleTrackNavHost(
                 },
                 savedLatitude = session.latitude,
                 savedLongitude = session.longitude,
+                pendingShopId = session.pendingShopId,
+                onRegisterShop = {
+                    navController.navigate(AppRoute.REGISTER_SHOP) {
+                        launchSingleTop = true
+                    }
+                },
+                onRegistrationStatus = {
+                    navController.navigate(AppRoute.REGISTRATION_STATUS) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignOut = authViewModel::signOut,
                 onSessionExpired = authViewModel::expireSession,
                 refreshSessionForInvitation = { notice ->
@@ -324,6 +342,11 @@ fun SpindleTrackNavHost(
                         launchSingleTop = true
                     }
                 },
+                onOpenRegistrationStatus = {
+                    navController.navigate(AppRoute.REGISTRATION_STATUS) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignOut = authViewModel::signOut,
                 onSessionExpired = authViewModel::expireSession
             )
@@ -350,6 +373,124 @@ fun SpindleTrackNavHost(
             PlatformAdminHomeScreen(
                 fullName = session.fullName,
                 onSignOut = authViewModel::signOut
+            )
+        }
+
+        composable(AppRoute.REGISTER_SHOP) {
+            val authenticated = uiState as? AuthUiState.Authenticated ?: return@composable
+            val entryRole = remember { authenticated.role }
+            val entrySession = remember { authenticated.session }
+            val canRegister = entryRole == UserRole.CUSTOMER && entrySession.pendingShopId == null
+            if (!canRegister) {
+                val destination = if (entryRole == UserRole.CUSTOMER) {
+                    AppRoute.REGISTRATION_STATUS
+                } else {
+                    AppRoute.routeFor(entryRole)
+                }
+                LaunchedEffect(Unit) {
+                    if (navController.currentDestination?.route == AppRoute.REGISTER_SHOP) {
+                        navController.navigate(destination) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+                return@composable
+            }
+            val draftStore = remember(context) {
+                SharedPrefsShopRegistrationDraftStore(context.applicationContext)
+            }
+            val registrationViewModel: ShopRegistrationViewModel = viewModel(
+                factory = ShopRegistrationViewModel.provideFactory(
+                    repository = authViewModel.repository,
+                    draftStore = draftStore,
+                    defaultName = entrySession.fullName,
+                    defaultEmail = entrySession.email,
+                    onUnauthorized = authViewModel::expireSession,
+                    refreshSession = { authViewModel.refreshSessionForShopChange() }
+                )
+            )
+            ShopRegistrationScreen(
+                viewModel = registrationViewModel,
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(AppRoute.CUSTOMER_HOME) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                },
+                onViewStatus = {
+                    navController.navigate(AppRoute.REGISTRATION_STATUS) {
+                        popUpTo(AppRoute.REGISTER_SHOP) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+                onBackToOrders = {
+                    navController.navigate(AppRoute.CUSTOMER_HOME) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+
+        composable(AppRoute.REGISTRATION_STATUS) {
+            val authenticated = uiState as? AuthUiState.Authenticated ?: return@composable
+            val entryRole = remember { authenticated.role }
+            val entrySession = remember { authenticated.session }
+            val canViewStatus = entryRole == UserRole.OWNER ||
+                (entryRole == UserRole.CUSTOMER && entrySession.pendingShopId != null)
+            if (!canViewStatus) {
+                LaunchedEffect(Unit) {
+                    if (navController.currentDestination?.route == AppRoute.REGISTRATION_STATUS) {
+                        navController.navigate(AppRoute.routeFor(entryRole)) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+                return@composable
+            }
+            val statusViewModel: ShopRegistrationStatusViewModel = viewModel(
+                factory = ShopRegistrationStatusViewModel.provideFactory(
+                    repository = authViewModel.repository,
+                    onUnauthorized = authViewModel::expireSession,
+                    refreshSession = { authViewModel.refreshSessionForShopChange() },
+                    isCustomerSession = {
+                        (authViewModel.uiState.value as? AuthUiState.Authenticated)?.role ==
+                            UserRole.CUSTOMER
+                    }
+                )
+            )
+            RegistrationStatusScreen(
+                viewModel = statusViewModel,
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        val current = authViewModel.uiState.value as? AuthUiState.Authenticated
+                        val route = current?.let { AppRoute.routeFor(it.role) }
+                            ?: AppRoute.CUSTOMER_HOME
+                        navController.navigate(route) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                },
+                onNavigateHome = {
+                    val current = authViewModel.uiState.value as? AuthUiState.Authenticated
+                    val route = current?.let { AppRoute.routeFor(it.role) }
+                        ?: AppRoute.CUSTOMER_HOME
+                    navController.navigate(route) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+                onNavigateNewApplication = {
+                    navController.navigate(AppRoute.REGISTER_SHOP) {
+                        popUpTo(AppRoute.REGISTRATION_STATUS) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
             )
         }
     }

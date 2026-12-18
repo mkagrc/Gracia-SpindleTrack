@@ -95,6 +95,7 @@ fun OwnerShellScreen(
     repository: AuthRepository,
     firebaseDatabase: FirebaseDatabase,
     onOrderClick: (orderId: String) -> Unit,
+    onOpenRegistrationStatus: () -> Unit,
     onSignOut: () -> Unit,
     onSessionExpired: () -> Unit,
     modifier: Modifier = Modifier,
@@ -303,6 +304,7 @@ fun OwnerShellScreen(
                             onOpenStaff = {
                                 moreDestination = OwnerMoreDestination.STAFF
                             },
+                            onOpenRegistrationStatus = onOpenRegistrationStatus,
                             onOpenProfile = {
                                 moreDestination = OwnerMoreDestination.PROFILE
                             }

@@ -15,7 +15,62 @@ data class ShopRegistrationStatusDto(
     val rejectionReason: String? = null,
     val registeredAt: String? = null,
     val latitude: Double? = null,
-    val longitude: Double? = null
+    val longitude: Double? = null,
+    val documents: List<ShopDocumentDto> = emptyList(),
+    val businessType: String? = null,
+    val description: String? = null,
+    val businessEmail: String? = null,
+    val ownerFullName: String? = null,
+    val termsAcceptedAt: String? = null,
+    val termsVersion: String? = null
+)
+
+/** ShopDocumentController/ShopRegistrationController document metadata. */
+@Serializable
+data class ShopDocumentDto(
+    val id: String = "",
+    val documentType: String? = null,
+    val originalFilename: String? = null,
+    val contentType: String? = null,
+    val sizeBytes: Long = 0L,
+    val uploadedAt: String? = null
+)
+
+/** ShopRegistrationController register/resubmit response (ShopRegistrationResponse). */
+@Serializable
+data class ShopRegistrationResultDto(
+    val shopId: String? = null,
+    val shopName: String? = null,
+    val status: String? = null,
+    val message: String? = null
+)
+
+/** ShopRegistrationController GET /api/shops/mine/registration/history (ShopHistoryEntry). */
+@Serializable
+data class ShopHistoryEntryDto(
+    val id: String? = null,
+    val action: String? = null,
+    val reason: String? = null,
+    val actedBy: String? = null,
+    val actedAt: String? = null
+)
+
+/** Multipart JSON part "shop" for POST /api/shops/register (ShopRegistrationRequest). */
+@Serializable
+data class ShopRegistrationRequestDto(
+    val shopName: String,
+    val address: String,
+    val contactNumber: String,
+    val municipality: String,
+    val province: String,
+    val businessType: String,
+    val description: String?,
+    val businessEmail: String,
+    val latitude: Double,
+    val longitude: Double,
+    val ownerFullName: String,
+    val acceptedTerms: Boolean,
+    val termsVersion: String
 )
 
 /** OwnerShopService.OpenHoursEntry. day: 0 = Monday … 6 = Sunday. */
